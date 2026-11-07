@@ -191,21 +191,9 @@ class Command(BaseCommand):
         group_file = output_dir / "dailyfob_group_ie_profile.csv"
         style_file = output_dir / "dailyfob_group_style_ie_matrix.csv"
 
-        columns = [
-            "FACTORY",
-            "GROUP",
-            "ROWS",
-            "STYLES",
-            "VALID_IE_DAYS",
-            "TOTAL_QTY",
-            "VALID_IE_ROWS",
-            "VALID_IE_QTY",
-            "VALID_IE_HOURS",
-            "WEIGHTED_IE_PERCENT",
-            "DAILY_IE_MEDIAN_PERCENT",
-            "DAILY_IE_P25_PERCENT",
-            "DAILY_IE_P75_PERCENT",
-        ]
+        columns = ["FACTORY", "GROUP", "STYLE", "ROWS", "STYLES", "VALID_IE_DAYS", "TOTAL_QTY",
+            "VALID_IE_ROWS", "VALID_IE_QTY", "VALID_IE_HOURS", "WEIGHTED_IE_PERCENT",
+            "DAILY_IE_MEDIAN_PERCENT", "DAILY_IE_P25_PERCENT", "DAILY_IE_P75_PERCENT", ]
 
         def write_report(path, records):
             with path.open(
@@ -224,6 +212,7 @@ class Command(BaseCommand):
                         "FACTORY": factory,
                         "GROUP": group,
                         "ROWS": metrics["rows"],
+                        "STYLE": keys[2] if len(keys) > 2 else "",
                         "STYLES": metrics["styles"],
                         "VALID_IE_DAYS": metrics["days"],
                         "TOTAL_QTY": metrics["qty"],

@@ -63,12 +63,12 @@ class Command(BaseCommand):
         erp_duplicates = {k: v for k, v in erp_by_key.items() if len(v) > 1}
         style_duplicates = {k: v for k, v in style_by_key.items() if len(v) > 1}
 
-        conflicts = []
+        category_differences = []
         for key in sorted(matched_keys):
             erp_categories = sorted({v for v in erp_by_key[key] if v != "(空白)"})
             style_categories = sorted({v for v in style_by_key[key] if v != "(空白)"})
             if erp_categories and style_categories and set(erp_categories) != set(style_categories):
-                conflicts.append((key, erp_categories, style_categories))
+                category_differences.append((key, erp_categories, style_categories))
 
         self.stdout.write(self.style.SUCCESS("=== STYLE SOURCE CHECK (READ ONLY) ==="))
         self.stdout.write("Matching key: season_text + style_text")
@@ -111,13 +111,13 @@ class Command(BaseCommand):
         self.stdout.write("[Sample Style_fty keys without ERP match]")
         self._write_key_samples(style_only)
         self.stdout.write("")
-        self.stdout.write("[Sample category conflicts]")
-        if not conflicts:
+        self.stdout.write("[Sample differences between ERP category and detailed subtype]")
+        if not category_differences:
             self.stdout.write("None found.")
         else:
-            for (season, style), erp_types, style_types in conflicts[:20]:
+            for (season, style), erp_types, style_types in category_differences[:20]:
                 self.stdout.write(
-                    f"{season} | {style} | ERP={erp_types} | Style_fty={style_types}"
+                    f"{season} | {style} | ERP main category={erp_types} | Style_fty subtype={style_types}"
                 )
 
         self.stdout.write("")

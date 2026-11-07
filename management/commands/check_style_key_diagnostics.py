@@ -54,6 +54,7 @@ class Command(BaseCommand):
         style_styles = set(style_by_style)
         same_style = erp_styles & style_styles
         same_key = set(erp_by_key) & set(style_by_key)
+        same_key_styles = {style for season, style in same_key}
 
         # Count exact style-number matches where season values do not match.
         season_mismatch_styles = []
@@ -74,7 +75,7 @@ class Command(BaseCommand):
         self.stdout.write(f"Style_fty distinct style numbers: {len(style_styles):,}")
         self.stdout.write(f"Same style number (any season):   {len(same_style):,}")
         self.stdout.write(f"Same season + style key:          {len(same_key):,}")
-        self.stdout.write(f"Additional style-number matches:  {len(same_style) - len(same_key):,}")
+        self.stdout.write(f"Additional style-number matches:  {len(same_style - same_key_styles):,}")
         self.stdout.write(f"Style numbers with no common season: {len(season_mismatch_styles):,}")
         self.stdout.write("")
         self.stdout.write("[Sample same style number but no common season]")

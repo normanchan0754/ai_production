@@ -29,6 +29,7 @@ class Command(BaseCommand):
         qty_total = 0
         hours_total = 0.0
         sewing_ie_weighted_numerator = 0.0
+        positive_sewing_hours = 0.0
 
         blank_factory = blank_group = blank_date = 0
         blank_style = blank_mpo = 0
@@ -77,6 +78,7 @@ class Command(BaseCommand):
 
             if hours > 0:
                 sewing_ie_weighted_numerator += qty * ie
+                positive_sewing_hours += hours
 
             blank_factory += not bool(factory)
             blank_group += not bool(group)
@@ -121,8 +123,8 @@ class Command(BaseCommand):
         ]
 
         valid_efficiency = (
-            sewing_ie_weighted_numerator / hours_total * 100
-            if hours_total > 0 else None
+            sewing_ie_weighted_numerator / positive_sewing_hours * 100
+            if positive_sewing_hours > 0 else None
         )
 
         self.stdout.write(self.style.SUCCESS(
@@ -160,7 +162,7 @@ class Command(BaseCommand):
         else:
             self.stdout.write(
                 f"Aggregate efficiency:     {valid_efficiency:.2f}% "
-                "(SUM(QTY * WIE) / SUM(hours) * 100)"
+                "(SUM(QTY * WIE) / SUM(positive hours) * 100)"
             )
 
         self.stdout.write("\n[Duplicate candidate grain]")
@@ -200,7 +202,7 @@ class Command(BaseCommand):
             self.stdout.write("\n[Top 20 style-day keys with multiple MPOs]")
             ranked = sorted(
                 multi_mpo_style_days,
-                key=lambda item: (item[1], item[0][2] or item[0][2]),
+                key=lambda item: (item[1], str(item[0][2] or ""), item[0][0], item[0][1], item[0][3]),
                 reverse=True,
             )[:20]
             for (factory, group, prod_date, style), count, mpos in ranked:

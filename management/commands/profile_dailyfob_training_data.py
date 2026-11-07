@@ -22,7 +22,11 @@ class Command(BaseCommand):
                 "Cannot find pki.DialyFob. Confirm that PKI model modules are loaded."
             ) from exc
 
-        qs = model.objects.all()
+        # Test scope: production records from 2025-01-01 onward, with positive QTY only.
+        # Zero-QTY rows are excluded from this analysis; source records are NOT deleted.
+        base_qs = model.objects.filter(prod_date__gte="2025-01-01")
+        zero_qty_rows = base_qs.filter(qty_int=0).count()
+        qs = base_qs.filter(qty_int__gt=0)
         date_range = qs.aggregate(first_date=Min("prod_date"), last_date=Max("prod_date"))
 
         total_rows = 0
@@ -131,6 +135,8 @@ class Command(BaseCommand):
             "=== DIALYFOB TRAINING DATA PROFILE (READ ONLY) ==="
         ))
         self.stdout.write("Source: pki.DialyFob only; no JOIN; no data changes.")
+        self.stdout.write("Filter: prod_date >= 2025-01-01 AND qty_int > 0")
+        self.stdout.write(f"Excluded zero-QTY rows since 2025-01-01: {zero_qty_rows:,}")
         self.stdout.write(
             f"Date range: {date_range['first_date']} to {date_range['last_date']}"
         )

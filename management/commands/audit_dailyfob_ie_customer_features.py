@@ -239,7 +239,7 @@ class Command(BaseCommand):
                 "QTY_WEIGHTED_IE": round(mean_ie, 4),
                 "MIN_ROW_IE": round(min(stat["ie_values"]), 4) if stat["ie_values"] else "",
                 "MAX_ROW_IE": round(max(stat["ie_values"]), 4) if stat["ie_values"] else "",
-                "IE_QARTILE_WITHIN_CATEGORY": percentile_band(mean_ie, sorted_values) if category else "",
+                "IE_QUARTILE_WITHIN_CATEGORY": percentile_band(mean_ie, sorted_values) if category else "",
                 "IE_EFFICIENCY_PERCENT": round(
                     stat["earned_eff"] / stat["valid_hours"] * 100, 2
                 ) if stat["valid_hours"] else "",
@@ -298,7 +298,7 @@ class Command(BaseCommand):
             report_dir / "dailyfob_ie_style_profile.csv",
             ["FACTORY", "GROUP", "STYLE", "FTYSTYLE", "CATEGORY",
              "PRODUCTION_QTY", "VALID_IE_ROWS", "QTY_WEIGHTED_IE",
-             "MIN_ROW_IE", "MAX_ROW_IE", "IE_QARTILE_WITHIN_CATEGORY",
+             "MIN_ROW_IE", "MAX_ROW_IE", "IE_QUARTILE_WITHIN_CATEGORY",
              "IE_EFFICIENCY_PERCENT"],
             ie_rows,
         )

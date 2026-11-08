@@ -21,11 +21,11 @@ def season_rank(value):
     The greatest year wins; FW takes priority within the same year.
     """
     season = clean(value).upper()
-    match = re.search(r"(\\d{2})$", season)
+    match = re.search(r"(\d{2})$", season)
     if not match:
         return (-1, 0)
     year = int(match.group(1))
-    return (year, 1 if re.search(r"FW\\d{2}$", season) else 0)
+    return (year, 1 if re.search(r"FW\d{2}$", season) else 0)
 
 class Command(BaseCommand):
     help = (

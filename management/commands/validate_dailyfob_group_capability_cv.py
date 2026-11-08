@@ -116,7 +116,7 @@ def build_estimates(rows):
 def style_balanced_metrics(records, model_name):
     by_style = defaultdict(list)
     for row in records:
-        by_style[row["style"]].append(row)
+        by_style[(row["factory"], row["style"])].append(row)
 
     style_mae = []
     style_mse = []
@@ -305,6 +305,7 @@ class Command(BaseCommand):
             all_predictions.extend(fold_predictions)
             metric_records = [
                 {
+                    "factory": r["FACTORY"],
                     "style": r["STYLE"],
                     "actual": r["ACTUAL_DELTA_IE_PP"],
                     "MODEL_A_ZERO": r["MODEL_A_ZERO"],
@@ -329,6 +330,7 @@ class Command(BaseCommand):
         ):
             metric_records = [
                 {
+                    "factory": r["FACTORY"],
                     "style": r["STYLE"],
                     "actual": r["ACTUAL_DELTA_IE_PP"],
                     "MODEL_A_ZERO": r["MODEL_A_ZERO"],

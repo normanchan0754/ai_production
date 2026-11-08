@@ -57,6 +57,7 @@ class Command(BaseCommand):
             "season_text__name",
             "style_text",
             "style_type_text__name",
+            "customer_text__name",
             "basestyle_text",
             "Similar_text",
             "series_text",
@@ -97,6 +98,7 @@ class Command(BaseCommand):
                     "match_status": "NO_MATCH",
                     "season": "",
                     "style_type": "",
+                    "customer": "",
                     "candidate_count": 0,
                     "same_latest_season_type_count": 0,
                 })
@@ -116,7 +118,7 @@ class Command(BaseCommand):
                 output.append({
                     "factory": factory, "group": group, "style": style,
                     "ftystyle": factory_style, "match_status": "MISSING_TYPE",
-                    "season": "", "style_type": "", "candidate_count": len(candidates),
+                    "season": "", "style_type": "", "customer": "", "candidate_count": len(candidates),
                     "selected_rows": 0,
                 })
                 continue
@@ -147,6 +149,7 @@ class Command(BaseCommand):
                 "match_status": status,
                 "season": " | ".join(seasons),
                 "style_type": " | ".join(categories),
+                "customer": clean(latest[0]["customer_text__name"]) if len(latest) == 1 else "",
                 "candidate_count": len(candidates),
                 "same_latest_season_type_count": len(latest),
             })
@@ -158,7 +161,7 @@ class Command(BaseCommand):
 
         fields = [
             "FACTORY", "GROUP", "STYLE", "FTYSTYLE", "MATCH_STATUS",
-            "SELECTED_SEASON", "STYLE_TYPE_TEXT", "ALL_SEASON_CANDIDATE_COUNT",
+            "SELECTED_SEASON", "STYLE_TYPE_TEXT", "CUSTOMER_TEXT", "ALL_SEASON_CANDIDATE_COUNT",
             "SELECTED_SEASON_ROW_COUNT",
         ]
         with detail_path.open("w", newline="", encoding="utf-8-sig") as file:
@@ -173,6 +176,7 @@ class Command(BaseCommand):
                     "MATCH_STATUS": row["match_status"],
                     "SELECTED_SEASON": row["season"],
                     "STYLE_TYPE_TEXT": row["style_type"],
+                    "CUSTOMER_TEXT": row["customer"],
                     "ALL_SEASON_CANDIDATE_COUNT": row["candidate_count"],
                     "SELECTED_SEASON_ROW_COUNT": row["same_latest_season_type_count"],
                 })

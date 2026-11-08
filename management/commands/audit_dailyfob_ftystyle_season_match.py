@@ -17,15 +17,19 @@ def clean(value):
 
 def season_rank(value):
     """
-    Season names use a two-digit year suffix (FA26, HO26, SP27, SU27, FW25, etc.).
-    The greatest year wins; FW takes priority within the same year.
+    Season priority:
+      1. Latest two-digit year wins.
+      2. Within the same year: HO > FA > SU > SP.
+      3. Blank/TBA/unrecognized seasons are skipped, so the previous
+         recognized season is used when the newest entry is undecided.
     """
     season = clean(value).upper()
-    match = re.search(r"(\d{2})$", season)
+    match = re.search(r"(HO|FA|SU|SP)(\\d{2})$", season)
     if not match:
-        return (-1, 0)
-    year = int(match.group(1))
-    return (year, 1 if re.search(r"FW\d{2}$", season) else 0)
+        return None
+    season_type, year = match.groups()
+    priority = {"SP": 1, "SU": 2, "FA": 3, "HO": 4}
+    return (int(year), priority[season_type])
 
 class Command(BaseCommand):
     help = (
@@ -93,10 +97,25 @@ class Command(BaseCommand):
                 })
                 continue
 
-            latest_rank = max(season_rank(row["season_text__name"]) for row in candidates)
+            ranked_candidates = [
+                (season_rank(row["season_text__name"]), row)
+                for row in candidates
+            ]
+            ranked_candidates = [
+                (rank, row) for rank, row in ranked_candidates if rank is not None
+            ]
+            if not ranked_candidates:
+                output.append({
+                    "factory": factory, "group": group, "style": style,
+                    "ftystyle": factory_style, "match_status": "MISSING_SEASON",
+                    "season": "", "style_type": "", "candidate_count": len(candidates),
+                    "selected_rows": 0,
+                })
+                continue
+
+            latest_rank = max(rank for rank, row in ranked_candidates)
             latest = [
-                row for row in candidates
-                if season_rank(row["season_text__name"]) == latest_rank
+                row for rank, row in ranked_candidates if rank == latest_rank
             ]
             seasons = sorted({
                 clean(row["season_text__name"]).upper()
@@ -157,7 +176,7 @@ class Command(BaseCommand):
             writer = csv.writer(file)
             writer.writerow(["METRIC", "KEY_COUNT", "PERCENT"])
             writer.writerow(["DIALYFOB_FACTORY_GROUP_STYLE_FTYSTYLE_KEYS", len(output), 100])
-            for status in ("UNIQUE", "NO_MATCH", "MISSING_TYPE", "CONFLICT"):
+            for status in ("UNIQUE", "NO_MATCH", "MISSING_TYPE", "MISSING_SEASON", "CONFLICT"):
                 count = counts[status]
                 pct = round(count / len(output) * 100, 1) if output else 0
                 writer.writerow([status, count, pct])
@@ -165,11 +184,11 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS("=== FTYSTYLE -> STYLE_FTY SEASON AUDIT ==="))
         self.stdout.write("Read-only; PO_erp is not queried.")
         self.stdout.write(f"Distinct DialyFob factory/group/style/ftystyle keys: {len(output):,}")
-        for status in ("UNIQUE", "NO_MATCH", "MISSING_TYPE", "CONFLICT"):
+        for status in ("UNIQUE", "NO_MATCH", "MISSING_TYPE", "MISSING_SEASON", "CONFLICT"):
             count = counts[status]
             pct = round(count / len(output) * 100, 1) if output else 0
             self.stdout.write(f"{status}: {count:,} ({pct}%)")
-        self.stdout.write("Season rule: latest 2-digit year across all season prefixes; FW takes priority within the same year.")
+        self.stdout.write("Season rule: latest 2-digit year; within year HO > FA > SU > SP; skip TBA/blank/unrecognized seasons and fall back to previous recognized season.")
         self.stdout.write(f"Detail CSV: {detail_path}")
         self.stdout.write(f"Summary CSV: {summary_path}")
         self.stdout.write(self.style.SUCCESS("Completed. No database records were changed."))

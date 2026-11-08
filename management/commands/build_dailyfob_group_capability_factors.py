@@ -56,7 +56,7 @@ def make_output(level, factory, group, customer, category, stage,
         "PARENT_DELTA_IE_PP": round(parent_delta, 3),
         "SHRINKAGE_WEIGHT": round(weight, 4),
         "ADJUSTED_DELTA_IE_PP": round(adjusted, 3),
-        "GROUP_CAPABILITY_FACTOR": round(1 + adjusted / 100, 5),
+        "IE_EFFICIENCY_ADJUSTMENT_PP": round(1 + adjusted / 100, 5),
     }
 
 
@@ -148,7 +148,7 @@ class Command(BaseCommand):
                 "PARENT_DELTA_IE_PP": 0.0,
                 "SHRINKAGE_WEIGHT": round(weight, 4),
                 "ADJUSTED_DELTA_IE_PP": round(adjusted, 3),
-                "GROUP_CAPABILITY_FACTOR": round(1 + adjusted / 100, 5),
+                "IE_EFFICIENCY_ADJUSTMENT_PP": round(1 + adjusted / 100, 5),
             })
 
         # LEVEL 2: GROUP x LEARNING STAGE, partially pooled to GROUP baseline.
@@ -202,14 +202,14 @@ class Command(BaseCommand):
             "OBSERVATION_COUNT", "ELIGIBLE_STAGE_COUNT",
             "RAW_DELTA_IE_PP", "PARENT_LEVEL", "PARENT_DELTA_IE_PP",
             "SHRINKAGE_WEIGHT", "ADJUSTED_DELTA_IE_PP",
-            "GROUP_CAPABILITY_FACTOR",
+            "IE_EFFICIENCY_ADJUSTMENT_PP",
         ]
         detail_fields = [
             "LEVEL", "FACTORY", "GROUP", "CUSTOMER_TEXT", "CATEGORY",
             "LEARNING_STAGE", "STYLE_COUNT", "OBSERVATION_COUNT",
             "RAW_DELTA_IE_PP", "PARENT_LEVEL", "PARENT_DELTA_IE_PP",
             "SHRINKAGE_WEIGHT", "ADJUSTED_DELTA_IE_PP",
-            "GROUP_CAPABILITY_FACTOR",
+            "IE_EFFICIENCY_ADJUSTMENT_PP",
         ]
 
         overall_rows.sort(key=lambda x: (x["FACTORY"], x["GROUP"]))
@@ -240,7 +240,7 @@ class Command(BaseCommand):
             f"Shrinkage prior: {SHRINKAGE_PRIOR_STYLES} STYLE-equivalents; "
             "small samples are pulled toward the parent estimate."
         )
-        self.stdout.write("Factor = 1 + adjusted IE delta percentage points / 100.")
+        self.stdout.write("Output is an additive IE percentage-point adjustment, not a capacity multiplier.")
         for path in paths:
             self.stdout.write(f"Output: {path}")
         self.stdout.write(self.style.SUCCESS("Completed."))

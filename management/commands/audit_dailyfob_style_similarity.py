@@ -135,11 +135,6 @@ class Command(BaseCommand):
         #    BASESTYLE: exact same normalized base-family value.
         #    SIMILAR: explicit reference tokens; exact ID match only.
         # ------------------------------------------------------------
-        factory_styles = defaultdict(dict)
-        for style_no, feature in features.items():
-            factory_styles_key = style_no
-            factory_styles[factory_styles_key] = feature
-
         # The factory dimension comes from DailyFob; Style_fty itself is
         # deliberately not joined by factoryname_text.
         daily_qs = daily_model.objects.filter(
@@ -287,6 +282,14 @@ class Command(BaseCommand):
                         "MATCH_STATUS": "MATCHED",
                     }
 
+        # Index styles once so pair comparisons do not repeatedly scan
+        # every production curve and every stage record.
+        groups_by_style = defaultdict(set)
+        stages_by_style_group = defaultdict(set)
+        for factory, group, style_no, stage in style_stage:
+            groups_by_style[(factory, style_no)].add(group)
+            stages_by_style_group[(factory, group, style_no)].add(stage)
+
         # ------------------------------------------------------------
         # 4. Compare paired styles only within the same FACTORY + GROUP
         #    and same learning stage. Require >=3 valid IE production days
@@ -298,25 +301,12 @@ class Command(BaseCommand):
             style_a = pair["STYLE_A"]
             style_b = pair["STYLE_B"]
 
-            groups_a = {
-                group for fty, group, style_no in curve_dates
-                if fty == factory and style_no == style_a
-            }
-            groups_b = {
-                group for fty, group, style_no in curve_dates
-                if fty == factory and style_no == style_b
-            }
-            common_groups = sorted(groups_a & groups_b)
+            groups_a = groups_by_style.get((factory, style_a), set())
+            groups_b = groups_by_style.get((factory, style_b), set())
 
-            for group in common_groups:
-                stages_a = {
-                    key[3] for key in style_stage
-                    if key[0] == factory and key[1] == group and key[2] == style_a
-                }
-                stages_b = {
-                    key[3] for key in style_stage
-                    if key[0] == factory and key[1] == group and key[2] == style_b
-                }
+            for group in sorted(groups_a & groups_b):
+                stages_a = stages_by_style_group.get((factory, group, style_a), set())
+                stages_b = stages_by_style_group.get((factory, group, style_b), set())
                 for stage in sorted(stages_a & stages_b):
                     a = style_stage[(factory, group, style_a, stage)]
                     b = style_stage[(factory, group, style_b, stage)]

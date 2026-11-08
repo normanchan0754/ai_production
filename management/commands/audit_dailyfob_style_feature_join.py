@@ -146,7 +146,7 @@ class Command(BaseCommand):
             count = counts[status]
             pct = round(count / len(output) * 100, 1) if output else 0
             self.stdout.write(f"{status}: {count:,} ({pct}%)")
-        self.stdout.write("Season rule: latest 2-digit year; FW takes priority over SS in same year.")
+        self.stdout.write("Season rule: latest 2-digit year across all season prefixes; FW takes priority within the same year.")
         self.stdout.write(f"Detail CSV: {detail_path}")
         self.stdout.write(f"Summary CSV: {summary_path}")
         self.stdout.write(self.style.SUCCESS("Completed. No database records were changed."))

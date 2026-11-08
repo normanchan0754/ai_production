@@ -15,6 +15,11 @@ def clean(value):
     return str(value or "").strip()
 
 
+def is_undetermined_type(value):
+    value = clean(value).strip().upper()
+    return value in {"", "TBA", "UNDECIDED", "未定", "未定議", "未定议"}
+
+
 def season_rank(value):
     """
     Season priority:
@@ -97,9 +102,12 @@ class Command(BaseCommand):
                 })
                 continue
 
+            # Ignore undecided categories (TBA/blank) before selecting the
+            # latest season, allowing fallback to the previous informative season.
             ranked_candidates = [
                 (season_rank(row["season_text__name"]), row)
                 for row in candidates
+                if not is_undetermined_type(row["style_type_text__name"])
             ]
             ranked_candidates = [
                 (rank, row) for rank, row in ranked_candidates if rank is not None
@@ -107,7 +115,7 @@ class Command(BaseCommand):
             if not ranked_candidates:
                 output.append({
                     "factory": factory, "group": group, "style": style,
-                    "ftystyle": factory_style, "match_status": "MISSING_SEASON",
+                    "ftystyle": factory_style, "match_status": "MISSING_TYPE",
                     "season": "", "style_type": "", "candidate_count": len(candidates),
                     "selected_rows": 0,
                 })

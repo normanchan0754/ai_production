@@ -24,7 +24,7 @@ def season_rank(value):
          recognized season is used when the newest entry is undecided.
     """
     season = clean(value).upper()
-    match = re.search(r"(HO|FA|SU|SP)(\\d{2})$", season)
+    match = re.search(r"(HO|FA|SU|SP)(\d{2})$", season)
     if not match:
         return None
     season_type, year = match.groups()

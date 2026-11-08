@@ -86,7 +86,8 @@ class Command(BaseCommand):
 
         similar_component = {}
         for factory, edges in similar_edges.items():
-            similar_component.update(connected_components(factory, edges))
+            for style, component_id in connected_components(factory, edges).items():
+                similar_component[(factory, style)] = component_id
 
         # Pair-level overlap: a style pair can be declared by both fields.
         pair_types = defaultdict(set)
@@ -128,9 +129,9 @@ class Command(BaseCommand):
             if relation == "BASESTYLE":
                 family_id = pair.get("REFERENCE_VALUE", "").strip().upper()
             else:
-                family_id = similar_component.get(factory, {}).get(style_a, "")
+                family_id = similar_component.get((factory, style_a), "")
                 if not family_id:
-                    family_id = similar_component.get(factory, {}).get(style_b, "")
+                    family_id = similar_component.get((factory, style_b), "")
             if not family_id:
                 continue
 

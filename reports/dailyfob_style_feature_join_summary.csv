@@ -7,9 +7,9 @@ PO_SEASON_CONFLICT,0,0.0
 
 FEATURE,STATUS_COUNTS
 style_type_text__name,"{'NO_PO_MATCH': 1235, 'MISSING': 69, 'UNIQUE': 1135}"
-basestyle_text,"{'NO_PO_MATCH': 1235, 'MISSING': 997, 'UNIQUE': 207}"
+basestyle_text,"{'NO_PO_MATCH': 1235, 'MISSING': 208, 'UNIQUE': 996}"
 Similar_text,"{'NO_PO_MATCH': 1235, 'MISSING': 69, 'UNIQUE': 1135}"
-series_text,"{'NO_PO_MATCH': 1235, 'MISSING': 1175, 'UNIQUE': 29}"
-proctype_text,"{'NO_PO_MATCH': 1235, 'MISSING': 1015, 'UNIQUE': 189}"
+series_text,"{'NO_PO_MATCH': 1235, 'MISSING': 1138, 'UNIQUE': 66}"
+proctype_text,"{'NO_PO_MATCH': 1235, 'MISSING': 257, 'UNIQUE': 947}"
 fabric_int,"{'NO_PO_MATCH': 1235, 'MISSING': 69, 'UNIQUE': 1135}"
 schcode_text,"{'NO_PO_MATCH': 1235, 'MISSING': 1204}"

@@ -100,7 +100,7 @@ def build_estimates(rows):
             continue
 
         group_key = slice_key[:2]
-        stage_key = slice_key[:3] + (slice_key[-1],)
+        stage_key = slice_key[:2] + (slice_key[-1],)
         parent = stage_estimates.get(stage_key)
         if parent is None:
             parent = overall.get(group_key)

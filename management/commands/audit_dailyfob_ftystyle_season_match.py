@@ -119,7 +119,7 @@ class Command(BaseCommand):
                     "factory": factory, "group": group, "style": style,
                     "ftystyle": factory_style, "match_status": "MISSING_TYPE",
                     "season": "", "style_type": "", "customer": "", "candidate_count": len(candidates),
-                    "selected_rows": 0,
+                    "same_latest_season_type_count": 0,
                 })
                 continue
 

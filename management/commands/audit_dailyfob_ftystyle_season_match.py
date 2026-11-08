@@ -17,17 +17,15 @@ def clean(value):
 
 def season_rank(value):
     """
-    Season format: SS25 / FW25.
-    Higher year wins across all season prefixes; within the same year FW wins over other seasons.
-    Unknown formats rank below recognized seasons.
+    Season names use a two-digit year suffix (FA26, HO26, SP27, SU27, FW25, etc.).
+    The greatest year wins; FW takes priority within the same year.
     """
     season = clean(value).upper()
-    match = re.search(r"(SS|FW)(\d{2})$", season)
+    match = re.search(r"(\\d{2})$", season)
     if not match:
-        return (-1, -1)
-    season_type, year = match.groups()
-    return (int(year), 1 if season_type == "FW" else 0)
-
+        return (-1, 0)
+    year = int(match.group(1))
+    return (year, 1 if re.search(r"FW\\d{2}$", season) else 0)
 
 class Command(BaseCommand):
     help = (

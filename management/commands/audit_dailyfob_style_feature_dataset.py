@@ -10,13 +10,11 @@ from django.core.management.base import BaseCommand, CommandError
 
 START_DATE = "2025-01-01"
 
+# Deliberately excluded: proctype_text, fabric_int, schcode_text.
 FEATURE_FIELDS = (
     "BASESTYLE_TEXT",
     "SIMILAR_TEXT",
     "SERIES_TEXT",
-    "PROCTYPE_TEXT",
-    "FABRIC_INT",
-    "SCHCODE_TEXT",
     "STYLE_TYPE_TEXT",
     "CUSTOMER_TEXT",
 )
@@ -50,8 +48,8 @@ def unique_value(rows, field):
 
 class Command(BaseCommand):
     help = (
-        "Audit Style_fty features matched by DialyFob.ftystyle_text. "
-        "Read-only; does not modify source records."
+        "Build a read-only DailyFob style feature dataset using Series first, "
+        "falling back to Style Type when Series is blank."
     )
 
     def handle(self, *args, **options):
@@ -64,6 +62,7 @@ class Command(BaseCommand):
             ) from exc
 
         # Style_fty.factoryname_text is intentionally NOT used as a join key.
+        # The approved mapping is DialyFob.ftystyle_text -> Style_fty.style_text.
         style_candidates = defaultdict(list)
         style_qs = style_model.objects.values(
             "season_text__name",
@@ -73,28 +72,19 @@ class Command(BaseCommand):
             "basestyle_text",
             "Similar_text",
             "series_text",
-            "proctype_text",
-            "fabric_int",
-            "schcode_text",
         )
         for source_row in style_qs.iterator(chunk_size=3000):
             style_no = clean(source_row.get("style_text")).upper()
             if style_no:
-                row = {
+                style_candidates[style_no].append({
                     "SEASON": clean(source_row.get("season_text__name")),
                     "CUSTOMER_TEXT": clean(source_row.get("customer_text__name")),
                     "STYLE_TYPE_TEXT": clean(source_row.get("style_type_text__name")),
                     "BASESTYLE_TEXT": clean(source_row.get("basestyle_text")),
                     "SIMILAR_TEXT": clean(source_row.get("Similar_text")),
                     "SERIES_TEXT": clean(source_row.get("series_text")),
-                    "PROCTYPE_TEXT": clean(source_row.get("proctype_text")),
-                    "FABRIC_INT": clean(source_row.get("fabric_int")),
-                    "SCHCODE_TEXT": clean(source_row.get("schcode_text")),
-                }
-                style_candidates[style_no].append(row)
+                })
 
-        # Keep the same historical population and key grain used by the
-        # existing FTYSTYLE season audit, including blank FTYSTYLE keys.
         daily_keys = set()
         daily_qs = daily_model.objects.filter(
             prod_date__gte=START_DATE,
@@ -126,6 +116,8 @@ class Command(BaseCommand):
                 "SELECTED_SEASON_ROW_COUNT": 0,
             }
             base.update({field: "" for field in FEATURE_FIELDS})
+            base["STYLE_GROUP"] = ""
+            base["STYLE_GROUP_SOURCE"] = ""
 
             if not factory_style:
                 base["MATCH_STATUS"] = "MISSING_FTYSTYLE"
@@ -147,15 +139,28 @@ class Command(BaseCommand):
                     latest_rows = [
                         row for rank, row in eligible if rank == latest_rank
                     ]
-                    base["SELECTED_SEASON"] = unique_value(
-                        latest_rows, "SEASON"
-                    )
+                    base["SELECTED_SEASON"] = unique_value(latest_rows, "SEASON")
                     base["SELECTED_SEASON_ROW_COUNT"] = len(latest_rows)
 
-                    # Only publish a field when all rows at the selected
-                    # latest season agree. Never choose an arbitrary row.
+                    # A field is populated only if every selected latest-season
+                    # row agrees. No arbitrary row is selected.
                     for field in FEATURE_FIELDS:
                         base[field] = unique_value(latest_rows, field)
+
+                    series_values = {clean(row["SERIES_TEXT"]) for row in latest_rows}
+                    type_values = {
+                        clean(row["STYLE_TYPE_TEXT"]) for row in latest_rows
+                    }
+
+                    if len(series_values) == 1 and len(type_values) == 1:
+                        series_value = next(iter(series_values))
+                        type_value = next(iter(type_values))
+                        if series_value:
+                            base["STYLE_GROUP"] = series_value
+                            base["STYLE_GROUP_SOURCE"] = "SERIES"
+                        else:
+                            base["STYLE_GROUP"] = type_value
+                            base["STYLE_GROUP_SOURCE"] = "STYLE_TYPE"
 
                     if len(latest_rows) == 1:
                         base["MATCH_STATUS"] = "UNIQUE"
@@ -181,6 +186,7 @@ class Command(BaseCommand):
             "SELECTED_SEASON", "ALL_SEASON_CANDIDATE_COUNT",
             "SELECTED_SEASON_ROW_COUNT",
             *FEATURE_FIELDS,
+            "STYLE_GROUP", "STYLE_GROUP_SOURCE",
         ]
         with detail_path.open("w", newline="", encoding="utf-8-sig") as file:
             writer = csv.DictWriter(file, fieldnames=fields)
@@ -212,7 +218,7 @@ class Command(BaseCommand):
                 "UNIQUE_VALUE_COUNT": "",
             })
 
-        for field in FEATURE_FIELDS:
+        for field in (*FEATURE_FIELDS, "STYLE_GROUP", "STYLE_GROUP_SOURCE"):
             values = [clean(row.get(field)) for row in output]
             non_blank = [value for value in values if value != ""]
             summary_rows.append({
@@ -242,6 +248,12 @@ class Command(BaseCommand):
         self.stdout.write("Join: DialyFob.ftystyle_text -> Style_fty.style_text.")
         self.stdout.write("Style_fty.factoryname_text is not used for matching.")
         self.stdout.write(
+            "Style grouping: SERIES_TEXT when present; otherwise STYLE_TYPE_TEXT."
+        )
+        self.stdout.write(
+            "Ignored fields: proctype_text, fabric_int, schcode_text."
+        )
+        self.stdout.write(
             "Season rule: latest two-digit year; within year HO > FA > SU > SP; "
             "TBA/blank categories are skipped."
         )
@@ -250,9 +262,7 @@ class Command(BaseCommand):
             "UNIQUE", "MULTI_ROW_CONSISTENT", "AMBIGUOUS_LATEST_ROWS",
             "NO_MATCH", "MISSING_TYPE", "MISSING_FTYSTYLE",
         ):
-            self.stdout.write(
-                f"{status}: {status_counts[status]:,}"
-            )
+            self.stdout.write(f"{status}: {status_counts[status]:,}")
         self.stdout.write(f"Detail CSV: {detail_path}")
         self.stdout.write(f"Summary CSV: {summary_path}")
         self.stdout.write(self.style.SUCCESS("Completed."))

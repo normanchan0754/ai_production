@@ -56,7 +56,7 @@ def make_output(level, factory, group, customer, category, stage,
         "PARENT_DELTA_IE_PP": round(parent_delta, 3),
         "SHRINKAGE_WEIGHT": round(weight, 4),
         "ADJUSTED_DELTA_IE_PP": round(adjusted, 3),
-        "IE_EFFICIENCY_ADJUSTMENT_PP": round(1 + adjusted / 100, 5),
+        "IE_EFFICIENCY_ADJUSTMENT_PP": round(adjusted, 3),
     }
 
 
@@ -148,7 +148,7 @@ class Command(BaseCommand):
                 "PARENT_DELTA_IE_PP": 0.0,
                 "SHRINKAGE_WEIGHT": round(weight, 4),
                 "ADJUSTED_DELTA_IE_PP": round(adjusted, 3),
-                "IE_EFFICIENCY_ADJUSTMENT_PP": round(1 + adjusted / 100, 5),
+                "IE_EFFICIENCY_ADJUSTMENT_PP": round(adjusted, 3),
             })
 
         # LEVEL 2: GROUP x LEARNING STAGE, partially pooled to GROUP baseline.

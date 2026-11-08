@@ -101,9 +101,10 @@ class Command(BaseCommand):
 
         # Production aggregates: style IE profile and customer/group IE profile.
         style_stats = defaultdict(lambda: {
-            "qty": 0, "earned_ie": 0.0, "ie_values": [],
+            "qty": 0, "earned_ie": 0.0, "valid_ie_qty": 0, "ie_values": [],
             "valid_ie_rows": 0, "valid_hours": 0.0, "earned_eff": 0.0,
         })
+        overall_style_ie = defaultdict(lambda: {"earned_ie": 0.0, "valid_qty": 0})
         customer_stats = defaultdict(lambda: {
             "qty": 0, "earned_eff": 0.0, "hours": 0.0,
             "styles": set(), "mpo_styles": set(), "valid_rows": 0,
@@ -147,6 +148,10 @@ class Command(BaseCommand):
             s["qty"] += qty
             if ie > 0:
                 s["earned_ie"] += qty * ie
+                s["valid_ie_qty"] += qty
+                overall = overall_style_ie[(factory, style, factory_style)]
+                overall["earned_ie"] += qty * ie
+                overall["valid_qty"] += qty
                 s["ie_values"].append(ie)
                 s["valid_ie_rows"] += 1
                 valid_ie_rows += 1
@@ -180,6 +185,9 @@ class Command(BaseCommand):
                     customer_mismatch_rows += 1
                 customers = exact["customers"]
                 customer = next(iter(customers)) if len(customers) == 1 else "MULTI"
+            elif exact:
+                unmatched_customer_rows += 1
+                customer = ""
             elif broad and broad["customers"]:
                 fallback_other_factory_rows += 1
                 customer = ""
@@ -200,10 +208,17 @@ class Command(BaseCommand):
 
         # IE quartiles are calculated within each audited style category.
         category_ie_values = defaultdict(list)
-        for key, stat in style_stats.items():
-            category = category_map.get(key, "")
-            if category and stat["qty"] > 0 and stat["earned_ie"] > 0:
-                category_ie_values[category].append(stat["earned_ie"] / stat["qty"])
+        for (factory, style, factory_style), stat in overall_style_ie.items():
+            category_candidates = {
+                category_map.get((factory, group, style, factory_style), "")
+                for (f, group, s, fs) in style_stats
+                if (f, s, fs) == (factory, style, factory_style)
+            }
+            category_candidates.discard("")
+            if len(category_candidates) == 1 and stat["valid_qty"] > 0:
+                category_ie_values[next(iter(category_candidates))].append(
+                    stat["earned_ie"] / stat["valid_qty"]
+                )
         for category in category_ie_values:
             category_ie_values[category].sort()
 
@@ -211,7 +226,7 @@ class Command(BaseCommand):
         for key, stat in sorted(style_stats.items()):
             factory, group, style, factory_style = key
             category = category_map.get(key, "")
-            mean_ie = stat["earned_ie"] / stat["qty"] if stat["qty"] else 0
+            mean_ie = stat["earned_ie"] / stat["valid_ie_qty"] if stat["valid_ie_qty"] else 0
             sorted_values = category_ie_values.get(category, [])
             ie_rows.append({
                 "FACTORY": factory,
@@ -261,6 +276,8 @@ class Command(BaseCommand):
                     status = "MATCH_UNIQUE_CUSTOMER"
                 elif len(po_customers) > 1:
                     status = "MATCH_MULTIPLE_CUSTOMERS"
+                elif exact:
+                    status = "MATCH_CUSTOMER_BLANK"
                 elif po_factories:
                     status = "OTHER_FACTORY_ONLY"
                 else:

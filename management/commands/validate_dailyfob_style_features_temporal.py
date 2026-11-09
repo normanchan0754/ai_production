@@ -367,6 +367,10 @@ class Command(BaseCommand):
             help="Minimum prior peers matching CUSTOMER + STYLE_TYPE + BASESTYLE (default: 2).",
         )
         parser.add_argument(
+            "--report-suffix", type=str, default="",
+            help="Optional filename suffix to preserve sensitivity runs, e.g. bp2.",
+        )
+        parser.add_argument(
             "--bootstrap-iterations", type=int,
             default=DEFAULT_BOOTSTRAP_ITERATIONS,
             help="STYLE-cluster bootstrap iterations (default: 1000).",
@@ -383,6 +387,10 @@ class Command(BaseCommand):
         min_basestyle = options["min_basestyle_peers"]
         iterations = options["bootstrap_iterations"]
         seed = options["random_seed"]
+        report_suffix = clean(options["report_suffix"]).strip("_-")
+
+        if report_suffix and not re.fullmatch(r"[A-Za-z0-9_-]+", report_suffix):
+            raise CommandError("--report-suffix may contain only letters, numbers, _ and -.")
 
         if min_group < 1 or min_customer < 1 or min_category < 1 or min_basestyle < 1:
             raise CommandError("All peer minimums must be at least 1.")
@@ -731,6 +739,30 @@ class Command(BaseCommand):
                     seed,
                 )
                 summary_rows.append({
+                    "SAMPLE_SCOPE": "FULL_GROUP_BASELINE_SAMPLE",
+                    "LEARNING_STAGE": stage,
+                    "TARGET_START_QUARTER": period,
+                    **stats,
+                })
+
+            # Add a separate BASESTYLE direct-only evaluation. This avoids
+            # fallback rows masking the performance of actual BASESTYLE peers.
+            direct_basestyle_rows = [
+                row for row in rows
+                if row["BASESTYLE_MODEL_SOURCE"] ==
+                "GROUP_CUSTOMER_CATEGORY_BASESTYLE"
+            ]
+            if direct_basestyle_rows:
+                stats = summarize_model(
+                    direct_basestyle_rows,
+                    "GROUP_CUSTOMER_CATEGORY_BASESTYLE",
+                    "BASESTYLE_ABS_ERROR_PP",
+                    "BASESTYLE_MODEL_SOURCE",
+                    iterations,
+                    seed,
+                )
+                summary_rows.append({
+                    "SAMPLE_SCOPE": "BASESTYLE_DIRECT_ONLY",
                     "LEARNING_STAGE": stage,
                     "TARGET_START_QUARTER": period,
                     **stats,
@@ -831,7 +863,7 @@ class Command(BaseCommand):
             "GROUP_LATEST_HISTORY_DATE", "NO_LOOKAHEAD_CHECK",
         ]
         summary_fields = [
-            "LEARNING_STAGE", "TARGET_START_QUARTER", "MODEL_NAME",
+            "SAMPLE_SCOPE", "LEARNING_STAGE", "TARGET_START_QUARTER", "MODEL_NAME",
             "PREDICTION_COUNT", "DISTINCT_TARGET_STYLE_COUNT",
             "MAE_PP", "GROUP_BASELINE_MAE_PP",
             "MAE_IMPROVEMENT_VS_GROUP_PP", "MAE_IMPROVEMENT_VS_GROUP_PCT",
@@ -846,9 +878,10 @@ class Command(BaseCommand):
             field for row in coverage_rows for field in row
         })
 
-        prediction_path = report_dir / "dailyfob_style_features_temporal_predictions.csv"
-        summary_path = report_dir / "dailyfob_style_features_temporal_summary.csv"
-        coverage_path = report_dir / "dailyfob_style_features_temporal_coverage.csv"
+        suffix = f"_{report_suffix}" if report_suffix else ""
+        prediction_path = report_dir / f"dailyfob_style_features_temporal_predictions{suffix}.csv"
+        summary_path = report_dir / f"dailyfob_style_features_temporal_summary{suffix}.csv"
+        coverage_path = report_dir / f"dailyfob_style_features_temporal_coverage{suffix}.csv"
 
         write_csv(prediction_path, prediction_fields, prediction_rows)
         write_csv(summary_path, summary_fields, summary_rows)

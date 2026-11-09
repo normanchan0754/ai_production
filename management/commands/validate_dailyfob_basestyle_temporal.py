@@ -539,6 +539,16 @@ class Command(BaseCommand):
 
             target_curve_count += 1
             target_first_dates.append(target_start_date)
+            quarter = quarter_for_date(target_start_date)
+            actual_profile = stage_profile(target_dates)
+
+            # Coverage denominators include every target curve in the cohort,
+            # including styles without a usable BASESTYLE family.
+            for stage in STAGES:
+                coverage = coverage_buckets[(quarter, stage)]
+                coverage["TARGET_CURVES"] += 1
+                if stage in actual_profile:
+                    coverage["TARGET_CURVES_WITH_ELIGIBLE_ACTUAL_STAGE"] += 1
 
             memberships = family_lookup.get((factory, target_style), [])
             if len(memberships) != 1 or (factory, target_style) in ambiguous_family_styles:
@@ -549,9 +559,7 @@ class Command(BaseCommand):
             _, base_value, customer = family_key
             feature = features.get(target_style, {})
             target_curve_with_features += 1
-            quarter = quarter_for_date(target_start_date)
 
-            actual_profile = stage_profile(target_dates)
             group_styles = curves_by_group.get((factory, group), {})
             family_styles = eligible_families[family_key]
 
@@ -559,11 +567,8 @@ class Command(BaseCommand):
             for stage in STAGES:
                 coverage_key = (quarter, stage)
                 coverage = coverage_buckets[coverage_key]
-                coverage["TARGET_CURVES"] += 1
                 if stage not in actual_profile:
                     continue
-
-                coverage["TARGET_CURVES_WITH_ELIGIBLE_ACTUAL_STAGE"] += 1
 
                 def get_prior_profile(peer_style):
                     cache_key = peer_style

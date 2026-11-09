@@ -125,6 +125,7 @@ class Command(BaseCommand):
             curves[(factory, group, style)].append((prod_date, values))
 
         detail = []
+        coverage = defaultdict(lambda: {"CURVE_COUNT": 0, "BASELINE_QUALIFIED_COUNT": 0, "BASELINE_INSUFFICIENT_COUNT": 0})
         for (factory, group, style), dates in sorted(curves.items()):
             dates.sort(key=lambda x: x[0])
             stage_totals = defaultdict(lambda: {
@@ -140,10 +141,13 @@ class Command(BaseCommand):
                     total["HOURS"] += values["HOURS"]
                     total["VALID_DAYS"] += 1
 
+            coverage[(factory, group)]["CURVE_COUNT"] += 1
             baseline = stage_totals["D01-02"]
             if (baseline["VALID_DAYS"] < MIN_BASELINE_VALID_DAYS
                     or baseline["HOURS"] <= 0):
+                coverage[(factory, group)]["BASELINE_INSUFFICIENT_COUNT"] += 1
                 continue
+            coverage[(factory, group)]["BASELINE_QUALIFIED_COUNT"] += 1
             baseline_ie = baseline["NUMERATOR"] / baseline["HOURS"] * 100
 
             for stage_name, _, _ in STAGES[1:]:
@@ -152,6 +156,7 @@ class Command(BaseCommand):
                         or total["HOURS"] <= 0):
                     continue
                 stage_ie = total["NUMERATOR"] / total["HOURS"] * 100
+                coverage[(factory, group, stage_name)]["STAGE_QUALIFIED_COUNT"] += 1
                 detail.append({
                     "FACTORY": factory,
                     "GROUP": group,
@@ -215,10 +220,10 @@ class Command(BaseCommand):
                     "SAME_STYLE_STAGE_MEDIAN_IMPROVEMENT_PP": round(center, 4),
                     "GROUP_RELATIVE_LEARNING_PP": round(delta, 4),
                 })
-                paired_summary_buckets[(row["GROUP"], stage)].append((style, delta))
+                paired_summary_buckets[(factory, row["GROUP"], stage)].append((style, delta))
 
         paired_summary = []
-        for (group, stage), pairs in sorted(paired_summary_buckets.items()):
+        for (factory, group, stage), pairs in sorted(paired_summary_buckets.items()):
             by_style = defaultdict(list)
             for style, delta in pairs:
                 by_style[style].append(delta)
@@ -227,6 +232,7 @@ class Command(BaseCommand):
                 continue
             low, high = bootstrap_ci(values, seed=RANDOM_SEED + len(values))
             paired_summary.append({
+                "FACTORY": factory,
                 "GROUP": group,
                 "LEARNING_STAGE": stage,
                 "PAIRED_STYLE_COUNT": len(values),
@@ -245,6 +251,7 @@ class Command(BaseCommand):
         summary_path = report_dir / f"dailyfob_group_learning_curve_summary{suffix_text}.csv"
         paired_detail_path = report_dir / f"dailyfob_group_learning_curve_paired_detail{suffix_text}.csv"
         paired_summary_path = report_dir / f"dailyfob_group_learning_curve_paired_summary{suffix_text}.csv"
+        coverage_path = report_dir / f"dailyfob_group_learning_curve_coverage{suffix_text}.csv"
 
         detail_fields = [
             "FACTORY", "GROUP", "STYLE", "LEARNING_STAGE",
@@ -263,7 +270,7 @@ class Command(BaseCommand):
             "GROUP_RELATIVE_LEARNING_PP",
         ]
         paired_summary_fields = [
-            "GROUP", "LEARNING_STAGE", "PAIRED_STYLE_COUNT",
+            "FACTORY", "GROUP", "LEARNING_STAGE", "PAIRED_STYLE_COUNT",
             "MEDIAN_RELATIVE_LEARNING_PP", "POSITIVE_STYLE_PCT",
             "BOOTSTRAP_95CI_LOW_PP", "BOOTSTRAP_95CI_HIGH_PP",
         ]
@@ -271,6 +278,16 @@ class Command(BaseCommand):
         write_csv(summary_path, summary_fields, summary)
         write_csv(paired_detail_path, paired_detail_fields, paired_detail)
         write_csv(paired_summary_path, paired_summary_fields, paired_summary)
+        coverage_rows = []
+        for key, values in sorted(coverage.items()):
+            if len(key) == 2:
+                factory, group = key
+                stage = "ALL"
+            else:
+                factory, group, stage = key
+            coverage_rows.append({"FACTORY": factory, "GROUP": group, "LEARNING_STAGE": stage, **values})
+        coverage_fields = ["FACTORY", "GROUP", "LEARNING_STAGE", "CURVE_COUNT", "BASELINE_QUALIFIED_COUNT", "BASELINE_INSUFFICIENT_COUNT", "STAGE_QUALIFIED_COUNT"]
+        write_csv(coverage_path, coverage_fields, coverage_rows)
 
         self.stdout.write(self.style.SUCCESS("=== GROUP LEARNING CURVE ANALYSIS ==="))
         self.stdout.write("Read-only: no database records were changed.")
@@ -289,3 +306,4 @@ class Command(BaseCommand):
         self.stdout.write(f"SUMMARY CSV: {summary_path}")
         self.stdout.write(f"PAIRED DETAIL CSV: {paired_detail_path}")
         self.stdout.write(f"PAIRED SUMMARY CSV: {paired_summary_path}")
+        self.stdout.write(f"COVERAGE CSV: {coverage_path}")

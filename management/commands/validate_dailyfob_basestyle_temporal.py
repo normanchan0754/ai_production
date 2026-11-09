@@ -559,7 +559,7 @@ class Command(BaseCommand):
             for stage in STAGES:
                 coverage_key = (quarter, stage)
                 coverage = coverage_buckets[coverage_key]
-                coverage["TARGET_CURVES"] += int(stage == STAGES[0])
+                coverage["TARGET_CURVES"] += 1
                 if stage not in actual_profile:
                     continue
 
@@ -757,6 +757,11 @@ class Command(BaseCommand):
                 f"{min(target_first_dates).isoformat()} to "
                 f"{max(target_first_dates).isoformat()}"
                 if target_first_dates else ""
+            ),
+            "ALL_HISTORY_DATE_RANGE": (
+                f"{min(key[3] for key in daily).isoformat()} to "
+                f"{max(key[3] for key in daily).isoformat()}"
+                if daily else ""
             ),
             "TIME_SPLIT_RULE": (
                 "For each target FACTORY+GROUP+FTYSTYLE, all FAMILY and GROUP "

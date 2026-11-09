@@ -125,7 +125,12 @@ class Command(BaseCommand):
             curves[(factory, group, style)].append((prod_date, values))
 
         detail = []
-        coverage = defaultdict(lambda: {\n            "CURVE_COUNT": 0,\n            "BASELINE_QUALIFIED_COUNT": 0,\n            "BASELINE_INSUFFICIENT_COUNT": 0,\n            "STAGE_QUALIFIED_COUNT": 0,\n        })
+        coverage = defaultdict(lambda: {
+            "CURVE_COUNT": 0,
+            "BASELINE_QUALIFIED_COUNT": 0,
+            "BASELINE_INSUFFICIENT_COUNT": 0,
+            "STAGE_QUALIFIED_COUNT": 0,
+        })
         for (factory, group, style), dates in sorted(curves.items()):
             dates.sort(key=lambda x: x[0])
             stage_totals = defaultdict(lambda: {

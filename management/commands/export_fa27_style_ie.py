@@ -4,13 +4,13 @@ from pathlib import Path
 from django.apps import apps
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
-from django.db.models import Subquery
+from django.db.models import OuterRef, Subquery
 
 
 class Command(BaseCommand):
     help = (
-        "Export FA27 Polist styles that have a positive sewing IE "
-        "in Style_FOBIE to CSV."
+        "Export FA27 Polist styles with positive sewing IE and FA27 Style_fty attributes "
+        "to CSV."
     )
 
     def add_arguments(self, parser):
@@ -28,6 +28,7 @@ class Command(BaseCommand):
         try:
             Polist = apps.get_model("pki", "Polist")
             Style_FOBIE = apps.get_model("pki", "Style_FOBIE")
+            Style_fty = apps.get_model("pki", "Style_fty")
         except LookupError as exc:
             raise CommandError(
                 "Cannot find pki.Polist or pki.Style_FOBIE. "
@@ -45,7 +46,14 @@ class Command(BaseCommand):
         )
         polist_style_count = fa27_styles.count()
 
-        # Match by season + style number; ie_float is sewing IE.
+        # FA27 style attributes come from the current FA27 Style_fty record.
+        # Style_fty is unique by season + style, so each style remains one row.
+        style_info = Style_fty.objects.filter(
+            season_text__name="FA27",
+            style_text=OuterRef("style_text"),
+        )
+
+        # Match by season + style number; ie_float is sewing IE (seconds).
         queryset = (
             Style_FOBIE.objects
             .filter(
@@ -58,6 +66,14 @@ class Command(BaseCommand):
                 "ie_float",
                 "fctie_float",
                 "fob_float",
+            )
+            .annotate(
+                factory_text=Subquery(style_info.values("factoryname_text__name")[:1]),
+                customer_text=Subquery(style_info.values("customer_text__name")[:1]),
+                style_type_text=Subquery(style_info.values("style_type_text__name")[:1]),
+                basestyle_text=Subquery(style_info.values("basestyle_text")[:1]),
+                series_text=Subquery(style_info.values("series_text")[:1]),
+                similar_text=Subquery(style_info.values("Similar_text")[:1]),
             )
             .order_by("style_text")
         )
@@ -82,6 +98,12 @@ class Command(BaseCommand):
             "ie_float",
             "fctie_float",
             "fob_float",
+            "factory_text",
+            "customer_text",
+            "style_type_text",
+            "basestyle_text",
+            "series_text",
+            "similar_text",
         ]
 
         row_count = 0

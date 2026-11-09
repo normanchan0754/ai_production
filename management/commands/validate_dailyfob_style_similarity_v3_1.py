@@ -1,7 +1,6 @@
 import csv
 import random
 from collections import defaultdict
-from itertools import chain
 from pathlib import Path
 from statistics import mean, median
 

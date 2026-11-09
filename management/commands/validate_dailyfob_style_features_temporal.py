@@ -298,10 +298,14 @@ def summarize_model(rows, model_name, model_error_field, model_source_field,
     else:
         signal = "UNCERTAIN_CI_CROSSES_ZERO"
 
-    direct_rows = [
-        row for row in rows
-        if row[model_source_field] == model_name
-    ]
+    direct_rows = (
+        []
+        if model_name == "GROUP"
+        else [
+            row for row in rows
+            if row[model_source_field] == model_name
+        ]
+    )
     direct_peer_field = {
         "GROUP": "GROUP_PEER_COUNT",
         "GROUP_CUSTOMER": "CUSTOMER_PEER_COUNT",

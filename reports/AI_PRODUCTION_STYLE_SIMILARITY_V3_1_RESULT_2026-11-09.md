@@ -120,18 +120,49 @@ V3.1 coverage 檔的 Audit 列：
 
 這表示本次 GROUP 基準已明顯比舊 V3 的家族配對樣本基準完整。
 
-### 4.1 需要核對的原始列數差異
+### 4.1 Profile 二次核對：資料快照已確認
 
-先前的 `profile_dailyfob_training_data` 記錄在相同表面篩選條件（`prod_date >= 2025-01-01`、`qty_int > 0`）下，曾報告 23,033 列；本次 V3.1 Audit 報告原始查詢 37,910 列。
-
-兩次執行的資料快照／資料庫連線可能不同，或歷史資料曾有更新。V3.1 自己的三份輸出內部行數相符，但在正式建模前應於同一個 Django 環境重新執行：
+使用者於 2026-11-09 在相同 Django／MySQL 環境重新執行：
 
 ```bash
 python manage.py profile_dailyfob_training_data
 ```
 
-確認 profile 的 Rows 是否也為 37,910。若仍為 23,033，須先核對資料庫連線與資料範圍，再把結果定版。
+結果與 V3.1 Audit 的原始查詢列數完全一致，確認 V3.1 使用的是目前最新資料快照，而非程式重複讀取或基準資料筆數錯誤。
 
+| Profile 項目 | 最新結果 |
+|---|---:|
+| 篩選條件 | prod_date >= 2025-01-01、qty_int > 0 |
+| 排除零 QTY 記錄 | 7,261 |
+| 日期範圍 | 2025-01-02 至 2026-11-06 |
+| 正數 QTY 原始列數 | 37,910 |
+| Factory 數 | 5 |
+| GROUP 數 | 67 |
+| STYLE 數（DialyFob.style_text） | 1,010 |
+| 生產日期數 | 545 |
+| 總 QTY | 3,119,839 |
+| 總縫製工時 | 5,896,268.64 |
+| 正數 QTY、零工時 | 100 |
+| 正數 QTY、WIE <= 0 | 2 |
+| 候選重複鍵 | 0 |
+| 同一 Factory/GROUP/日期/STYLE 跨多個 MPO | 3,877 組 |
+| Profile 顯示的 Aggregate efficiency | 60.74% |
+
+V3.1 Audit 同時報告：
+- DialyFob 原始查詢列數：37,910。
+- 原始 IE 無效列：101。
+- V3.1 的日彙總列：32,838。
+
+100 列零工時與 2 列 WIE<=0 有 1 列重疊，因此無效 IE 列的聯集為 101，與 V3.1 Audit 相符。
+
+**重要欄位口徑：**
+- Profile 的 `STYLEs=1,010` 是以 `DialyFob.style_text` 統計的款式數。
+- V3.1 家族比較使用 `DialyFob.ftystyle_text`，以對應 `Style_fty.style_text` 和 V1 家族關係。
+- 兩個欄位的款式識別用途不同，數量不能直接互相比對。
+
+**Aggregate efficiency 口徑提醒：** Profile 指令的 Aggregate efficiency 只要求 HOURS > 0，沒有再排除 WIE <= 0；V1／V3.1 IE 計算要求 WIE > 0 且 HOURS > 0。因此 Profile 的 60.74% 是資料概況指標，不應直接視為 V3.1 的有效 IE 樣本加權效率。
+
+先前記錄的 23,033 列與本次 37,910 列，反映較早與目前不同的資料快照。現在已由同一環境重跑 Profile，確認 V3.1 的來源列數正確。
 ---
 
 ## 5. 決策

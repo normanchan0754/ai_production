@@ -197,6 +197,7 @@ def build_active_learning_matrix(params):
             selected_dates[identity].add(prod_date)
 
     selected_identities = set()
+    selected_learning_days = {}
     for identity, dates_in_filter in selected_dates.items():
         all_dates = sorted(identity_dates.get(identity, ()))
         latest_learning_day = max(
@@ -204,8 +205,11 @@ def build_active_learning_matrix(params):
              if prod_date in dates_in_filter),
             default=0,
         )
+        # Only identities whose latest in-filter production date is within D01-D20
+        # are eligible. Keep the actual learning-day number for display.
         if 1 <= latest_learning_day <= 20:
             selected_identities.add(identity)
+            selected_learning_days[identity] = latest_learning_day
 
     matrix = defaultdict(lambda: defaultdict(lambda: {"qty": 0.0, "ie": 0.0, "labor": 0.0}))
     if selected_identities:
@@ -237,7 +241,9 @@ def build_active_learning_matrix(params):
         total_labor = sum(x["labor"] for x in days.values())
         row = {
             "FACTORY": factory, "GROUP": group,
-            "FACTORY_STYLE": ftystyle, "QTY": round(total_qty),
+            "FACTORY_STYLE": ftystyle,
+            "LEARNING_DAY": selected_learning_days.get(key, 0),
+            "QTY": round(total_qty),
             "IE_HOURS": round(total_ie), "LABOR_HOURS": round(total_labor),
             "EFFICIENCY": round(total_ie / total_labor * 100) if total_labor > 0 else None,
             "DAYS": {},

@@ -148,8 +148,15 @@ class Command(BaseCommand):
                 + ", ".join(missing)
             )
 
+        capability_rows_all = capability_source + [
+            dict(row, SEASON="ALL") for row in capability_source
+        ]
+        learning_rows_all = learning_source + [
+            dict(row, SEASON="ALL") for row in learning_source
+        ]
+
         capability_index = aggregate(
-            capability_source,
+            capability_rows_all,
             ("SEASON", "CUSTOMER", "FACTORY", "GROUP", "STYLE_TYPE", "STAGE"),
             style_field="STYLE",
         )
@@ -160,7 +167,7 @@ class Command(BaseCommand):
             ("SEASON", "CUSTOMER", "FACTORY", "GROUP", "STAGE"),
             ("SEASON", "FACTORY", "GROUP", "STAGE"),
         ):
-            partial = aggregate(capability_source, fields, style_field="STYLE")
+            partial = aggregate(capability_rows_all, fields, style_field="STYLE")
             for key, value in partial.items():
                 if len(fields) == 5 and fields[1] == "FACTORY":
                     full_key = (key[0], "", key[1], key[2], key[3], key[4])
@@ -171,11 +178,11 @@ class Command(BaseCommand):
                 capability_index[full_key] = value
 
         learning_index = aggregate(
-            learning_source,
+            learning_rows_all,
             ("SEASON", "CUSTOMER", "FACTORY", "GROUP", "LEARNING_STAGE"),
         )
         learning_all_customers = aggregate(
-            learning_source,
+            learning_rows_all,
             ("SEASON", "FACTORY", "GROUP", "LEARNING_STAGE"),
         )
         for key, value in learning_all_customers.items():

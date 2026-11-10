@@ -1,4 +1,3 @@
-import re
 from collections import defaultdict
 from statistics import median
 
@@ -60,11 +59,11 @@ def get_filter_options():
                           .values_list("name", flat=True)),
         "customers": list(Customer.objects.filter(used_bool=True).order_by("name")
                           .values_list("name", flat=True)),
-        "seasons": list(Season.objects.filter(used_bool=True).order_by("name")
-                        .values_list("name", flat=True)),
+        "seasons": [name for name in Season.objects.filter(used_bool=True).order_by("name")
+                    .values_list("name", flat=True) if name.upper() in REPORT_SEASONS],
         "ie_bands": list(IE_BANDS),
         "style_types": list(Styletype.objects.order_by("name")
-                            .values_list("name", flat=True)),
+                            .values_list("name", flat=True)) + ["未分類", "MULTIPLE"],
     }
 
 
@@ -115,7 +114,6 @@ def build_learning_curve(params):
     report_daily = defaultdict(lambda: {
         "qty": 0.0, "ie_hours": 0.0, "labor_hours": 0.0, "observations": 0,
     })
-    identity_start = {}
 
     for row in source.iterator(chunk_size=5000):
         season, customer, factory, group, style, ftystyle, prod_date, qty, wkie, labor = row
@@ -140,8 +138,6 @@ def build_learning_curve(params):
         learning_dates[identity].add(prod_date)
         if wkie > 0:
             identity_ie_values[identity].append(wkie * 3600)
-        if identity not in identity_start or prod_date < identity_start[identity]:
-            identity_start[identity] = prod_date
 
         if season not in REPORT_SEASONS or not style:
             continue

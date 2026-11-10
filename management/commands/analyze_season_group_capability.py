@@ -166,6 +166,7 @@ class Command(BaseCommand):
 
         style_stage_totals = defaultdict(new_total)
         group_learning_totals = defaultdict(new_total)
+        style_learning_totals = defaultdict(new_total)
         style_overall_totals = defaultdict(new_total)
         style_info_map = {}
 
@@ -204,6 +205,13 @@ class Command(BaseCommand):
                     )
                     add_total(
                         group_learning_totals[group_key],
+                        r["qty"], r["ie_hours"], r["labor_hours"],
+                    )
+                    style_learning_key = (
+                        season, customer, factory, group, style, learning_stage
+                    )
+                    add_total(
+                        style_learning_totals[style_learning_key],
                         r["qty"], r["ie_hours"], r["labor_hours"],
                     )
 
@@ -258,9 +266,32 @@ class Command(BaseCommand):
             r["GROUP"], r["LEARNING_STAGE"],
         ))
 
+        style_learning_rows = []
+        for key, total in style_learning_totals.items():
+            season, customer, factory, group, style, stage = key
+            style_learning_rows.append({
+                "SEASON": season,
+                "CUSTOMER": customer,
+                "FACTORY": factory,
+                "GROUP": group,
+                "STYLE": style,
+                "LEARNING_STAGE": stage,
+                "QTY": round(total["qty"], 2),
+                "IE_HOURS": round(total["ie_hours"], 4),
+                "LABOR_HOURS": round(total["labor_hours"], 4),
+                "EFFICIENCY": round(efficiency(total), 2),
+                "OBSERVATIONS": total["observations"],
+            })
+
+        style_learning_rows.sort(key=lambda r: (
+            r["SEASON"], r["CUSTOMER"], r["FACTORY"],
+            r["GROUP"], r["STYLE"], r["LEARNING_STAGE"],
+        ))
+
         report_dir = Path(settings.BASE_DIR) / "reports"
         capability_file = report_dir / "Season_Group_Style_Capability.csv"
         learning_file = report_dir / "Season_Group_Learning_Curve.csv"
+        style_learning_file = report_dir / "Season_Group_Style_Learning_Curve.csv"
 
         write_csv(
             capability_file,
@@ -282,6 +313,16 @@ class Command(BaseCommand):
             learning_rows,
         )
 
+        write_csv(
+            style_learning_file,
+            [
+                "SEASON", "CUSTOMER", "FACTORY", "GROUP", "STYLE",
+                "LEARNING_STAGE", "QTY", "IE_HOURS", "LABOR_HOURS",
+                "EFFICIENCY", "OBSERVATIONS",
+            ],
+            style_learning_rows,
+        )
+
         self.stdout.write(self.style.SUCCESS(
             "=== SEASON GROUP CAPABILITY ANALYSIS COMPLETED ==="
         ))
@@ -290,6 +331,7 @@ class Command(BaseCommand):
         self.stdout.write(f"GROUP learning rows: {len(learning_rows):,}")
         self.stdout.write(f"Output: {capability_file}")
         self.stdout.write(f"Output: {learning_file}")
+        self.stdout.write(f"Output: {style_learning_file}")
         self.stdout.write(
             "Production database was read only; no records were changed."
         )

@@ -138,3 +138,93 @@ def build_production_analysis(params):
         "style_rows": style_rows[:1000], "same_style_rows": compare_rows[:1000],
         "counts": {"style": len(style_rows), "same_style": len(compare_rows)},
     }
+
+
+def build_active_learning_matrix(params):
+    """Build a D01-D20 matrix using the same continuous learning clock as Learning Curve."""
+    DialyFob = apps.get_model("pki", "DialyFob")
+    mpo_eligible = Q(mpo_text__isnull=True) | ~Q(mpo_text__iendswith="S")
+
+    # Calculate learning dates across all history, independently of report filters.
+    history = (DialyFob.objects.filter(qty_int__gt=0).filter(mpo_eligible)
+               .values_list("fty_text", "group_text", "ftystyle_text", "prod_date")
+               .order_by("prod_date"))
+    identity_dates = defaultdict(set)
+    for factory, group, ftystyle, prod_date in history.iterator(chunk_size=5000):
+        identity = (_text(factory).upper(), _text(group).upper(), _text(ftystyle).upper())
+        if prod_date and all(identity):
+            identity_dates[identity].add(prod_date)
+
+    date_numbers = {}
+    for identity, dates in identity_dates.items():
+        for day_no, prod_date in enumerate(sorted(dates), start=1):
+            if day_no <= 20:
+                date_numbers[identity + (prod_date,)] = day_no
+
+    # Selected filters apply to displayed production, never to the D01 clock.
+    base = DialyFob.objects.filter(qty_int__gt=0).filter(mpo_eligible)
+    start_date = _text(params.get("start_date"))
+    end_date = _text(params.get("end_date"))
+    factories = [x.upper() for x in params.getlist("factory") if _text(x)]
+    customers = [x.upper() for x in params.getlist("customer") if _text(x)]
+    seasons = [x.upper() for x in params.getlist("season") if _text(x)]
+    groups = [x.upper() for x in params.getlist("group") if _text(x)]
+    search = _text(params.get("search"))
+    if start_date:
+        base = base.filter(prod_date__gte=start_date)
+    if end_date:
+        base = base.filter(prod_date__lte=end_date)
+    if factories:
+        base = base.filter(fty_text__in=factories)
+    if customers:
+        base = base.filter(CSTNAME__in=customers)
+    if seasons:
+        base = base.filter(season_text__in=seasons)
+    if groups:
+        base = base.filter(group_text__in=groups)
+    if search:
+        base = base.filter(Q(style_text__icontains=search) | Q(ftystyle_text__icontains=search)
+                           | Q(mpo_text__icontains=search) | Q(group_text__icontains=search))
+
+    matrix = defaultdict(lambda: defaultdict(lambda: {"qty": 0.0, "ie": 0.0, "labor": 0.0}))
+    source = base.values_list(
+        "fty_text", "group_text", "style_text", "ftystyle_text",
+        "prod_date", "qty_int", "wkie_float", "wkhour_float",
+    ).iterator(chunk_size=5000)
+    for factory, group, style, ftystyle, prod_date, qty, wkie, labor in source:
+        factory, group = _text(factory).upper(), _text(group).upper()
+        style, ftystyle = _text(style).upper(), _text(ftystyle).upper()
+        if not (factory and group and style and ftystyle and prod_date):
+            continue
+        day_no = date_numbers.get((factory, group, ftystyle, prod_date))
+        if not day_no:
+            continue
+        qty, wkie, labor = map(_number, (qty, wkie, labor))
+        cell = matrix[(factory, group, style, ftystyle)][day_no]
+        cell["qty"] += qty
+        if wkie > 0 and labor > 0:
+            cell["ie"] += qty * wkie
+            cell["labor"] += labor
+
+    result = []
+    for key, days in matrix.items():
+        factory, group, style, ftystyle = key
+        total_qty = sum(x["qty"] for x in days.values())
+        total_ie = sum(x["ie"] for x in days.values())
+        total_labor = sum(x["labor"] for x in days.values())
+        row = {
+            "FACTORY": factory, "GROUP": group, "STYLE": style,
+            "FACTORY_STYLE": ftystyle, "QTY": round(total_qty),
+            "IE_HOURS": round(total_ie), "LABOR_HOURS": round(total_labor),
+            "EFFICIENCY": round(total_ie / total_labor * 100) if total_labor > 0 else None,
+            "DAYS": {},
+        }
+        for day_no, cell in days.items():
+            row["DAYS"][f"D{day_no:02d}"] = {
+                "QTY": round(cell["qty"]),
+                "EFFICIENCY": round(cell["ie"] / cell["labor"] * 100)
+                if cell["labor"] > 0 else None,
+            }
+        result.append(row)
+    result.sort(key=lambda x: (x["FACTORY"], x["GROUP"], x["STYLE"], x["FACTORY_STYLE"]))
+    return {"days": [f"D{i:02d}" for i in range(1, 21)], "rows": result, "total": len(result)}

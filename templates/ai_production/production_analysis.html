@@ -7,7 +7,7 @@
 .pa-kpi .value{font-size:25px;font-weight:700;color:#183653}
 .pa-tabs .nav-link{font-size:13px}.pa-table th,.pa-table td{font-size:12px}
 .pa-num{text-align:right;font-variant-numeric:tabular-nums}
-.pa-matrix{white-space:nowrap}.pa-matrix th,.pa-matrix td{text-align:center;vertical-align:middle}.pa-matrix td{min-width:58px}.pa-matrix .matrix-key{text-align:left;min-width:58px;max-width:82px}.pa-cell-eff{font-weight:700}.pa-cell-qty{font-size:10px;color:#64748b}
+.pa-matrix{white-space:nowrap}.pa-matrix th,.pa-matrix td{text-align:center;vertical-align:middle}.pa-matrix td{min-width:58px}.pa-matrix .matrix-key{text-align:left;min-width:58px;max-width:82px}.pa-matrix .day-col{width:62px;min-width:62px;max-width:62px;padding-left:4px;padding-right:4px;white-space:nowrap}.pa-cell-eff{font-weight:700}.pa-cell-qty{font-size:10px;color:#64748b}
 .pa-table thead th{cursor:pointer;white-space:nowrap;user-select:none}.pa-table thead th:hover{background:#eef3f8}.pa-sort-mark{font-size:9px;color:#64748b;margin-left:3px}
 </style>
 {% endblock %}
@@ -114,13 +114,13 @@ async function loadLearningMatrix(filters){
  document.getElementById("matrixCount").textContent=fmt(d.total)+" GROUP / STYLE rows";
  if(!d.rows.length){table.innerHTML="<tbody><tr><td>No D01-D20 production data in this filter range</td></tr></tbody>";return;}
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
- const heads=["FTY","GROUP","FTYSTYLE","Learning Day","Total Qty","IE Hours","Labor Hours","Efficiency",...d.days];
- let html="<thead class='table-light'><tr>"+heads.map((h,i)=>"<th data-sort-index='"+i+"'>"+h+" <span class='pa-sort-mark'></span></th>").join("")+"</tr></thead><tbody>";
+ const heads=["FTY","GROUP","FTYSTYLE","Day","Total Qty","Style IE (sec)","Labor Hours","Efficiency",...d.days];
+ let html="<thead class='table-light'><tr>"+heads.map((h,i)=>"<th class='"+(i===3?"day-col":"")+"' data-sort-index='"+i+"'>"+h+" <span class='pa-sort-mark'></span></th>").join("")+"</tr></thead><tbody>";
  for(const row of d.rows){
   html+="<tr>"+[row.FACTORY,row.GROUP,row.FACTORY_STYLE].map(v=>"<td class='matrix-key'>"+esc(v)+"</td>").join("");
-  html+="<td class='pa-num' data-sort-value='"+(row.LEARNING_DAY??0)+"'>"+fmt(row.LEARNING_DAY)+"</td>";
-  for(const k of ["QTY","IE_HOURS","LABOR_HOURS","EFFICIENCY"]){
-   const v=row[k];html+="<td class='pa-num' data-sort-value='"+(v??"")+"'>"+(v===null?"-":(k==="EFFICIENCY"?fmt(v)+"%":fmt(v)))+"</td>";
+  html+="<td class='pa-num day-col' data-sort-value='"+(row.LEARNING_DAY??0)+"'>"+fmt(row.LEARNING_DAY)+"</td>";
+  for(const k of ["QTY","STYLE_IE","LABOR_HOURS","EFFICIENCY"]){
+   const v=row[k];html+="<td class='pa-num' data-sort-value='"+(v??"")+"'>"+(v===null||v===undefined?"-":(k==="EFFICIENCY"?fmt(v)+"%":fmt(v)))+"</td>";
   }
   for(const day of d.days){
    const c=row.DAYS[day], sortValue=c?(c.EFFICIENCY??-1):"-1";

@@ -16,7 +16,7 @@ LEARNING_STAGE_MAP = {
     "D21+": "D21+",
 }
 CAPABILITY_FILE = "Season_Group_Style_Capability.csv"
-LEARNING_FILE = "Season_Group_Learning_Curve.csv"
+LEARNING_FILE = "Season_Group_Style_Learning_Curve.csv"
 
 
 def read_csv(path):
@@ -121,11 +121,13 @@ def choose_capability(index, customer, category, factory, group):
     return None, "NO_HISTORY", None
 
 
-def build_learning_index(rows):
+def build_learning_index(rows, excluded_style):
     customer_index = {}
     group_index = {}
 
     for row in rows:
+        if clean(row.get("STYLE")) == excluded_style:
+            continue
         season = clean(row.get("SEASON"))
         customer = clean(row.get("CUSTOMER"))
         factory = clean(row.get("FACTORY"))
@@ -216,7 +218,7 @@ class Command(BaseCommand):
             "OBSERVATIONS",
         }
         required_learning = {
-            "SEASON", "CUSTOMER", "FACTORY", "GROUP", "LEARNING_STAGE",
+            "SEASON", "CUSTOMER", "FACTORY", "GROUP", "STYLE", "LEARNING_STAGE",
             "IE_HOURS", "LABOR_HOURS", "OBSERVATIONS",
         }
         missing_capability = required_capability - set(capability_rows[0])
@@ -261,13 +263,16 @@ class Command(BaseCommand):
             if not train_capability or not train_learning or not test_capability:
                 continue
 
-            learning_index = build_learning_index(train_learning)
             styles = sorted({
                 clean(row.get("STYLE")) for row in test_capability
                 if clean(row.get("STYLE"))
             })
             capability_cache = {
                 style: build_capability_index(train_capability, style)
+                for style in styles
+            }
+            learning_cache = {
+                style: build_learning_index(train_learning, style)
                 for style in styles
             }
 
@@ -306,7 +311,7 @@ class Command(BaseCommand):
                 learning_stage = LEARNING_STAGE_MAP.get(stage)
                 if learning_stage:
                     delta, learning_level, learning_stat = learning_delta(
-                        learning_index, customer, factory, group, learning_stage
+                        learning_cache[style], customer, factory, group, learning_stage
                     )
                     if delta is None:
                         total_skipped += 1
@@ -412,8 +417,8 @@ class Command(BaseCommand):
         self.stdout.write(f"Detail: {detail_path}")
         self.stdout.write(
             "Capability references exclude the target STYLE itself. "
-            "The target season is excluded from both capability and learning "
-            "reference data."
+            "The target season and target STYLE are excluded from both capability "
+            "and learning reference data."
         )
         self.stdout.write(
             "CSV-only operation; production database was not queried or changed."

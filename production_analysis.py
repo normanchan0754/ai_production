@@ -187,13 +187,25 @@ def build_active_learning_matrix(params):
         selected = selected.filter(Q(style_text__icontains=search) | Q(ftystyle_text__icontains=search)
                                    | Q(mpo_text__icontains=search) | Q(group_text__icontains=search))
 
-    selected_identities = {
-        (_text(factory).upper(), _text(group).upper(), _text(ftystyle).upper())
-        for factory, group, ftystyle in selected.values_list(
-            "fty_text", "group_text", "ftystyle_text"
-        ).distinct()
-        if _text(factory) and _text(group) and _text(ftystyle)
-    }
+    # Keep only identities whose latest selected-range production day is D01-D20.
+    selected_dates = defaultdict(set)
+    for factory, group, ftystyle, prod_date in selected.values_list(
+        "fty_text", "group_text", "ftystyle_text", "prod_date"
+    ).distinct().iterator(chunk_size=5000):
+        identity = (_text(factory).upper(), _text(group).upper(), _text(ftystyle).upper())
+        if all(identity) and prod_date:
+            selected_dates[identity].add(prod_date)
+
+    selected_identities = set()
+    for identity, dates_in_filter in selected_dates.items():
+        all_dates = sorted(identity_dates.get(identity, ()))
+        latest_learning_day = max(
+            (day_no for day_no, prod_date in enumerate(all_dates, start=1)
+             if prod_date in dates_in_filter),
+            default=0,
+        )
+        if 1 <= latest_learning_day <= 20:
+            selected_identities.add(identity)
 
     matrix = defaultdict(lambda: defaultdict(lambda: {"qty": 0.0, "ie": 0.0, "labor": 0.0}))
     if selected_identities:

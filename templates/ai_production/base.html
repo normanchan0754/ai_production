@@ -7,9 +7,14 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <style>
     :root{--ap-navy:#14243a;--ap-blue:#245b91;--ap-bg:#f4f6f9;--ap-line:#e5eaf0}
-    body{background:var(--ap-bg);color:#243247;font-size:14px}.ap-sidebar{width:248px;min-height:100vh;background:var(--ap-navy);color:#dce6f2}
-    .ap-brand{font-size:18px;font-weight:700;letter-spacing:.08em;color:#fff}.ap-nav a{display:block;color:#c6d3e2;text-decoration:none;padding:10px 14px;border-radius:8px;margin:3px 0}
-    .ap-nav a:hover,.ap-nav a.active{background:#263e5b;color:#fff}.ap-main{min-width:0;flex:1}.ap-topbar{height:62px;background:#fff;border-bottom:1px solid var(--ap-line)}
+    body{background:var(--ap-bg);color:#243247;font-size:14px}.ap-sidebar{width:248px;min-height:100vh;background:var(--ap-navy);color:#dce6f2;transition:width .2s ease;overflow:hidden}
+    .ap-brand{font-size:18px;font-weight:700;letter-spacing:.08em;color:#fff}.ap-nav a{display:flex;align-items:center;gap:12px;color:#c6d3e2;text-decoration:none;padding:10px 14px;border-radius:8px;margin:3px 0;white-space:nowrap}
+    .ap-nav a:hover,.ap-nav a.active{background:#263e5b;color:#fff}.ap-nav-icon{width:22px;min-width:22px;text-align:center;font-size:19px}.ap-main{min-width:0;flex:1}.ap-topbar{height:62px;background:#fff;border-bottom:1px solid var(--ap-line)}
+    .ap-shell.sidebar-collapsed .ap-sidebar{width:72px;padding-left:12px!important;padding-right:12px!important}
+    .ap-shell.sidebar-collapsed .ap-brand-text,.ap-shell.sidebar-collapsed .ap-sidebar-subtitle,.ap-shell.sidebar-collapsed .ap-nav-label,.ap-shell.sidebar-collapsed .ap-sidebar-section,.ap-shell.sidebar-collapsed .ap-sidebar-footer{display:none}
+    .ap-shell.sidebar-collapsed .ap-nav a{justify-content:center;padding:10px 8px}.ap-shell.sidebar-collapsed .ap-nav-icon{font-size:21px}
+    .ap-sidebar-toggle{border:0;background:transparent;color:#526174;border-radius:7px;width:34px;height:34px;font-size:20px;line-height:1}
+    .ap-sidebar-toggle:hover{background:#eef2f6}
     .ap-content{padding:26px}.ap-card{background:#fff;border:1px solid var(--ap-line);border-radius:12px;box-shadow:0 2px 8px #182b4308}
     .ap-card-link{color:inherit;text-decoration:none;display:block;height:100%;transition:.15s}.ap-card-link:hover{transform:translateY(-2px);box-shadow:0 8px 24px #182b4312}
     .ap-icon{width:42px;height:42px;border-radius:10px;background:#eaf1f8;color:var(--ap-blue);display:grid;place-items:center;font-size:20px}
@@ -21,22 +26,36 @@
   {% block extra_head %}{% endblock %}
 </head>
 <body><div class="ap-shell d-flex">
-  <aside class="ap-sidebar p-3 flex-shrink-0">
-    <a href="{% url 'ai_production:index' %}" class="text-decoration-none"><div class="ap-brand">AI PRODUCTION</div><div class="small text-white-50 mt-1">Production Intelligence</div></a>
-    <hr class="border-secondary my-4"><div class="small text-uppercase text-white-50 fw-semibold mb-2">Workspace</div>
+  <aside class="ap-sidebar p-3 flex-shrink-0" id="apSidebar">
+    <a href="{% url 'ai_production:index' %}" class="text-decoration-none"><div class="ap-brand"><span class="ap-brand-text">AI PRODUCTION</span></div><div class="small text-white-50 mt-1 ap-sidebar-subtitle">Production Intelligence</div></a>
+    <hr class="border-secondary my-4"><div class="small text-uppercase text-white-50 fw-semibold mb-2 ap-sidebar-section">Workspace</div>
     <nav class="ap-nav">
-      <a href="{% url 'ai_production:index' %}" class="{% if request.resolver_match.url_name == 'index' %}active{% endif %}">⌂　功能首頁</a>
-      <a href="{% url 'ai_production:learning_curve' %}" class="{% if request.resolver_match.url_name == 'learning_curve' %}active{% endif %}">⌁　Learning Curve</a>
-      <a href="{% url 'ai_production:production_analysis' %}" class="{% if request.resolver_match.url_name == 'production_analysis' %}active{% endif %}">▤　Production Analysis</a>
+      <a href="{% url 'ai_production:index' %}" title="功能首頁" class="{% if request.resolver_match.url_name == 'index' %}active{% endif %}"><span class="ap-nav-icon">⌂</span><span class="ap-nav-label">功能首頁</span></a>
+      <a href="{% url 'ai_production:learning_curve' %}" title="Learning Curve" class="{% if request.resolver_match.url_name == 'learning_curve' %}active{% endif %}"><span class="ap-nav-icon">⌁</span><span class="ap-nav-label">Learning Curve</span></a>
+      <a href="{% url 'ai_production:production_analysis' %}" title="Production Analysis" class="{% if request.resolver_match.url_name == 'production_analysis' %}active{% endif %}"><span class="ap-nav-icon">▤</span><span class="ap-nav-label">Production Analysis</span></a>
     </nav>
-    <div class="small text-uppercase text-white-50 fw-semibold mt-4 mb-2">Planned Modules</div>
-    <nav class="ap-nav"><a href="#" class="opacity-50" onclick="return false">▦　Capability Prediction</a><a href="#" class="opacity-50" onclick="return false">◷　Forecast & Planning</a></nav>
-    <div class="small text-white-50 mt-5">Modular workspace · v1</div>
+    <div class="small text-uppercase text-white-50 fw-semibold mt-4 mb-2 ap-sidebar-section">Planned Modules</div>
+    <nav class="ap-nav"><a href="#" title="Capability Prediction" class="opacity-50" onclick="return false"><span class="ap-nav-icon">▦</span><span class="ap-nav-label">Capability Prediction</span></a><a href="#" title="Forecast & Planning" class="opacity-50" onclick="return false"><span class="ap-nav-icon">◷</span><span class="ap-nav-label">Forecast & Planning</span></a></nav>
+    <div class="small text-white-50 mt-5 ap-sidebar-footer">Modular workspace · v1</div>
   </aside>
-  <main class="ap-main"><header class="ap-topbar d-flex align-items-center justify-content-between px-4"><div class="fw-semibold">{% block breadcrumb %}功能首頁{% endblock %}</div><div class="small text-secondary">AI Production System</div></header>
+  <main class="ap-main"><header class="ap-topbar d-flex align-items-center justify-content-between px-3"><div class="d-flex align-items-center gap-2"><button type="button" class="ap-sidebar-toggle" id="apSidebarToggle" aria-label="Collapse sidebar" title="Collapse sidebar">☰</button><div class="fw-semibold">{% block breadcrumb %}功能首頁{% endblock %}</div></div><div class="small text-secondary">AI Production System</div></header>
     <section class="ap-content">{% block content %}{% endblock %}</section>
   </main>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+(function(){
+  const shell=document.querySelector(".ap-shell"),button=document.getElementById("apSidebarToggle");
+  if(!shell||!button)return;
+  shell.classList.toggle("sidebar-collapsed",localStorage.getItem("apSidebarCollapsed")==="1");
+  function sync(){const collapsed=shell.classList.contains("sidebar-collapsed");button.title=collapsed?"Expand sidebar":"Collapse sidebar";button.setAttribute("aria-label",button.title);}
+  button.addEventListener("click",function(){
+    shell.classList.toggle("sidebar-collapsed");
+    localStorage.setItem("apSidebarCollapsed",shell.classList.contains("sidebar-collapsed")?"1":"0");
+    sync();
+  });
+  sync();
+})();
+</script>
 {% block extra_js %}{% endblock %}
 </body></html>

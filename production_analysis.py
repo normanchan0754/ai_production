@@ -200,7 +200,7 @@ def build_active_learning_matrix(params):
         if not day_no:
             continue
         qty, wkie, labor = map(_number, (qty, wkie, labor))
-        cell = matrix[(factory, group, style, ftystyle)][day_no]
+        cell = matrix[(factory, group, ftystyle)][day_no]
         cell["qty"] += qty
         if wkie > 0 and labor > 0:
             cell["ie"] += qty * wkie

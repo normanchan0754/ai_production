@@ -5,7 +5,7 @@ from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
 from .learning_curve import build_learning_curve, get_filter_options
-from .production_analysis import build_production_analysis, get_production_options
+from .production_analysis import build_production_analysis, build_active_learning_matrix, get_production_options
 
 
 def index(request):
@@ -68,3 +68,8 @@ def production_analysis_options(request):
 @require_GET
 def production_analysis_report(request):
     return JsonResponse(build_production_analysis(request.GET), json_dumps_params={"ensure_ascii": False})
+
+
+@require_GET
+def active_learning_matrix(request):
+    return JsonResponse(build_active_learning_matrix(request.GET), json_dumps_params={"ensure_ascii": False})

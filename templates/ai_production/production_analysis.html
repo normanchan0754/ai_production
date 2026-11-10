@@ -7,7 +7,8 @@
 .pa-kpi .value{font-size:25px;font-weight:700;color:#183653}
 .pa-tabs .nav-link{font-size:13px}.pa-table th,.pa-table td{font-size:12px}
 .pa-num{text-align:right;font-variant-numeric:tabular-nums}
-.pa-matrix{white-space:nowrap}.pa-matrix th,.pa-matrix td{text-align:center;vertical-align:middle}.pa-matrix td{min-width:78px}.pa-matrix .matrix-style{text-align:left;min-width:150px}.pa-cell-eff{font-weight:700}.pa-cell-qty{font-size:10px;color:#64748b}
+.pa-matrix{white-space:nowrap}.pa-matrix th,.pa-matrix td{text-align:center;vertical-align:middle}.pa-matrix td{min-width:58px}.pa-matrix .matrix-key{text-align:left;min-width:58px;max-width:82px}.pa-cell-eff{font-weight:700}.pa-cell-qty{font-size:10px;color:#64748b}
+.pa-table thead th{cursor:pointer;white-space:nowrap;user-select:none}.pa-table thead th:hover{background:#eef3f8}.pa-sort-mark{font-size:9px;color:#64748b;margin-left:3px}
 </style>
 {% endblock %}
 {% block content %}
@@ -58,8 +59,8 @@ function val(v){return typeof v==="number"?fmt(v):(v===null||v===undefined||v===
 function renderTable(id,rows,fields){
  const table=document.getElementById(id);
  if(!rows||!rows.length){table.innerHTML='<tbody><tr><td class="text-secondary">No data</td></tr></tbody>';return;}
- const head=fields.map(f=>'<th>'+f[1]+'</th>').join("");
- const body=rows.map(r=>'<tr>'+fields.map(f=>'<td class="'+(["QTY","IE_HOURS","LABOR_HOURS","EFFICIENCY","FOB_AVG","CMT_AVG","RECORDS","PRODUCTION_DAYS","STYLE_COUNT","GROUP_COUNT"].includes(f[0])?"pa-num":"")+'">'+(f[0]==="EFFICIENCY"?pct(r[f[0]]):val(r[f[0]]))+'</td>').join("")+'</tr>').join("");
+ const head=fields.map((f,i)=>'<th data-sort-index="'+i+'">'+f[1]+' <span class="pa-sort-mark"></span></th>').join("");
+ const body=rows.map(r=>'<tr>'+fields.map(f=>'<td data-sort-value="'+(r[f[0]]??"")+'" class="'+(["QTY","IE_HOURS","LABOR_HOURS","EFFICIENCY","FOB_AVG","CMT_AVG","RECORDS","PRODUCTION_DAYS","STYLE_COUNT","GROUP_COUNT"].includes(f[0])?"pa-num":"")+'">'+(f[0]==="EFFICIENCY"?pct(r[f[0]]):val(r[f[0]]))+'</td>').join("")+'</tr>').join("");
  table.innerHTML='<thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody>';
 }
 async function loadOptions(){
@@ -94,21 +95,44 @@ async function loadLearningMatrix(filters){
  document.getElementById("matrixCount").textContent=fmt(d.total)+" GROUP / STYLE rows";
  if(!d.rows.length){table.innerHTML="<tbody><tr><td>No D01-D20 production data in this filter range</td></tr></tbody>";return;}
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
- const heads=["Factory","GROUP","STYLE","Factory Style","Total Qty","IE Hours","Labor Hours","Efficiency",...d.days];
- let html="<thead class='table-light'><tr>"+heads.map(h=>"<th>"+h+"</th>").join("")+"</tr></thead><tbody>";
+ const heads=["FTY","GROUP","FTYSTYLE","Total Qty","IE Hours","Labor Hours","Efficiency",...d.days];
+ let html="<thead class='table-light'><tr>"+heads.map((h,i)=>"<th data-sort-index='"+i+"'>"+h+" <span class='pa-sort-mark'></span></th>").join("")+"</tr></thead><tbody>";
  for(const row of d.rows){
-  html+="<tr>"+[row.FACTORY,row.GROUP,row.STYLE,row.FACTORY_STYLE].map(v=>"<td class='matrix-style'>"+esc(v)+"</td>").join("");
+  html+="<tr>"+[row.FACTORY,row.GROUP,row.FACTORY_STYLE].map(v=>"<td class='matrix-key'>"+esc(v)+"</td>").join("");
   for(const k of ["QTY","IE_HOURS","LABOR_HOURS","EFFICIENCY"]){
-   const v=row[k];html+="<td class='pa-num'>"+(v===null?"-":(k==="EFFICIENCY"?fmt(v)+"%":fmt(v)))+"</td>";
+   const v=row[k];html+="<td class='pa-num' data-sort-value='"+(v??"")+"'>"+(v===null?"-":(k==="EFFICIENCY"?fmt(v)+"%":fmt(v)))+"</td>";
   }
   for(const day of d.days){
-   const c=row.DAYS[day];
-   html+="<td>"+(c?"<div class='pa-cell-eff'>"+(c.EFFICIENCY===null?"-":fmt(c.EFFICIENCY)+"%")+"</div><div class='pa-cell-qty'>"+fmt(c.QTY)+" pcs</div>":"-")+"</td>";
+   const c=row.DAYS[day], sortValue=c?(c.EFFICIENCY??-1):"-1";
+   html+="<td data-sort-value='"+sortValue+"'>"+(c?"<div class='pa-cell-eff'>"+(c.EFFICIENCY===null?"-":fmt(c.EFFICIENCY)+"%")+"</div><div class='pa-cell-qty'>"+fmt(c.QTY)+" pcs</div>":"-")+"</td>";
   }
   html+="</tr>";
  }
  table.innerHTML=html+"</tbody>";
 }
+
+
+document.addEventListener("click",event=>{
+ const th=event.target.closest(".pa-table thead th[data-sort-index]");
+ if(!th)return;
+ const table=th.closest("table"),tbody=table.querySelector("tbody");
+ if(!tbody)return;
+ const index=Number(th.dataset.sortIndex);
+ const ascending=th.dataset.sortDirection!=="asc";
+ table.querySelectorAll("thead th").forEach(x=>{x.dataset.sortDirection="";const mark=x.querySelector(".pa-sort-mark");if(mark)mark.textContent="";});
+ th.dataset.sortDirection=ascending?"asc":"desc";
+ const mark=th.querySelector(".pa-sort-mark");if(mark)mark.textContent=ascending?"▲":"▼";
+ const rows=Array.from(tbody.querySelectorAll("tr"));
+ rows.sort((a,b)=>{
+  const av=a.children[index]?.dataset.sortValue??a.children[index]?.textContent.trim()??"";
+  const bv=b.children[index]?.dataset.sortValue??b.children[index]?.textContent.trim()??"";
+  const an=Number(String(av).replace(/,/g,"")),bn=Number(String(bv).replace(/,/g,""));
+  const numeric=av!==""&&bv!==""&&Number.isFinite(an)&&Number.isFinite(bn);
+  const cmp=numeric?an-bn:String(av).localeCompare(String(bv),undefined,{numeric:true,sensitivity:"base"});
+  return ascending?cmp:-cmp;
+ });
+ rows.forEach(row=>tbody.appendChild(row));
+});
 
 document.getElementById("btnSearch").addEventListener("click",()=>loadReport().catch(e=>document.getElementById("status").textContent=e.message));
 loadOptions().then(loadReport).catch(e=>document.getElementById("status").textContent=e.message);

@@ -17,11 +17,11 @@ LEARNING_STAGES = (
 )
 IE_BANDS = ("IE1", "IE2", "IE3", "IE4", "IE5", "IE_UNCLASSIFIED")
 GROUP_BY_FIELDS = {
-    "customer": ("CUSTOMER", "客戶"),
-    "season": ("SEASON", "季度"),
+    "customer": ("CUSTOMER", "Customer"),
+    "season": ("SEASON", "Season"),
     "ie_band": ("IE_BAND", "IE BAND"),
-    "style_type": ("STYLE_TYPE", "款式類別"),
-    "style_number": ("FTYSTYLE", "工廠款號"),
+    "style_type": ("STYLE_TYPE", "Style Type"),
+    "style_number": ("FTYSTYLE", "Factory Style"),
     "group": ("GROUP", "GROUP"),
     "style": ("STYLE", "STYLE"),
 }
@@ -217,7 +217,7 @@ def build_learning_curve(params):
         total["identity_dates"].add((identity, prod_date))
 
     columns = [
-        {"field": "FACTORY", "title": "工廠"},
+        {"field": "FACTORY", "title": "Factory"},
         {"field": "LEARNING_STAGE", "title": "Learning Day"},
     ]
     columns.extend(
@@ -225,13 +225,13 @@ def build_learning_curve(params):
         for name in group_by
     )
     columns.extend([
-        {"field": "STYLE_COUNT", "title": "款式數"},
-        {"field": "QTY", "title": "QTY"},
-        {"field": "IE_HOURS", "title": "IE HOURS"},
-        {"field": "LABOR_HOURS", "title": "LABOR HOURS"},
-        {"field": "EFFICIENCY", "title": "EFFICIENCY %"},
-        {"field": "OBSERVATIONS", "title": "筆數"},
-        {"field": "PRODUCTION_DAYS", "title": "生產日數"},
+        {"field": "STYLE_COUNT", "title": "Style Count"},
+        {"field": "QTY", "title": "Quantity"},
+        {"field": "IE_HOURS", "title": "IE Hours"},
+        {"field": "LABOR_HOURS", "title": "Labor Hours"},
+        {"field": "EFFICIENCY", "title": "Efficiency"},
+        {"field": "OBSERVATIONS", "title": "Records"},
+        {"field": "PRODUCTION_DAYS", "title": "Production Days"},
     ])
 
     rows = []

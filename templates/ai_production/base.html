@@ -13,8 +13,11 @@
     .ap-shell.sidebar-collapsed .ap-sidebar{width:72px;padding-left:12px!important;padding-right:12px!important}
     .ap-shell.sidebar-collapsed .ap-brand-text,.ap-shell.sidebar-collapsed .ap-sidebar-subtitle,.ap-shell.sidebar-collapsed .ap-nav-label,.ap-shell.sidebar-collapsed .ap-sidebar-section,.ap-shell.sidebar-collapsed .ap-sidebar-footer{display:none}
     .ap-shell.sidebar-collapsed .ap-nav a{justify-content:center;padding:10px 8px}.ap-shell.sidebar-collapsed .ap-nav-icon{font-size:21px}
-    .ap-sidebar-toggle{border:0;background:transparent;color:#526174;border-radius:7px;width:34px;height:34px;font-size:20px;line-height:1}
-    .ap-sidebar-toggle:hover{background:#eef2f6}
+    .ap-sidebar-toggle{border:1px solid #7890aa;background:#263e5b;color:#fff;border-radius:7px;min-width:66px;height:34px;padding:0 9px;font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+    .ap-sidebar-toggle:hover{background:#355474;color:#fff}
+    .ap-shell.sidebar-collapsed .ap-sidebar-toggle{min-width:40px;width:40px;padding:0}
+    .ap-shell.sidebar-collapsed .ap-toggle-label{display:none}
+    .ap-shell.sidebar-collapsed .ap-sidebar>div:first-child{justify-content:center}
     .ap-content{padding:26px}.ap-card{background:#fff;border:1px solid var(--ap-line);border-radius:12px;box-shadow:0 2px 8px #182b4308}
     .ap-card-link{color:inherit;text-decoration:none;display:block;height:100%;transition:.15s}.ap-card-link:hover{transform:translateY(-2px);box-shadow:0 8px 24px #182b4312}
     .ap-icon{width:42px;height:42px;border-radius:10px;background:#eaf1f8;color:var(--ap-blue);display:grid;place-items:center;font-size:20px}
@@ -27,7 +30,10 @@
 </head>
 <body><div class="ap-shell d-flex">
   <aside class="ap-sidebar p-3 flex-shrink-0" id="apSidebar">
-    <a href="{% url 'ai_production:index' %}" class="text-decoration-none"><div class="ap-brand"><span class="ap-brand-text">AI PRODUCTION</span></div><div class="small text-white-50 mt-1 ap-sidebar-subtitle">Production Intelligence</div></a>
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+      <a href="{% url 'ai_production:index' %}" class="text-decoration-none"><div class="ap-brand"><span class="ap-brand-text">AI PRODUCTION</span></div><div class="small text-white-50 mt-1 ap-sidebar-subtitle">Production Intelligence</div></a>
+      <button type="button" class="ap-sidebar-toggle" id="apSidebarToggle" aria-label="Collapse sidebar" title="Collapse sidebar"><span id="apSidebarToggleIcon">‹</span><span class="ap-toggle-label">收起</span></button>
+    </div>
     <hr class="border-secondary my-4"><div class="small text-uppercase text-white-50 fw-semibold mb-2 ap-sidebar-section">Workspace</div>
     <nav class="ap-nav">
       <a href="{% url 'ai_production:index' %}" title="功能首頁" class="{% if request.resolver_match.url_name == 'index' %}active{% endif %}"><span class="ap-nav-icon">⌂</span><span class="ap-nav-label">功能首頁</span></a>
@@ -38,7 +44,7 @@
     <nav class="ap-nav"><a href="#" title="Capability Prediction" class="opacity-50" onclick="return false"><span class="ap-nav-icon">▦</span><span class="ap-nav-label">Capability Prediction</span></a><a href="#" title="Forecast & Planning" class="opacity-50" onclick="return false"><span class="ap-nav-icon">◷</span><span class="ap-nav-label">Forecast & Planning</span></a></nav>
     <div class="small text-white-50 mt-5 ap-sidebar-footer">Modular workspace · v1</div>
   </aside>
-  <main class="ap-main"><header class="ap-topbar d-flex align-items-center justify-content-between px-3"><div class="d-flex align-items-center gap-2"><button type="button" class="ap-sidebar-toggle" id="apSidebarToggle" aria-label="Collapse sidebar" title="Collapse sidebar">☰</button><div class="fw-semibold">{% block breadcrumb %}功能首頁{% endblock %}</div></div><div class="small text-secondary">AI Production System</div></header>
+  <main class="ap-main"><header class="ap-topbar d-flex align-items-center justify-content-between px-3"><div class="d-flex align-items-center gap-2"><div class="fw-semibold">{% block breadcrumb %}功能首頁{% endblock %}</div></div><div class="small text-secondary">AI Production System</div></header>
     <section class="ap-content">{% block content %}{% endblock %}</section>
   </main>
 </div>
@@ -48,7 +54,15 @@
   const shell=document.querySelector(".ap-shell"),button=document.getElementById("apSidebarToggle");
   if(!shell||!button)return;
   shell.classList.toggle("sidebar-collapsed",localStorage.getItem("apSidebarCollapsed")==="1");
-  function sync(){const collapsed=shell.classList.contains("sidebar-collapsed");button.title=collapsed?"Expand sidebar":"Collapse sidebar";button.setAttribute("aria-label",button.title);}
+  function sync(){
+    const collapsed=shell.classList.contains("sidebar-collapsed");
+    button.title=collapsed?"Expand sidebar":"Collapse sidebar";
+    button.setAttribute("aria-label",button.title);
+    const icon=document.getElementById("apSidebarToggleIcon");
+    if(icon)icon.textContent=collapsed?"☰":"‹";
+    const label=button.querySelector(".ap-toggle-label");
+    if(label)label.textContent=collapsed?"":"收起";
+  }
   button.addEventListener("click",function(){
     shell.classList.toggle("sidebar-collapsed");
     localStorage.setItem("apSidebarCollapsed",shell.classList.contains("sidebar-collapsed")?"1":"0");

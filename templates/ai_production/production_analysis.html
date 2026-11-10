@@ -51,7 +51,7 @@
 const optionsUrl="{% url 'ai_production:production_analysis_options' %}";
 const reportUrl="{% url 'ai_production:production_analysis_report' %}";
 const matrixUrl="{% url 'ai_production:active_learning_matrix' %}";
-const fmt=v=>v===null||v===undefined?"-":Number(v).toLocaleString(undefined,{maximumFractionDigits:2});
+const fmt=v=>v===null||v===undefined?"-":Number(v).toLocaleString(undefined,{maximumFractionDigits:0});
 const pct=v=>v===null||v===undefined?"-":fmt(v)+"%";
 function fillSelect(id,values){const el=document.getElementById(id);(values||[]).forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;el.appendChild(o);});}
 function val(v){return typeof v==="number"?fmt(v):(v===null||v===undefined||v===""?"-":String(v));}

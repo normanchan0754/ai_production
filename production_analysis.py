@@ -46,11 +46,11 @@ def _finish(item):
     labor = item["labor_hours"]
     return {
         "QTY": round(item["qty"]),
-        "IE_HOURS": round(item["ie_hours"], 2),
-        "LABOR_HOURS": round(labor, 2),
-        "EFFICIENCY": round(item["ie_hours"] / labor * 100, 2) if labor > 0 else None,
-        "FOB_AVG": round(item["fob_weight"] / item["fob_qty"], 2) if item["fob_qty"] else None,
-        "CMT_AVG": round(item["cmt_weight"] / item["cmt_qty"], 2) if item["cmt_qty"] else None,
+        "IE_HOURS": round(item["ie_hours"]),
+        "LABOR_HOURS": round(labor),
+        "EFFICIENCY": round(item["ie_hours"] / labor * 100) if labor > 0 else None,
+        "FOB_AVG": round(item["fob_weight"] / item["fob_qty"]) if item["fob_qty"] else None,
+        "CMT_AVG": round(item["cmt_weight"] / item["cmt_qty"]) if item["cmt_qty"] else None,
         "RECORDS": item["records"],
         "PRODUCTION_DAYS": len(item["dates"]),
         "STYLE_COUNT": len(item["styles"]),

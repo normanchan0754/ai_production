@@ -1,0 +1,140 @@
+from collections import defaultdict
+from datetime import timedelta
+
+from django.apps import apps
+from django.db.models import Max, Min, Q
+
+
+def _text(value):
+    return str(value or "").strip()
+
+
+def _number(value):
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _aggregate():
+    return {"qty": 0.0, "ie_hours": 0.0, "labor_hours": 0.0,
+            "fob_weight": 0.0, "cmt_weight": 0.0, "fob_qty": 0.0, "cmt_qty": 0.0,
+            "records": 0, "dates": set(), "styles": set(), "groups": set()}
+
+
+def _add(item, row):
+    season, customer, factory, group, style, ftystyle, prod_date, qty, wkie, labor, fob, cmt = row
+    qty, wkie, labor, fob, cmt = map(_number, (qty, wkie, labor, fob, cmt))
+    item["qty"] += qty
+    if wkie > 0 and labor > 0:
+        item["ie_hours"] += qty * wkie
+        item["labor_hours"] += labor
+    item["fob_weight"] += fob * qty
+    item["cmt_weight"] += cmt * qty
+    item["fob_qty"] += qty if fob > 0 else 0
+    item["cmt_qty"] += qty if cmt > 0 else 0
+    item["records"] += 1
+    if prod_date:
+        item["dates"].add(prod_date)
+    if ftystyle:
+        item["styles"].add(ftystyle)
+    if group:
+        item["groups"].add(group)
+
+
+def _finish(item):
+    labor = item["labor_hours"]
+    return {
+        "QTY": round(item["qty"]),
+        "IE_HOURS": round(item["ie_hours"], 2),
+        "LABOR_HOURS": round(labor, 2),
+        "EFFICIENCY": round(item["ie_hours"] / labor * 100, 2) if labor > 0 else None,
+        "FOB_AVG": round(item["fob_weight"] / item["fob_qty"], 2) if item["fob_qty"] else None,
+        "CMT_AVG": round(item["cmt_weight"] / item["cmt_qty"], 2) if item["cmt_qty"] else None,
+        "RECORDS": item["records"],
+        "PRODUCTION_DAYS": len(item["dates"]),
+        "STYLE_COUNT": len(item["styles"]),
+        "GROUP_COUNT": len(item["groups"]),
+    }
+
+
+def get_production_options():
+    DialyFob = apps.get_model("pki", "DialyFob")
+    query = DialyFob.objects.filter(qty_int__gt=0)
+    date_range = query.aggregate(min_date=Min("prod_date"), max_date=Max("prod_date"))
+    min_date, max_date = date_range["min_date"], date_range["max_date"]
+    default_start = max(min_date, max_date - timedelta(days=29)) if min_date and max_date else min_date
+    return {
+        "factories": sorted(x for x in query.values_list("fty_text", flat=True).distinct() if _text(x)),
+        "customers": sorted(x for x in query.values_list("CSTNAME", flat=True).distinct() if _text(x)),
+        "seasons": sorted(x for x in query.values_list("season_text", flat=True).distinct() if _text(x)),
+        "groups": sorted(x for x in query.values_list("group_text", flat=True).distinct() if _text(x)),
+        "min_date": min_date.isoformat() if min_date else "",
+        "max_date": max_date.isoformat() if max_date else "",
+        "default_start": default_start.isoformat() if default_start else "",
+        "default_end": max_date.isoformat() if max_date else "",
+    }
+
+
+def build_production_analysis(params):
+    DialyFob = apps.get_model("pki", "DialyFob")
+    options = get_production_options()
+    base = DialyFob.objects.filter(qty_int__gt=0)
+    start_date = _text(params.get("start_date")) or options["default_start"]
+    end_date = _text(params.get("end_date")) or options["default_end"]
+    factories = [x.upper() for x in params.getlist("factory") if _text(x)]
+    customers = [x.upper() for x in params.getlist("customer") if _text(x)]
+    seasons = [x.upper() for x in params.getlist("season") if _text(x)]
+    groups = [x.upper() for x in params.getlist("group") if _text(x)]
+    search = _text(params.get("search"))
+    if start_date:
+        base = base.filter(prod_date__gte=start_date)
+    if end_date:
+        base = base.filter(prod_date__lte=end_date)
+    if factories:
+        base = base.filter(fty_text__in=factories)
+    if customers:
+        base = base.filter(CSTNAME__in=customers)
+    if seasons:
+        base = base.filter(season_text__in=seasons)
+    if groups:
+        base = base.filter(group_text__in=groups)
+    if search:
+        base = base.filter(Q(style_text__icontains=search) | Q(ftystyle_text__icontains=search)
+                           | Q(mpo_text__icontains=search) | Q(group_text__icontains=search))
+
+    source = base.values_list(
+        "season_text", "CSTNAME", "fty_text", "group_text", "style_text",
+        "ftystyle_text", "prod_date", "qty_int", "wkie_float", "wkhour_float",
+        "fob_float", "cmt_float",
+    ).iterator(chunk_size=5000)
+    overall = _aggregate()
+    by_factory, by_group, by_style, same_style = defaultdict(_aggregate), defaultdict(_aggregate), defaultdict(_aggregate), defaultdict(_aggregate)
+    for row in source:
+        season, customer, factory, group, style, ftystyle, prod_date = row[:7]
+        factory, group = _text(factory).upper(), _text(group).upper()
+        style, ftystyle, customer = _text(style).upper(), _text(ftystyle).upper(), _text(customer).upper()
+        _add(overall, row)
+        _add(by_factory[factory or "(BLANK)"], row)
+        _add(by_group[(factory or "(BLANK)", group or "(BLANK)")], row)
+        _add(by_style[(factory or "(BLANK)", customer, _text(season), style, ftystyle)], row)
+        if ftystyle and group:
+            _add(same_style[(factory or "(BLANK)", ftystyle, group)], row)
+
+    factory_rows = [{"FACTORY": name, **_finish(item)} for name, item in by_factory.items()]
+    factory_rows.sort(key=lambda x: x["QTY"], reverse=True)
+    group_rows = [{"FACTORY": key[0], "GROUP": key[1], **_finish(item)} for key, item in by_group.items()]
+    group_rows.sort(key=lambda x: (x["FACTORY"], -x["QTY"]))
+    style_rows = [{"FACTORY": k[0], "CUSTOMER": k[1], "SEASON": k[2], "STYLE": k[3],
+                   "FACTORY_STYLE": k[4], **_finish(v)} for k, v in by_style.items()]
+    style_rows.sort(key=lambda x: x["QTY"], reverse=True)
+    compare_rows = [{"FACTORY": k[0], "FACTORY_STYLE": k[1], "GROUP": k[2], **_finish(v)}
+                    for k, v in same_style.items()]
+    compare_rows.sort(key=lambda x: (x["FACTORY"], x["FACTORY_STYLE"], -x["QTY"]))
+    return {
+        "filters": {"start_date": start_date, "end_date": end_date},
+        "summary": _finish(overall),
+        "factory_rows": factory_rows, "group_rows": group_rows,
+        "style_rows": style_rows[:1000], "same_style_rows": compare_rows[:1000],
+        "counts": {"style": len(style_rows), "same_style": len(compare_rows)},
+    }

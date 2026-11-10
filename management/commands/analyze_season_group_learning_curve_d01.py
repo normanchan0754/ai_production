@@ -80,7 +80,10 @@ class Command(BaseCommand):
         mpo_eligible = Q(mpo_text__isnull=True) | ~Q(mpo_text__iendswith="S")
         qs = (
             DialyFob.objects
-            .filter(qty_int__gt=0)
+            .filter(
+                season_text__in=SEASONS,
+                qty_int__gt=0,
+            )
             .filter(mpo_eligible)
             .values_list(
                 "season_text",
@@ -97,12 +100,11 @@ class Command(BaseCommand):
             .order_by("prod_date")
         )
 
-        # The learning clock uses ALL available historical seasons, not just
-        # the four report seasons. Invalid IE/hour rows still count as
-        # production days when QTY is positive.
+        # The learning clock spans the four selected seasons continuously.
+        # Invalid IE/hour rows still count as production days when QTY is positive.
         learning_dates = defaultdict(set)
 
-        # Report metrics are restricted to SP26/SU26/FA26/HO26.
+        # Report metrics use the same four seasons.
         # Grain: season/customer/factory/group/style/ftystyle/date.
         report_daily = defaultdict(lambda: {
             "qty": 0.0,
@@ -291,8 +293,8 @@ class Command(BaseCommand):
         )
         self.stdout.write("Excluded records: MPO ending in S (case-insensitive).")
         self.stdout.write(
-            "Learning day counts every positive-QTY production date, "
-            "even when IE or labor hours are invalid."
+            "Learning day counts every positive-QTY production date within "
+            "SP26/SU26/FA26/HO26, even when IE or labor hours are invalid."
         )
         self.stdout.write(
             "Efficiency: SUM(QTY * WIE) / SUM(valid labor hours) * 100; "

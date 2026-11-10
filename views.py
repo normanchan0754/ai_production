@@ -1,6 +1,5 @@
 from io import BytesIO
 
-from django.apps import apps
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET
@@ -9,7 +8,11 @@ from .learning_curve import build_learning_curve, get_filter_options
 
 
 def index(request):
-    return HttpResponse("AI PRODUCTION APP is running!")
+    return render(request, "ai_production/index.html")
+
+
+def learning_curve_page(request):
+    return render(request, "ai_production/learning_curve.html")
 
 
 @require_GET

@@ -255,7 +255,7 @@ def build_learning_curve(params):
 
     stage_order = {item[0]: index for index, item in enumerate(LEARNING_STAGES)}
     rows.sort(key=lambda row: (
-        row["FACTORY"], row["GROUP"], stage_order[row["LEARNING_STAGE"]],
+        row["FACTORY"], row.get("GROUP", ""), stage_order[row["LEARNING_STAGE"]],
         *[str(row.get(GROUP_BY_FIELDS[name][0], "")) for name in group_by],
     ))
     return {"columns": columns, "rows": rows, "total": len(rows)}

@@ -2,67 +2,41 @@
 <!doctype html>
 <html lang="zh-Hant">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}AI PRODUCTION{% endblock %}</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <style>
     :root{--ap-navy:#14243a;--ap-blue:#245b91;--ap-bg:#f4f6f9;--ap-line:#e5eaf0}
-    body{background:var(--ap-bg);color:#243247;font-size:14px}
-    .ap-sidebar{width:248px;min-height:100vh;background:var(--ap-navy);color:#dce6f2}
-    .ap-brand{font-size:18px;font-weight:700;letter-spacing:.08em;color:#fff}
-    .ap-nav a{display:block;color:#c6d3e2;text-decoration:none;padding:10px 14px;border-radius:8px;margin:3px 0}
-    .ap-nav a:hover,.ap-nav a.active{background:#263e5b;color:#fff}
-    .ap-main{min-width:0;flex:1}
-    .ap-topbar{height:62px;background:#fff;border-bottom:1px solid var(--ap-line)}
-    .ap-content{padding:26px}
-    .ap-card{background:#fff;border:1px solid var(--ap-line);border-radius:12px;box-shadow:0 2px 8px #182b4308}
-    .ap-card-link{color:inherit;text-decoration:none;display:block;height:100%;transition:.15s}
-    .ap-card-link:hover{transform:translateY(-2px);box-shadow:0 8px 24px #182b4312}
+    body{background:var(--ap-bg);color:#243247;font-size:14px}.ap-sidebar{width:248px;min-height:100vh;background:var(--ap-navy);color:#dce6f2}
+    .ap-brand{font-size:18px;font-weight:700;letter-spacing:.08em;color:#fff}.ap-nav a{display:block;color:#c6d3e2;text-decoration:none;padding:10px 14px;border-radius:8px;margin:3px 0}
+    .ap-nav a:hover,.ap-nav a.active{background:#263e5b;color:#fff}.ap-main{min-width:0;flex:1}.ap-topbar{height:62px;background:#fff;border-bottom:1px solid var(--ap-line)}
+    .ap-content{padding:26px}.ap-card{background:#fff;border:1px solid var(--ap-line);border-radius:12px;box-shadow:0 2px 8px #182b4308}
+    .ap-card-link{color:inherit;text-decoration:none;display:block;height:100%;transition:.15s}.ap-card-link:hover{transform:translateY(-2px);box-shadow:0 8px 24px #182b4312}
     .ap-icon{width:42px;height:42px;border-radius:10px;background:#eaf1f8;color:var(--ap-blue);display:grid;place-items:center;font-size:20px}
-    .form-label{font-weight:600;color:#526174;font-size:12px;margin-bottom:5px}
-    .form-select,.form-control{font-size:13px;border-color:#dbe2ea}
-    .form-select[multiple]{min-height:112px}
-    .table-responsive{max-height:65vh}
-    .table thead th{position:sticky;top:0;background:#edf2f7;white-space:nowrap;cursor:pointer;z-index:1}
-    .table td{white-space:nowrap;vertical-align:middle}
-    .sort-indicator{color:#245b91;margin-left:4px}
+    .form-label{font-weight:600;color:#526174;font-size:12px;margin-bottom:5px}.form-select,.form-control{font-size:13px;border-color:#dbe2ea}
+    .form-select[multiple]{min-height:112px}.table-responsive{max-height:65vh}.table thead th{position:sticky;top:0;background:#edf2f7;white-space:nowrap;cursor:pointer;z-index:1}
+    .table td{white-space:nowrap;vertical-align:middle}.sort-indicator{color:#245b91;margin-left:4px}
     @media(max-width:767px){.ap-sidebar{width:100%;min-height:auto}.ap-shell{display:block!important}.ap-content{padding:16px}}
   </style>
   {% block extra_head %}{% endblock %}
 </head>
-<body>
-<div class="ap-shell d-flex">
+<body><div class="ap-shell d-flex">
   <aside class="ap-sidebar p-3 flex-shrink-0">
-    <a href="{% url 'ai_production:index' %}" class="text-decoration-none">
-      <div class="ap-brand">AI PRODUCTION</div>
-      <div class="small text-white-50 mt-1">Production Intelligence</div>
-    </a>
-    <hr class="border-secondary my-4">
-    <div class="small text-uppercase text-white-50 fw-semibold mb-2">Workspace</div>
+    <a href="{% url 'ai_production:index' %}" class="text-decoration-none"><div class="ap-brand">AI PRODUCTION</div><div class="small text-white-50 mt-1">Production Intelligence</div></a>
+    <hr class="border-secondary my-4"><div class="small text-uppercase text-white-50 fw-semibold mb-2">Workspace</div>
     <nav class="ap-nav">
       <a href="{% url 'ai_production:index' %}" class="{% if request.resolver_match.url_name == 'index' %}active{% endif %}">⌂　功能首頁</a>
       <a href="{% url 'ai_production:learning_curve' %}" class="{% if request.resolver_match.url_name == 'learning_curve' %}active{% endif %}">⌁　Learning Curve</a>
+      <a href="{% url 'ai_production:production_analysis' %}" class="{% if request.resolver_match.url_name == 'production_analysis' %}active{% endif %}">▤　Production Analysis</a>
     </nav>
     <div class="small text-uppercase text-white-50 fw-semibold mt-4 mb-2">Planned Modules</div>
-    <nav class="ap-nav">
-      <a href="#" class="opacity-50" onclick="return false">▦　Capability Prediction</a>
-      <a href="#" class="opacity-50" onclick="return false">▤　Production Analysis</a>
-      <a href="#" class="opacity-50" onclick="return false">◷　Forecast & Planning</a>
-    </nav>
+    <nav class="ap-nav"><a href="#" class="opacity-50" onclick="return false">▦　Capability Prediction</a><a href="#" class="opacity-50" onclick="return false">◷　Forecast & Planning</a></nav>
     <div class="small text-white-50 mt-5">Modular workspace · v1</div>
   </aside>
-  <main class="ap-main">
-    <header class="ap-topbar d-flex align-items-center justify-content-between px-4">
-      <div class="fw-semibold">{% block breadcrumb %}功能首頁{% endblock %}</div>
-      <div class="small text-secondary">AI Production System</div>
-    </header>
-    <section class="ap-content">
-      {% block content %}{% endblock %}
-    </section>
+  <main class="ap-main"><header class="ap-topbar d-flex align-items-center justify-content-between px-4"><div class="fw-semibold">{% block breadcrumb %}功能首頁{% endblock %}</div><div class="small text-secondary">AI Production System</div></header>
+    <section class="ap-content">{% block content %}{% endblock %}</section>
   </main>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 {% block extra_js %}{% endblock %}
-</body>
-</html>
+</body></html>

@@ -8,12 +8,13 @@
 </div>
 <div class="ap-card p-3 mb-3">
   <div class="d-flex justify-content-between align-items-center mb-3"><div class="fw-bold">Filter Conditions</div><button id="resetBtn" class="btn btn-outline-secondary btn-sm">Reset</button></div>
-  <div class="row row-cols-2 row-cols-md-3 row-cols-xl-5 g-2 align-items-end filter-compact">
+  <div class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-2 align-items-end filter-compact">
     <div class="col"><label class="form-label small mb-1" for="factory">Factory</label><select id="factory" class="form-select form-select-sm"><option value="">All Factories</option></select></div>
     <div class="col"><label class="form-label small mb-1">Customer</label><div class="dropdown multi-filter" id="customerDropdown"><button class="btn btn-sm btn-outline-secondary dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><span id="customerLabel">All Customers</span></button><div class="dropdown-menu p-2 w-100 shadow"><div class="d-flex gap-2 border-bottom pb-2 mb-2"><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none select-all">Select all</button><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none clear-all">Clear</button></div><div class="multi-options" id="customerOptions"></div></div></div></div>
     <div class="col"><label class="form-label small mb-1">Quarter / Season</label><div class="dropdown multi-filter" id="seasonDropdown"><button class="btn btn-sm btn-outline-secondary dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><span id="seasonLabel">All Seasons</span></button><div class="dropdown-menu p-2 w-100 shadow"><div class="d-flex gap-2 border-bottom pb-2 mb-2"><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none select-all">Select all</button><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none clear-all">Clear</button></div><div class="multi-options" id="seasonOptions"></div></div></div></div>
     <div class="col"><label class="form-label small mb-1">IE BAND</label><div class="dropdown multi-filter" id="ie_bandDropdown"><button class="btn btn-sm btn-outline-secondary dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><span id="ie_bandLabel">All IE Bands</span></button><div class="dropdown-menu p-2 w-100 shadow"><div class="d-flex gap-2 border-bottom pb-2 mb-2"><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none select-all">Select all</button><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none clear-all">Clear</button></div><div class="multi-options" id="ie_bandOptions"></div></div></div></div>
     <div class="col"><label class="form-label small mb-1">Style Type</label><div class="dropdown multi-filter" id="style_typeDropdown"><button class="btn btn-sm btn-outline-secondary dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><span id="style_typeLabel">All Style Types</span></button><div class="dropdown-menu p-2 w-100 shadow"><div class="d-flex gap-2 border-bottom pb-2 mb-2"><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none select-all">Select all</button><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none clear-all">Clear</button></div><div class="multi-options" id="style_typeOptions"></div></div></div></div>
+    <div class="col"><label class="form-label small mb-1">Learning Day</label><div class="dropdown multi-filter" id="learning_dayDropdown"><button class="btn btn-sm btn-outline-secondary dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><span id="learning_dayLabel">All Learning Days</span></button><div class="dropdown-menu p-2 w-100 shadow"><div class="d-flex gap-2 border-bottom pb-2 mb-2"><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none select-all">Select all</button><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none clear-all">Clear</button></div><div class="multi-options" id="learning_dayOptions"></div></div></div></div>
   </div>
   <div class="row g-2 mt-1 filter-compact">
     <div class="col-12 col-md-6"><label class="form-label small mb-1" for="search">Search keyword</label><input id="search" class="form-control form-control-sm" placeholder="Factory / GROUP / Style / Customer"></div>
@@ -26,6 +27,8 @@
     <div class="form-check form-switch small mb-0"><input class="form-check-input" type="checkbox" role="switch" value="ie_band" id="gbIE"><label class="form-check-label" for="gbIE">IE BAND</label></div>
     <div class="form-check form-switch small mb-0"><input class="form-check-input" type="checkbox" role="switch" value="style_type" id="gbStyleType"><label class="form-check-label" for="gbStyleType">Style Type</label></div>
     <div class="form-check form-switch small mb-0"><input class="form-check-input" type="checkbox" role="switch" value="style_number" id="gbStyleNumber"><label class="form-check-label" for="gbStyleNumber">Style Number</label></div>
+    <div class="form-check form-switch small mb-0"><input class="form-check-input" type="checkbox" role="switch" value="group" id="gbGroup"><label class="form-check-label" for="gbGroup">GROUP</label></div>
+    <div class="form-check form-switch small mb-0"><input class="form-check-input" type="checkbox" role="switch" value="style" id="gbStyle"><label class="form-check-label" for="gbStyle">STYLE</label></div>
   </div>
   <div class="mt-3"><button id="searchBtn" class="btn btn-primary btn-sm px-4">Search</button><span id="status" class="small text-secondary ms-3"></span></div>
 </div>
@@ -50,8 +53,8 @@
   const optionsUrl = "{% url 'ai_production:learning_curve_options' %}";
   const reportUrl = "{% url 'ai_production:learning_curve_report' %}";
   const exportUrl = "{% url 'ai_production:learning_curve_export' %}";
-  const multiIds = ["customer","season","ie_band","style_type"];
-  const labels = {customer:["All Customers","Customer"],season:["All Seasons","Seasons"],ie_band:["All IE Bands","IE Bands"],style_type:["All Style Types","Style Types"]};
+  const multiIds = ["customer","season","ie_band","style_type","learning_day"];
+  const labels = {customer:["All Customers","Customer"],season:["All Seasons","Seasons"],ie_band:["All IE Bands","IE Bands"],style_type:["All Style Types","Style Types"],learning_day:["All Learning Days","Learning Days"]};
   let columns = [], rows = [], sortField = "", sortAsc = true;
   const el = id => document.getElementById(id);
 
@@ -129,6 +132,7 @@
       populateMulti("season",data.seasons||[]);
       populateMulti("ie_band",data.ie_bands||[]);
       populateMulti("style_type",data.style_types||[]);
+      populateMulti("learning_day",["D01","D02","D03","D04-05","D06-10","D11-20","D21+"]);
       el("status").textContent="Filters ready";
     } catch(err) {el("status").textContent="Options error: "+err.message;}
   }

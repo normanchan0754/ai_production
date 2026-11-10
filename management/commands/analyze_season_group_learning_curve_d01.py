@@ -8,7 +8,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Q
 
 
-SEASONS = ("SP26", "SU26", "FA26", "HO26")
+REPORT_SEASONS = ("SP26", "SU26", "FA26", "HO26")
 
 # D01 onward: each distinct production date is one learning day.
 LEARNING_STAGES = (
@@ -76,14 +76,12 @@ class Command(BaseCommand):
 
         self.stdout.write("Loading DialyFob production records...")
 
+        # Read all seasons to establish the true historical learning start.
         # Keep blank MPO values; exclude only records whose MPO ends in S.
         mpo_eligible = Q(mpo_text__isnull=True) | ~Q(mpo_text__iendswith="S")
         qs = (
             DialyFob.objects
-            .filter(
-                season_text__in=SEASONS,
-                qty_int__gt=0,
-            )
+            .filter(qty_int__gt=0)
             .filter(mpo_eligible)
             .values_list(
                 "season_text",
@@ -100,11 +98,11 @@ class Command(BaseCommand):
             .order_by("prod_date")
         )
 
-        # The learning clock spans the four selected seasons continuously.
+        # The learning clock spans ALL available seasons continuously.
         # Invalid IE/hour rows still count as production days when QTY is positive.
         learning_dates = defaultdict(set)
 
-        # Report metrics use the same four seasons.
+        # Report metrics are limited to REPORT_SEASONS.
         # Grain: season/customer/factory/group/style/ftystyle/date.
         report_daily = defaultdict(lambda: {
             "qty": 0.0,
@@ -112,7 +110,7 @@ class Command(BaseCommand):
             "labor_hours": 0.0,
             "observations": 0,
         })
-        style_start_dates = {}
+        learning_start_dates = {}
         source_rows = 0
         eligible_report_rows = 0
 
@@ -145,15 +143,14 @@ class Command(BaseCommand):
             source_rows += 1
             learning_key = (factory, group, ftystyle)
             learning_dates[learning_key].add(prod_date)
+            old_start = learning_start_dates.get(learning_key)
+            if old_start is None or prod_date < old_start:
+                learning_start_dates[learning_key] = prod_date
 
-            if season not in SEASONS or not style:
+            if season not in REPORT_SEASONS or not style:
                 continue
 
             eligible_report_rows += 1
-            style_period_key = (season, factory, group, style)
-            old_start = style_start_dates.get(style_period_key)
-            if old_start is None or prod_date < old_start:
-                style_start_dates[style_period_key] = prod_date
 
             report_key = (
                 season, customer, factory, group, style, ftystyle, prod_date
@@ -170,8 +167,8 @@ class Command(BaseCommand):
 
         if not report_daily:
             raise CommandError(
-                "No eligible DialyFob records found for SP26, SU26, FA26 "
-                "and HO26 after excluding MPO values ending in S."
+                "No eligible DialyFob report records found for SP26, SU26, "
+                "FA26 and HO26 after excluding MPO values ending in S."
             )
 
         self.stdout.write(f"Historical production records: {source_rows:,}")
@@ -224,8 +221,8 @@ class Command(BaseCommand):
                 "GROUP": group,
                 "STYLE": style,
                 "FTYSTYLE": ftystyle,
-                "SEASON_STYLE_START_DATE": style_start_dates.get(
-                    (season, factory, group, style), ""
+                "LEARNING_START_DATE": learning_start_dates.get(
+                    (factory, group, ftystyle), ""
                 ),
                 "LEARNING_STAGE": stage,
                 "QTY": round(total["qty"], 2),
@@ -274,7 +271,7 @@ class Command(BaseCommand):
         ]
         style_fields = [
             "SEASON", "CUSTOMER", "FACTORY", "GROUP", "STYLE", "FTYSTYLE",
-            "SEASON_STYLE_START_DATE", "LEARNING_STAGE", "QTY", "IE_HOURS",
+            "LEARNING_START_DATE", "LEARNING_STAGE", "QTY", "IE_HOURS",
             "LABOR_HOURS", "EFFICIENCY", "OBSERVATIONS", "PRODUCTION_DAYS",
         ]
 
@@ -289,12 +286,12 @@ class Command(BaseCommand):
         )
         self.stdout.write(
             "Report seasons: SP26, SU26, FA26, HO26; "
-            "each SEASON + FACTORY + GROUP + STYLE has its own start date."
+            "learning start date is the earliest eligible historical date."
         )
         self.stdout.write("Excluded records: MPO ending in S (case-insensitive).")
         self.stdout.write(
-            "Learning day counts every positive-QTY production date within "
-            "SP26/SU26/FA26/HO26, even when IE or labor hours are invalid."
+            "Learning day counts every positive-QTY production date across "
+            "all available seasons, even when IE or labor hours are invalid."
         )
         self.stdout.write(
             "Efficiency: SUM(QTY * WIE) / SUM(valid labor hours) * 100; "

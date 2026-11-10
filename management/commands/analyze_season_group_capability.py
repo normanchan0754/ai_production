@@ -59,7 +59,10 @@ def efficiency(total):
 
 def write_csv(path, fields, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
+<<<<<<< HEAD
 
+=======
+>>>>>>> 34b98e3f9997e68b6bc721652b7a8a18245858d9
     with path.open("w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=fields)
         writer.writeheader()
@@ -78,6 +81,11 @@ class Command(BaseCommand):
 
         self.stdout.write("Loading style information...")
 
+<<<<<<< HEAD
+=======
+        # Style_fty does NOT have ftystyle_text.
+        # Factory style number is read from DialyFob.ftystyle_text.
+>>>>>>> 34b98e3f9997e68b6bc721652b7a8a18245858d9
         style_map = {}
 
         style_rows = Style_fty.objects.values_list(
@@ -86,6 +94,7 @@ class Command(BaseCommand):
             "factoryname_text_id",
             "customer_text_id",
             "style_type_text_id",
+<<<<<<< HEAD
             "ftystyle_text",
         )
 
@@ -95,6 +104,13 @@ class Command(BaseCommand):
             style_map[(clean(season), clean(style))] = {
                 "style_type": clean(style_type),
                 "factory_style": clean(factory_style),
+=======
+        )
+
+        for season, style, factory, customer, style_type in style_rows:
+            style_map[(clean(season), clean(style))] = {
+                "style_type": clean(style_type),
+>>>>>>> 34b98e3f9997e68b6bc721652b7a8a18245858d9
                 "style_factory": clean(factory),
                 "style_customer": clean(customer),
             }
@@ -131,9 +147,13 @@ class Command(BaseCommand):
             )
         )
 
+<<<<<<< HEAD
         # 每個季節、客戶、工廠、GROUP、款式的每日資料
         daily_data = defaultdict(list)
 
+=======
+        daily_data = defaultdict(list)
+>>>>>>> 34b98e3f9997e68b6bc721652b7a8a18245858d9
         record_count = 0
 
         for row in qs.iterator(chunk_size=5000):
@@ -170,6 +190,7 @@ class Command(BaseCommand):
                 continue
 
             info = style_map.get((season, style), {})
+<<<<<<< HEAD
 
             # 以 Style_fty 的款式類型為準
             style_type = info.get("style_type", "")
@@ -186,6 +207,12 @@ class Command(BaseCommand):
                 group,
                 style,
             )
+=======
+            style_type = info.get("style_type", "")
+            factory_style = clean(factory_style)
+
+            key = (season, customer, factory, group, style)
+>>>>>>> 34b98e3f9997e68b6bc721652b7a8a18245858d9
 
             daily_data[key].append({
                 "prod_date": prod_date,
@@ -204,6 +231,7 @@ class Command(BaseCommand):
                 "SP26, SU26, FA26 and HO26."
             )
 
+<<<<<<< HEAD
         self.stdout.write(
             f"Loaded {record_count:,} production records."
         )
@@ -234,10 +262,27 @@ class Command(BaseCommand):
             date_number = {
                 date: index
                 for index, date in enumerate(production_dates, 1)
+=======
+        self.stdout.write(f"Loaded {record_count:,} production records.")
+
+        style_stage_totals = defaultdict(new_total)
+        group_learning_totals = defaultdict(new_total)
+        style_overall_totals = defaultdict(new_total)
+        style_info_map = {}
+
+        for key, records in daily_data.items():
+            season, customer, factory, group, style = key
+            records.sort(key=lambda x: x["prod_date"])
+
+            production_dates = sorted({r["prod_date"] for r in records})
+            date_number = {
+                date: index for index, date in enumerate(production_dates, 1)
+>>>>>>> 34b98e3f9997e68b6bc721652b7a8a18245858d9
             }
 
             for r in records:
                 day_no = date_number[r["prod_date"]]
+<<<<<<< HEAD
 
                 common_key = (
                     season,
@@ -248,6 +293,15 @@ class Command(BaseCommand):
                 )
 
                 # 全期款式效率
+=======
+                common_key = (season, customer, factory, group, style)
+
+                style_info_map[common_key] = {
+                    "factory_style": r["factory_style"],
+                    "style_type": r["style_type"],
+                }
+
+>>>>>>> 34b98e3f9997e68b6bc721652b7a8a18245858d9
                 add_total(
                     style_overall_totals[common_key],
                     r["qty"],
@@ -255,6 +309,7 @@ class Command(BaseCommand):
                     r["labor_hours"],
                 )
 
+<<<<<<< HEAD
                 # 款式產能階段
                 capability_stage = get_stage(
                     day_no,
@@ -266,11 +321,18 @@ class Command(BaseCommand):
 
                     add_total(
                         style_stage_totals[stage_key],
+=======
+                capability_stage = get_stage(day_no, CAPABILITY_STAGES)
+                if capability_stage:
+                    add_total(
+                        style_stage_totals[common_key + (capability_stage,)],
+>>>>>>> 34b98e3f9997e68b6bc721652b7a8a18245858d9
                         r["qty"],
                         r["ie_hours"],
                         r["labor_hours"],
                     )
 
+<<<<<<< HEAD
                 # GROUP 學習曲線階段
                 learning_stage = get_stage(
                     day_no,
@@ -286,6 +348,13 @@ class Command(BaseCommand):
                         learning_stage,
                     )
 
+=======
+                learning_stage = get_stage(day_no, LEARNING_STAGES)
+                if learning_stage:
+                    group_key = (
+                        season, customer, factory, group, learning_stage
+                    )
+>>>>>>> 34b98e3f9997e68b6bc721652b7a8a18245858d9
                     add_total(
                         group_learning_totals[group_key],
                         r["qty"],
@@ -293,6 +362,7 @@ class Command(BaseCommand):
                         r["labor_hours"],
                     )
 
+<<<<<<< HEAD
         # --------------------------------------------------
         # 2. 輸出款式產能報表
         # --------------------------------------------------
@@ -319,6 +389,15 @@ class Command(BaseCommand):
             )
 
             overall = style_overall_totals[overall_key]
+=======
+        capability_rows = []
+
+        for key, total in style_stage_totals.items():
+            season, customer, factory, group, style, stage = key
+            overall_key = (season, customer, factory, group, style)
+            overall = style_overall_totals[overall_key]
+            info = style_info_map.get(overall_key, {})
+>>>>>>> 34b98e3f9997e68b6bc721652b7a8a18245858d9
 
             capability_rows.append({
                 "SEASON": season,
@@ -335,13 +414,18 @@ class Command(BaseCommand):
                 "EFFICIENCY": round(efficiency(total), 2),
                 "OBSERVATIONS": total["observations"],
                 "TOTAL_QTY": round(overall["qty"], 2),
+<<<<<<< HEAD
                 "TOTAL_EFFICIENCY": round(
                     efficiency(overall), 2
                 ),
+=======
+                "TOTAL_EFFICIENCY": round(efficiency(overall), 2),
+>>>>>>> 34b98e3f9997e68b6bc721652b7a8a18245858d9
             })
 
         capability_rows.sort(
             key=lambda r: (
+<<<<<<< HEAD
                 r["SEASON"],
                 r["CUSTOMER"],
                 r["FACTORY"],
@@ -365,6 +449,17 @@ class Command(BaseCommand):
                 stage,
             ) = key
 
+=======
+                r["SEASON"], r["CUSTOMER"], r["FACTORY"],
+                r["GROUP"], r["STYLE"], r["STAGE"],
+            )
+        )
+
+        learning_rows = []
+
+        for key, total in group_learning_totals.items():
+            season, customer, factory, group, stage = key
+>>>>>>> 34b98e3f9997e68b6bc721652b7a8a18245858d9
             learning_rows.append({
                 "SEASON": season,
                 "CUSTOMER": customer,
@@ -380,6 +475,7 @@ class Command(BaseCommand):
 
         learning_rows.sort(
             key=lambda r: (
+<<<<<<< HEAD
                 r["SEASON"],
                 r["CUSTOMER"],
                 r["FACTORY"],
@@ -400,10 +496,22 @@ class Command(BaseCommand):
         learning_file = (
             report_dir / "Season_Group_Learning_Curve.csv"
         )
+=======
+                r["SEASON"], r["CUSTOMER"], r["FACTORY"],
+                r["GROUP"], r["LEARNING_STAGE"],
+            )
+        )
+
+        report_dir = Path(settings.BASE_DIR) / "reports"
+
+        capability_file = report_dir / "Season_Group_Style_Capability.csv"
+        learning_file = report_dir / "Season_Group_Learning_Curve.csv"
+>>>>>>> 34b98e3f9997e68b6bc721652b7a8a18245858d9
 
         write_csv(
             capability_file,
             [
+<<<<<<< HEAD
                 "SEASON",
                 "CUSTOMER",
                 "FACTORY",
@@ -419,6 +527,12 @@ class Command(BaseCommand):
                 "OBSERVATIONS",
                 "TOTAL_QTY",
                 "TOTAL_EFFICIENCY",
+=======
+                "SEASON", "CUSTOMER", "FACTORY", "GROUP", "STYLE",
+                "FACTORY_STYLE", "STYLE_TYPE", "STAGE", "QTY",
+                "IE_HOURS", "LABOR_HOURS", "EFFICIENCY",
+                "OBSERVATIONS", "TOTAL_QTY", "TOTAL_EFFICIENCY",
+>>>>>>> 34b98e3f9997e68b6bc721652b7a8a18245858d9
             ],
             capability_rows,
         )
@@ -426,6 +540,7 @@ class Command(BaseCommand):
         write_csv(
             learning_file,
             [
+<<<<<<< HEAD
                 "SEASON",
                 "CUSTOMER",
                 "FACTORY",
@@ -436,6 +551,11 @@ class Command(BaseCommand):
                 "LABOR_HOURS",
                 "EFFICIENCY",
                 "OBSERVATIONS",
+=======
+                "SEASON", "CUSTOMER", "FACTORY", "GROUP",
+                "LEARNING_STAGE", "QTY", "IE_HOURS",
+                "LABOR_HOURS", "EFFICIENCY", "OBSERVATIONS",
+>>>>>>> 34b98e3f9997e68b6bc721652b7a8a18245858d9
             ],
             learning_rows,
         )
@@ -443,7 +563,10 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(
             "=== SEASON GROUP CAPABILITY ANALYSIS COMPLETED ==="
         ))
+<<<<<<< HEAD
 
+=======
+>>>>>>> 34b98e3f9997e68b6bc721652b7a8a18245858d9
         self.stdout.write(f"Source records: {record_count:,}")
         self.stdout.write(f"Style capability rows: {len(capability_rows):,}")
         self.stdout.write(f"GROUP learning rows: {len(learning_rows):,}")
@@ -451,4 +574,8 @@ class Command(BaseCommand):
         self.stdout.write(f"Output: {learning_file}")
         self.stdout.write(
             "Production database was read only; no records were changed."
+<<<<<<< HEAD
         )
+=======
+        )
+>>>>>>> 34b98e3f9997e68b6bc721652b7a8a18245858d9

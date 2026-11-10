@@ -60,19 +60,23 @@ def _finish(item):
 
 def get_production_options():
     DialyFob = apps.get_model("pki", "DialyFob")
+    Season = apps.get_model("pki", "Season")
     query = DialyFob.objects.filter(qty_int__gt=0)
     date_range = query.aggregate(min_date=Min("prod_date"), max_date=Max("prod_date"))
     min_date, max_date = date_range["min_date"], date_range["max_date"]
-    default_start = max(min_date, max_date - timedelta(days=29)) if min_date and max_date else min_date
+    # Initial date range is a single day: latest production date.
+    default_start = max_date
+    default_end = max_date
+    active_seasons = Season.objects.filter(used_bool=True).order_by("name").values_list("name", flat=True)
     return {
         "factories": sorted(x for x in query.values_list("fty_text", flat=True).distinct() if _text(x)),
         "customers": sorted(x for x in query.values_list("CSTNAME", flat=True).distinct() if _text(x)),
-        "seasons": sorted(x for x in query.values_list("season_text", flat=True).distinct() if _text(x)),
+        "seasons": list(active_seasons),
         "groups": sorted(x for x in query.values_list("group_text", flat=True).distinct() if _text(x)),
         "min_date": min_date.isoformat() if min_date else "",
         "max_date": max_date.isoformat() if max_date else "",
         "default_start": default_start.isoformat() if default_start else "",
-        "default_end": max_date.isoformat() if max_date else "",
+        "default_end": default_end.isoformat() if default_end else "",
     }
 
 

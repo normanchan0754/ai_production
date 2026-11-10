@@ -76,6 +76,8 @@ def build_capability_index(rows, excluded_style):
     group = {}
 
     for row in rows:
+        if clean(row.get("STAGE")) != "D01-03":
+            continue
         if clean(row.get("STYLE")) == excluded_style:
             continue
 

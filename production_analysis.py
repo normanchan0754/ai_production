@@ -188,13 +188,13 @@ def build_active_learning_matrix(params):
 
     matrix = defaultdict(lambda: defaultdict(lambda: {"qty": 0.0, "ie": 0.0, "labor": 0.0}))
     source = base.values_list(
-        "fty_text", "group_text", "style_text", "ftystyle_text",
+        "fty_text", "group_text", "ftystyle_text",
         "prod_date", "qty_int", "wkie_float", "wkhour_float",
     ).iterator(chunk_size=5000)
-    for factory, group, style, ftystyle, prod_date, qty, wkie, labor in source:
+    for factory, group, ftystyle, prod_date, qty, wkie, labor in source:
         factory, group = _text(factory).upper(), _text(group).upper()
-        style, ftystyle = _text(style).upper(), _text(ftystyle).upper()
-        if not (factory and group and style and ftystyle and prod_date):
+        ftystyle = _text(ftystyle).upper()
+        if not (factory and group and ftystyle and prod_date):
             continue
         day_no = date_numbers.get((factory, group, ftystyle, prod_date))
         if not day_no:
@@ -208,12 +208,12 @@ def build_active_learning_matrix(params):
 
     result = []
     for key, days in matrix.items():
-        factory, group, style, ftystyle = key
+        factory, group, ftystyle = key
         total_qty = sum(x["qty"] for x in days.values())
         total_ie = sum(x["ie"] for x in days.values())
         total_labor = sum(x["labor"] for x in days.values())
         row = {
-            "FACTORY": factory, "GROUP": group, "STYLE": style,
+            "FACTORY": factory, "GROUP": group,
             "FACTORY_STYLE": ftystyle, "QTY": round(total_qty),
             "IE_HOURS": round(total_ie), "LABOR_HOURS": round(total_labor),
             "EFFICIENCY": round(total_ie / total_labor * 100) if total_labor > 0 else None,
@@ -226,5 +226,5 @@ def build_active_learning_matrix(params):
                 if cell["labor"] > 0 else None,
             }
         result.append(row)
-    result.sort(key=lambda x: (x["FACTORY"], x["GROUP"], x["STYLE"], x["FACTORY_STYLE"]))
+    result.sort(key=lambda x: (x["FACTORY"], x["GROUP"], x["FACTORY_STYLE"]))
     return {"days": [f"D{i:02d}" for i in range(1, 21)], "rows": result, "total": len(result)}

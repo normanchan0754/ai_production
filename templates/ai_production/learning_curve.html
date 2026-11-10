@@ -54,7 +54,7 @@
   const reportUrl = "{% url 'ai_production:learning_curve_report' %}";
   const exportUrl = "{% url 'ai_production:learning_curve_export' %}";
   const multiIds = ["customer","season","ie_band","style_type","learning_day"];
-  const labels = {customer:["All Customers","Customer"],season:["All Seasons","Seasons"],ie_band:["All IE Bands","IE Bands"],style_type:["All Style Types","Style Types"],learning_day:["All Learning Days","Learning Days"]};
+  const labels = {customer:["All Customers","Customer"],season:["All Seasons","Seasons"],ie_band:["All IE Bands","IE Bands"],style_type:["All Style Types","Style Types"],learning_day:["20+ Days","Learning Days"]};
   let columns = [], rows = [], sortField = "", sortAsc = true;
   const el = id => document.getElementById(id);
 
@@ -62,8 +62,13 @@
     return Array.from(el(id+"Options").querySelectorAll("input:checked")).map(input=>input.value);
   }
   function updateMultiLabel(id) {
-    const count=checkedValues(id).length;
-    el(id+"Label").textContent=count?count+" "+labels[id][1]+" selected":labels[id][0];
+    const selected=checkedValues(id);
+    const count=selected.length;
+    if(id==="learning_day" && count===1 && selected[0]==="D21+") {
+      el(id+"Label").textContent="20+ Days";
+    } else {
+      el(id+"Label").textContent=count?count+" "+labels[id][1]+" selected":labels[id][0];
+    }
   }
   function populateMulti(id, values) {
     const container=el(id+"Options");
@@ -75,7 +80,7 @@
       input.className="form-check-input"; input.type="checkbox"; input.value=value; input.id=id+"_opt_"+index;
       input.addEventListener("change",()=>updateMultiLabel(id));
       const label=document.createElement("label");
-      label.className="form-check-label w-100"; label.htmlFor=input.id; label.textContent=value;
+      label.className="form-check-label w-100"; label.htmlFor=input.id; label.textContent=(id==="learning_day" && value==="D21+")?"20+":value;
       wrapper.append(input,label); container.appendChild(wrapper);
     });
     updateMultiLabel(id);
@@ -149,6 +154,9 @@
       populateMulti("ie_band",data.ie_bands||[]);
       populateMulti("style_type",data.style_types||[]);
       populateMulti("learning_day",["D01","D02","D03","D04-05","D06-10","D11-20","D21+"]);
+      const defaultLearningDay=el("learning_dayOptions").querySelector('input[value="D21+"]');
+      if(defaultLearningDay) defaultLearningDay.checked=true;
+      updateMultiLabel("learning_day");
       el("status").textContent="Filters ready";
     } catch(err) {el("status").textContent="Options error: "+err.message;}
   }
@@ -166,7 +174,10 @@
   el("exportBtn").addEventListener("click",()=>{window.location.href=exportUrl+"?"+params().toString();});
   el("resetBtn").addEventListener("click",()=>{
     el("factory").value="";
-    multiIds.forEach(id=>{el(id+"Options").querySelectorAll("input").forEach(input=>input.checked=false);updateMultiLabel(id);});
+    multiIds.forEach(id=>{el(id+"Options").querySelectorAll("input").forEach(input=>input.checked=false);});
+    const defaultLearningDay=el("learning_dayOptions").querySelector('input[value="D21+"]');
+    if(defaultLearningDay) defaultLearningDay.checked=true;
+    multiIds.forEach(updateMultiLabel);
     el("search").value="";
     document.querySelectorAll("#groupBy input").forEach(c=>c.checked=false);
     loadReport();

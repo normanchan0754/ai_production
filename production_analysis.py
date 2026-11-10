@@ -159,6 +159,22 @@ def build_active_learning_matrix(params):
         if prod_date and all(identity):
             identity_dates[identity].add(prod_date)
 
+    # Use the median historical IE per style identity; DialyFob.wkie_float is hours/piece.
+    ie_values = defaultdict(list)
+    ie_history = (DialyFob.objects.filter(qty_int__gt=0).filter(mpo_eligible)
+                  .values_list("fty_text", "group_text", "ftystyle_text", "wkie_float")
+                  .iterator(chunk_size=5000))
+    for factory, group, ftystyle, wkie in ie_history:
+        identity = (_text(factory).upper(), _text(group).upper(), _text(ftystyle).upper())
+        ie_hours = _number(wkie)
+        if all(identity) and ie_hours > 0:
+            ie_values[identity].append(ie_hours * 3600)
+    style_ie = {}
+    for identity, values in ie_values.items():
+        values.sort()
+        mid = len(values) // 2
+        style_ie[identity] = round(values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2)
+
     date_numbers = {}
     for identity, dates in identity_dates.items():
         for day_no, prod_date in enumerate(sorted(dates), start=1):
@@ -248,7 +264,7 @@ def build_active_learning_matrix(params):
             "FACTORY_STYLE": ftystyle,
             "LEARNING_DAY": selected_learning_days.get(key, 0),
             "QTY": round(total_qty),
-            "IE_HOURS": round(total_ie), "LABOR_HOURS": round(total_labor),
+            "STYLE_IE": style_ie.get(key), "LABOR_HOURS": round(total_labor),
             "EFFICIENCY": round(total_ie / total_labor * 100) if total_labor > 0 else None,
             "DAYS": {},
         }

@@ -34,16 +34,16 @@
 </div>
 <div class="ap-card p-3">
  <ul class="nav nav-tabs pa-tabs mb-3" role="tablist">
-  <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabFactory" type="button">Factory / GROUP</button></li>
+  <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabLearning" type="button">Active Learning Matrix</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabFactory" type="button">Factory / GROUP</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabStyle" type="button">STYLE Analysis</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabCompare" type="button">Same Style Comparison</button></li>
-  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabLearning" type="button">Active Learning Matrix</button></li>
  </ul>
  <div class="tab-content">
-  <div class="tab-pane fade show active" id="tabFactory"><h6 class="fw-bold">Factory Performance</h6><div class="table-responsive mb-4"><table class="table table-sm table-hover pa-table" id="factoryTable"></table></div><h6 class="fw-bold">GROUP Performance</h6><div class="table-responsive"><table class="table table-sm table-hover pa-table" id="groupTable"></table></div></div>
+  <div class="tab-pane fade show active" id="tabLearning"><h6 class="fw-bold">Factory Performance</h6><div class="table-responsive mb-4"><table class="table table-sm table-hover pa-table" id="factoryTable"></table></div><h6 class="fw-bold">GROUP Performance</h6><div class="table-responsive"><table class="table table-sm table-hover pa-table" id="groupTable"></table></div></div>
   <div class="tab-pane fade" id="tabStyle"><div class="d-flex justify-content-between"><h6 class="fw-bold">STYLE Performance</h6><span class="small text-secondary" id="styleCount"></span></div><div class="table-responsive"><table class="table table-sm table-hover pa-table" id="styleTable"></table></div></div>
   <div class="tab-pane fade" id="tabCompare"><div class="d-flex justify-content-between"><h6 class="fw-bold">Same Factory Style by GROUP</h6><span class="small text-secondary" id="compareCount"></span></div><div class="table-responsive"><table class="table table-sm table-hover pa-table" id="compareTable"></table></div></div>
-  <div class="tab-pane fade" id="tabLearning"><div class="d-flex justify-content-between align-items-center mb-2"><div><h6 class="fw-bold mb-1">Active Learning Matrix</h6><div class="small text-secondary">Learning Day D01-D20 · Each cell shows Efficiency and Quantity</div></div><span class="small text-secondary" id="matrixCount"></span></div><div class="table-responsive"><table class="table table-sm table-bordered table-hover pa-table pa-matrix" id="learningMatrix"></table></div></div>
+  <div class="tab-pane fade" id="tabFactory"><div class="d-flex justify-content-between align-items-center mb-2"><div><h6 class="fw-bold mb-1">Active Learning Matrix</h6><div class="small text-secondary">Learning Day D01-D20 · Each cell shows Efficiency and Quantity</div></div><span class="small text-secondary" id="matrixCount"></span></div><div class="table-responsive"><table class="table table-sm table-bordered table-hover pa-table pa-matrix" id="learningMatrix"></table></div></div>
  </div>
 </div>
 {% endblock %}
@@ -56,12 +56,31 @@ const fmt=v=>v===null||v===undefined?"-":Number(v).toLocaleString(undefined,{max
 const pct=v=>v===null||v===undefined?"-":fmt(v)+"%";
 function fillSelect(id,values){const el=document.getElementById(id);(values||[]).forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;el.appendChild(o);});}
 function val(v){return typeof v==="number"?fmt(v):(v===null||v===undefined||v===""?"-":String(v));}
+function sortTable(table, index, ascending=true){
+ const tbody=table.querySelector("tbody");
+ if(!tbody)return;
+ table.querySelectorAll("thead th").forEach(x=>{x.dataset.sortDirection="";const mark=x.querySelector(".pa-sort-mark");if(mark)mark.textContent="";});
+ const th=table.querySelectorAll("thead th")[index];
+ if(th){th.dataset.sortDirection=ascending?"asc":"desc";const mark=th.querySelector(".pa-sort-mark");if(mark)mark.textContent=ascending?"▲":"▼";}
+ const rows=Array.from(tbody.querySelectorAll("tr"));
+ rows.sort((a,b)=>{
+  const av=a.children[index]?.dataset.sortValue??a.children[index]?.textContent.trim()??"";
+  const bv=b.children[index]?.dataset.sortValue??b.children[index]?.textContent.trim()??"";
+  const an=Number(String(av).replace(/,/g,"")),bn=Number(String(bv).replace(/,/g,""));
+  const numeric=av!==""&&bv!==""&&Number.isFinite(an)&&Number.isFinite(bn);
+  const cmp=numeric?an-bn:String(av).localeCompare(String(bv),undefined,{numeric:true,sensitivity:"base"});
+  return ascending?cmp:-cmp;
+ });
+ rows.forEach(row=>tbody.appendChild(row));
+}
 function renderTable(id,rows,fields){
  const table=document.getElementById(id);
  if(!rows||!rows.length){table.innerHTML='<tbody><tr><td class="text-secondary">No data</td></tr></tbody>';return;}
  const head=fields.map((f,i)=>'<th data-sort-index="'+i+'">'+f[1]+' <span class="pa-sort-mark"></span></th>').join("");
  const body=rows.map(r=>'<tr>'+fields.map(f=>'<td data-sort-value="'+(r[f[0]]??"")+'" class="'+(["QTY","IE_HOURS","LABOR_HOURS","EFFICIENCY","FOB_AVG","CMT_AVG","RECORDS","PRODUCTION_DAYS","STYLE_COUNT","GROUP_COUNT"].includes(f[0])?"pa-num":"")+'">'+(f[0]==="EFFICIENCY"?pct(r[f[0]]):val(r[f[0]]))+'</td>').join("")+'</tr>').join("");
  table.innerHTML='<thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody>';
+ const efficiencyIndex=fields.findIndex(f=>f[0]==="EFFICIENCY");
+ if(efficiencyIndex>=0)sortTable(table,efficiencyIndex,true);
 }
 async function loadOptions(){
  const r=await fetch(optionsUrl);const d=await r.json();
@@ -110,6 +129,7 @@ async function loadLearningMatrix(filters){
   html+="</tr>";
  }
  table.innerHTML=html+"</tbody>";
+ sortTable(table,3,true);
 }
 
 
@@ -120,19 +140,7 @@ document.addEventListener("click",event=>{
  if(!tbody)return;
  const index=Number(th.dataset.sortIndex);
  const ascending=th.dataset.sortDirection!=="asc";
- table.querySelectorAll("thead th").forEach(x=>{x.dataset.sortDirection="";const mark=x.querySelector(".pa-sort-mark");if(mark)mark.textContent="";});
- th.dataset.sortDirection=ascending?"asc":"desc";
- const mark=th.querySelector(".pa-sort-mark");if(mark)mark.textContent=ascending?"▲":"▼";
- const rows=Array.from(tbody.querySelectorAll("tr"));
- rows.sort((a,b)=>{
-  const av=a.children[index]?.dataset.sortValue??a.children[index]?.textContent.trim()??"";
-  const bv=b.children[index]?.dataset.sortValue??b.children[index]?.textContent.trim()??"";
-  const an=Number(String(av).replace(/,/g,"")),bn=Number(String(bv).replace(/,/g,""));
-  const numeric=av!==""&&bv!==""&&Number.isFinite(an)&&Number.isFinite(bn);
-  const cmp=numeric?an-bn:String(av).localeCompare(String(bv),undefined,{numeric:true,sensitivity:"base"});
-  return ascending?cmp:-cmp;
- });
- rows.forEach(row=>tbody.appendChild(row));
+ sortTable(table,index,ascending);
 });
 
 document.getElementById("btnSearch").addEventListener("click",()=>loadReport().catch(e=>document.getElementById("status").textContent=e.message));

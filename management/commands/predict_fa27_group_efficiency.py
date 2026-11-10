@@ -103,20 +103,14 @@ def build_learning_style_counts(capability_rows):
         )
         styles_by_key[key].add(style)
 
-    # Also create an all-customer count for GROUP-level learning references.
-    result = {}
-    for key, styles in styles_by_key.items():
-        result[key] = len(styles)
-        season, customer, factory, group = key
-        all_customer_key = (season, "", factory, group)
-        result[all_customer_key] = result.get(all_customer_key, 0) + 0
-        # Union is needed because one style may appear under multiple customers.
-        all_customer_styles = styles_by_key.setdefault(all_customer_key, set())
-        all_customer_styles.update(styles)
+    # Build all-customer sets separately to avoid double-counting styles.
+    all_customer_styles = defaultdict(set)
+    for (season, customer, factory, group), styles in list(styles_by_key.items()):
+        all_customer_styles[(season, "", factory, group)].update(styles)
+    for key, styles in all_customer_styles.items():
+        styles_by_key[key] = styles
 
-    for key, styles in styles_by_key.items():
-        result[key] = len(styles)
-    return result
+    return {key: len(styles) for key, styles in styles_by_key.items()}
 
 
 def learning_style_count(index, season, customer, factory, group):

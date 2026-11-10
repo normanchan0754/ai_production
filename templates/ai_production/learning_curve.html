@@ -105,7 +105,23 @@
     if(sortField) displayRows.sort((a,b)=>{const x=a[sortField]??"",y=b[sortField]??"";const nx=Number(x),ny=Number(y);const cmp=(!Number.isNaN(nx)&&!Number.isNaN(ny))?nx-ny:String(x).localeCompare(String(y));return sortAsc?cmp:-cmp;});
     displayRows.forEach(row=>{
       const tr=document.createElement("tr");
-      columns.forEach(col=>{const td=document.createElement("td");const v=row[col.field];td.textContent=(v===null||v===undefined)?"":(typeof v==="number"?v.toLocaleString(undefined,{maximumFractionDigits:2}):v);if(col.field==="EFFICIENCY")td.className="fw-semibold";tr.appendChild(td);});
+      columns.forEach(col=>{
+        const td=document.createElement("td");
+        const v=row[col.field];
+        if (v!==null && v!==undefined && v!=="") {
+          if (typeof v==="number") {
+            td.textContent=Math.round(v).toLocaleString();
+            td.classList.add("text-end");
+          } else {
+            td.textContent=v;
+          }
+          if (col.field==="EFFICIENCY") {
+            td.textContent=(typeof v==="number"?Math.round(v).toLocaleString():v)+"%";
+            td.classList.add("text-end","fw-semibold");
+          }
+        }
+        tr.appendChild(td);
+      });
       tbody.appendChild(tr);
     });
     el("rowCount").textContent=displayRows.length.toLocaleString()+" rows";

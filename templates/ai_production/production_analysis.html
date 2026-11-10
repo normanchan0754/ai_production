@@ -7,6 +7,7 @@
 .pa-kpi .value{font-size:25px;font-weight:700;color:#183653}
 .pa-tabs .nav-link{font-size:13px}.pa-table th,.pa-table td{font-size:12px}
 .pa-num{text-align:right;font-variant-numeric:tabular-nums}
+.pa-matrix{white-space:nowrap}.pa-matrix th,.pa-matrix td{text-align:center;vertical-align:middle}.pa-matrix td{min-width:78px}.pa-matrix .matrix-style{text-align:left;min-width:150px}.pa-cell-eff{font-weight:700}.pa-cell-qty{font-size:10px;color:#64748b}
 </style>
 {% endblock %}
 {% block content %}
@@ -35,11 +36,13 @@
   <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabFactory" type="button">Factory / GROUP</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabStyle" type="button">STYLE Analysis</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabCompare" type="button">Same Style Comparison</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabLearning" type="button">Active Learning Matrix</button></li>
  </ul>
  <div class="tab-content">
   <div class="tab-pane fade show active" id="tabFactory"><h6 class="fw-bold">Factory Performance</h6><div class="table-responsive mb-4"><table class="table table-sm table-hover pa-table" id="factoryTable"></table></div><h6 class="fw-bold">GROUP Performance</h6><div class="table-responsive"><table class="table table-sm table-hover pa-table" id="groupTable"></table></div></div>
   <div class="tab-pane fade" id="tabStyle"><div class="d-flex justify-content-between"><h6 class="fw-bold">STYLE Performance</h6><span class="small text-secondary" id="styleCount"></span></div><div class="table-responsive"><table class="table table-sm table-hover pa-table" id="styleTable"></table></div></div>
   <div class="tab-pane fade" id="tabCompare"><div class="d-flex justify-content-between"><h6 class="fw-bold">Same Factory Style by GROUP</h6><span class="small text-secondary" id="compareCount"></span></div><div class="table-responsive"><table class="table table-sm table-hover pa-table" id="compareTable"></table></div></div>
+  <div class="tab-pane fade" id="tabLearning"><div class="d-flex justify-content-between align-items-center mb-2"><div><h6 class="fw-bold mb-1">Active Learning Matrix</h6><div class="small text-secondary">Learning Day D01-D20 · Each cell shows Efficiency and Quantity</div></div><span class="small text-secondary" id="matrixCount"></span></div><div class="table-responsive"><table class="table table-sm table-bordered table-hover pa-table pa-matrix" id="learningMatrix"></table></div></div>
  </div>
 </div>
 {% endblock %}
@@ -47,6 +50,7 @@
 <script>
 const optionsUrl="{% url 'ai_production:production_analysis_options' %}";
 const reportUrl="{% url 'ai_production:production_analysis_report' %}";
+const matrixUrl="{% url 'ai_production:active_learning_matrix' %}";
 const fmt=v=>v===null||v===undefined?"-":Number(v).toLocaleString(undefined,{maximumFractionDigits:2});
 const pct=v=>v===null||v===undefined?"-":fmt(v)+"%";
 function fillSelect(id,values){const el=document.getElementById(id);(values||[]).forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;el.appendChild(o);});}
@@ -79,8 +83,33 @@ async function loadReport(){
  renderTable("compareTable",d.same_style_rows,[["FACTORY","Factory"],["FACTORY_STYLE","Factory Style"],["GROUP","GROUP"],...metrics]);
  document.getElementById("styleCount").textContent=fmt(d.counts.style)+" rows (top 1,000)";
  document.getElementById("compareCount").textContent=fmt(d.counts.same_style)+" rows (top 1,000)";
+ await loadLearningMatrix(p);
  document.getElementById("status").textContent=d.filters.start_date+" to "+d.filters.end_date+" · Read-only · "+fmt(s.RECORDS)+" records";
 }
+
+async function loadLearningMatrix(filters){
+ const r=await fetch(matrixUrl+"?"+filters.toString());
+ if(!r.ok)throw new Error("Learning Matrix API failed");
+ const d=await r.json(),table=document.getElementById("learningMatrix");
+ document.getElementById("matrixCount").textContent=fmt(d.total)+" GROUP / STYLE rows";
+ if(!d.rows.length){table.innerHTML="<tbody><tr><td>No D01-D20 production data in this filter range</td></tr></tbody>";return;}
+ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const heads=["Factory","GROUP","STYLE","Factory Style","Total Qty","IE Hours","Labor Hours","Efficiency",...d.days];
+ let html="<thead class='table-light'><tr>"+heads.map(h=>"<th>"+h+"</th>").join("")+"</tr></thead><tbody>";
+ for(const row of d.rows){
+  html+="<tr>"+[row.FACTORY,row.GROUP,row.STYLE,row.FACTORY_STYLE].map(v=>"<td class='matrix-style'>"+esc(v)+"</td>").join("");
+  for(const k of ["QTY","IE_HOURS","LABOR_HOURS","EFFICIENCY"]){
+   const v=row[k];html+="<td class='pa-num'>"+(v===null?"-":(k==="EFFICIENCY"?fmt(v)+"%":fmt(v)))+"</td>";
+  }
+  for(const day of d.days){
+   const c=row.DAYS[day];
+   html+="<td>"+(c?"<div class='pa-cell-eff'>"+(c.EFFICIENCY===null?"-":fmt(c.EFFICIENCY)+"%")+"</div><div class='pa-cell-qty'>"+fmt(c.QTY)+" pcs</div>":"-")+"</td>";
+  }
+  html+="</tr>";
+ }
+ table.innerHTML=html+"</tbody>";
+}
+
 document.getElementById("btnSearch").addEventListener("click",()=>loadReport().catch(e=>document.getElementById("status").textContent=e.message));
 loadOptions().then(loadReport).catch(e=>document.getElementById("status").textContent=e.message);
 </script>

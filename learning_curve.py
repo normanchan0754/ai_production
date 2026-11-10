@@ -22,6 +22,8 @@ GROUP_BY_FIELDS = {
     "ie_band": ("IE_BAND", "IE BAND"),
     "style_type": ("STYLE_TYPE", "款式類別"),
     "style_number": ("FTYSTYLE", "工廠款號"),
+    "group": ("GROUP", "GROUP"),
+    "style": ("STYLE", "STYLE"),
 }
 
 
@@ -77,6 +79,7 @@ def build_learning_curve(params):
     seasons = params.getlist("season")
     ie_bands = params.getlist("ie_band")
     style_types = params.getlist("style_type")
+    learning_days = params.getlist("learning_day")
     search = _clean(params.get("search")).casefold()
     group_by = [x for x in params.getlist("group_by") if x in GROUP_BY_FIELDS]
 
@@ -175,6 +178,8 @@ def build_learning_curve(params):
         stage = _stage(day_no) if day_no else None
         if not stage:
             continue
+        if learning_days and stage not in learning_days:
+            continue
         band = identity_band.get(identity, "IE_UNCLASSIFIED")
 
         if factories and factory not in factories:
@@ -198,9 +203,11 @@ def build_learning_curve(params):
             "IE_BAND": band,
             "STYLE_TYPE": style_type,
             "FTYSTYLE": ftystyle,
+            "GROUP": group,
+            "STYLE": style,
         }
         dimensions = tuple(dimension_values[GROUP_BY_FIELDS[name][0]] for name in group_by)
-        total_key = (factory, group, stage) + dimensions
+        total_key = (factory, stage) + dimensions
         total = totals[total_key]
         total["qty"] += item["qty"]
         total["ie_hours"] += item["ie_hours"]
@@ -211,7 +218,6 @@ def build_learning_curve(params):
 
     columns = [
         {"field": "FACTORY", "title": "工廠"},
-        {"field": "GROUP", "title": "GROUP"},
         {"field": "LEARNING_STAGE", "title": "Learning Day"},
     ]
     columns.extend(
@@ -230,8 +236,8 @@ def build_learning_curve(params):
 
     rows = []
     for key, total in totals.items():
-        factory, group, stage, *dimension_values = key
-        row = {"FACTORY": factory, "GROUP": group, "LEARNING_STAGE": stage}
+        factory, stage, *dimension_values = key
+        row = {"FACTORY": factory, "LEARNING_STAGE": stage}
         for index, name in enumerate(group_by):
             row[GROUP_BY_FIELDS[name][0]] = dimension_values[index]
         row.update({

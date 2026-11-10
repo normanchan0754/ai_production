@@ -1,0 +1,49 @@
+{% extends "ai_production/base.html" %}
+{% block title %}AI PRODUCTION | Home{% endblock %}
+{% block breadcrumb %}功能首頁{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-2">
+  <div><div class="text-uppercase small text-primary fw-bold mb-1">Workspace</div><h3 class="fw-bold mb-1">AI PRODUCTION</h3><div class="text-secondary">生產數據分析及產能預測平台</div></div>
+  <div class="small text-secondary">選擇功能以進入分析工作區</div>
+</div>
+<div class="mb-3 fw-bold">Analysis & Reports</div>
+<div class="row g-3">
+  <div class="col-12 col-md-6 col-xl-4">
+    <a class="ap-card ap-card-link p-4" href="{% url 'ai_production:learning_curve' %}">
+      <div class="d-flex justify-content-between"><div class="ap-icon">⌁</div><span class="badge text-bg-success align-self-start">Available</span></div>
+      <h5 class="fw-bold mt-3 mb-2">Learning Curve Analysis</h5>
+      <p class="text-secondary mb-3">分析不同工廠及 GROUP 的 D01 學習曲線，支援季度、IE BAND、款式類別及工廠款號分組。</p>
+      <div class="small text-primary fw-semibold">Open report →</div>
+    </a>
+  </div>
+  <div class="col-12 col-md-6 col-xl-4">
+    <div class="ap-card p-4 h-100">
+      <div class="ap-icon">▦</div><span class="badge text-bg-light text-secondary mt-3">Planned</span>
+      <h5 class="fw-bold mt-3 mb-2">Capability Prediction</h5>
+      <p class="text-secondary mb-0">按款式及 GROUP 預測生產效率與產能，整合歷史能力及學習曲線。</p>
+    </div>
+  </div>
+  <div class="col-12 col-md-6 col-xl-4">
+    <div class="ap-card p-4 h-100">
+      <div class="ap-icon">▤</div><span class="badge text-bg-light text-secondary mt-3">Planned</span>
+      <h5 class="fw-bold mt-3 mb-2">Production Analysis</h5>
+      <p class="text-secondary mb-0">分析每日產量、工時、效率及不同生產單位的歷史表現。</p>
+    </div>
+  </div>
+  <div class="col-12 col-md-6 col-xl-4">
+    <div class="ap-card p-4 h-100">
+      <div class="ap-icon">◷</div><span class="badge text-bg-light text-secondary mt-3">Planned</span>
+      <h5 class="fw-bold mt-3 mb-2">Forecast & Planning</h5>
+      <p class="text-secondary mb-0">結合訂單、款式難度及生產能力，建立未來產能與交期預測。</p>
+    </div>
+  </div>
+</div>
+<div class="ap-card p-4 mt-4">
+  <div class="fw-bold mb-2">System Structure</div>
+  <div class="row g-3 text-secondary">
+    <div class="col-md-4"><div class="fw-semibold text-dark">01　Shared Workspace</div>統一導覽、版面及功能入口。</div>
+    <div class="col-md-4"><div class="fw-semibold text-dark">02　Independent Modules</div>每個功能獨立頁面、API 及報表。</div>
+    <div class="col-md-4"><div class="fw-semibold text-dark">03　Expandable Reports</div>日後可按分類增加分析工具及報表。</div>
+  </div>
+</div>
+{% endblock %}

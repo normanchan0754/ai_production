@@ -34,24 +34,14 @@ def get_stage(day_no):
     return None
 
 
-def percentile(values, percent):
-    ordered = sorted(values)
-    position = (len(ordered) - 1) * percent / 100
-    lower = int(position)
-    upper = min(lower + 1, len(ordered) - 1)
-    fraction = position - lower
-    return ordered[lower] + (ordered[upper] - ordered[lower]) * fraction
-
-
-def get_ie_band(ie_seconds, cuts):
-    p20, p40, p60, p80 = cuts
-    if ie_seconds <= p20:
+def get_ie_band(ie_seconds):
+    if ie_seconds <= 3600:
         return "IE1"
-    if ie_seconds <= p40:
+    if ie_seconds <= 5400:
         return "IE2"
-    if ie_seconds <= p60:
+    if ie_seconds <= 7200:
         return "IE3"
-    if ie_seconds <= p80:
+    if ie_seconds <= 9000:
         return "IE4"
     return "IE5"
 
@@ -210,10 +200,8 @@ class Command(BaseCommand):
         }
         if not identity_ie_seconds:
             raise CommandError("No valid historical IE values found for IE banding.")
-        ie_values = list(identity_ie_seconds.values())
-        ie_cuts = [percentile(ie_values, p) for p in (20, 40, 60, 80)]
         identity_ie_bands = {
-            key: get_ie_band(value, ie_cuts)
+            key: get_ie_band(value)
             for key, value in identity_ie_seconds.items()
         }
 
@@ -345,15 +333,14 @@ class Command(BaseCommand):
             "all available seasons, even when IE or labor hours are invalid."
         )
         self.stdout.write(
-            "IE bands: identity-level median DialyFob.wkie_float x 3600, "
-            "percentile bands P20/P40/P60/P80 across all seasons."
+            "IE bands: fixed seconds ranges using identity-level median "
+            "DialyFob.wkie_float x 3600: IE1 <=3600; IE2 >3600-5400; "
+            "IE3 >5400-7200; IE4 >7200-9000; IE5 >9000."
         )
         self.stdout.write(
             "IE band is a reporting dimension only; D01 identity remains "
             "FACTORY + GROUP + FTYSTYLE."
         )
-        for p, value in zip((20, 40, 60, 80), ie_cuts):
-            self.stdout.write(f"IE P{p}: {value:.2f} seconds")
         self.stdout.write(
             "Efficiency: SUM(QTY * WIE) / SUM(valid labor hours) * 100; "
             "efficiency is not capped at 100%."

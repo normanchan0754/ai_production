@@ -68,6 +68,7 @@ def aggregate(rows, key_fields, style_field=None):
 
 
 def confidence(style_count, observations):
+    """Confidence based on independent historical styles and observations."""
     if style_count >= 10 and observations >= 25:
         return "HIGH"
     if style_count >= 5 and observations >= 10:
@@ -75,6 +76,51 @@ def confidence(style_count, observations):
     if style_count >= 2 and observations >= 4:
         return "LOW-MEDIUM"
     return "LOW"
+
+
+def downgrade_confidence(value):
+    """ALL-season fallback is less comparable to the FA27 target season."""
+    return {
+        "HIGH": "MEDIUM",
+        "MEDIUM": "LOW-MEDIUM",
+        "LOW-MEDIUM": "LOW",
+        "LOW": "LOW",
+    }.get(value, value)
+
+
+def build_learning_style_counts(capability_rows):
+    """Count distinct historical styles by season/customer/factory/GROUP."""
+    styles_by_key = defaultdict(set)
+    for row in capability_rows:
+        style = clean(row.get("STYLE"))
+        if not style:
+            continue
+        key = (
+            clean(row.get("SEASON")),
+            clean(row.get("CUSTOMER")),
+            clean(row.get("FACTORY")),
+            clean(row.get("GROUP")),
+        )
+        styles_by_key[key].add(style)
+
+    # Also create an all-customer count for GROUP-level learning references.
+    result = {}
+    for key, styles in styles_by_key.items():
+        result[key] = len(styles)
+        season, customer, factory, group = key
+        all_customer_key = (season, "", factory, group)
+        result[all_customer_key] = result.get(all_customer_key, 0) + 0
+        # Union is needed because one style may appear under multiple customers.
+        all_customer_styles = styles_by_key.setdefault(all_customer_key, set())
+        all_customer_styles.update(styles)
+
+    for key, styles in styles_by_key.items():
+        result[key] = len(styles)
+    return result
+
+
+def learning_style_count(index, season, customer, factory, group):
+    return index.get((season, customer, factory, group), 0)
 
 
 def choose_capability_reference(index, customer, category, factory, group, stage):
@@ -181,6 +227,9 @@ class Command(BaseCommand):
             learning_rows_all,
             ("SEASON", "CUSTOMER", "FACTORY", "GROUP", "LEARNING_STAGE"),
         )
+        learning_style_counts = build_learning_style_counts(
+            capability_rows_all
+        )
         learning_all_customers = aggregate(
             learning_rows_all,
             ("SEASON", "FACTORY", "GROUP", "LEARNING_STAGE"),
@@ -259,8 +308,18 @@ class Command(BaseCommand):
                         ),
                         "HISTORICAL_QTY": round(ref["qty"], 2) if ref else 0,
                         "CONFIDENCE": (
-                            confidence(len(ref["styles"]), ref["observations"])
-                            if ref else "NO_HISTORY"
+                            downgrade_confidence(
+                                confidence(
+                                    len(ref["styles"]), ref["observations"]
+                                )
+                            )
+                            if ref and ref_season == "ALL"
+                            else (
+                                confidence(
+                                    len(ref["styles"]), ref["observations"]
+                                )
+                                if ref else "NO_HISTORY"
+                            )
                         ),
                         "NOTE": (
                             "Weighted historical efficiency = SUM(IE_HOURS) / "
@@ -300,9 +359,38 @@ class Command(BaseCommand):
                             if eff is not None and base_eff is not None else ""
                         ),
                         "HISTORICAL_QTY": round(ref["qty"], 2) if ref else 0,
+                        "HISTORICAL_STYLE_COUNT": (
+                            learning_style_count(
+                                learning_style_counts, ref_season,
+                                customer if level == "CUSTOMER_GROUP_STAGE" else "",
+                                hist_factory, group,
+                            )
+                            if ref else 0
+                        ),
                         "OBSERVATION_COUNT": ref["observations"] if ref else 0,
                         "CONFIDENCE": (
-                            confidence(0, ref["observations"]) if ref else "NO_HISTORY"
+                            downgrade_confidence(
+                                confidence(
+                                    learning_style_count(
+                                        learning_style_counts, ref_season,
+                                        customer if level == "CUSTOMER_GROUP_STAGE" else "",
+                                        hist_factory, group,
+                                    ),
+                                    ref["observations"],
+                                )
+                            )
+                            if ref and ref_season == "ALL"
+                            else (
+                                confidence(
+                                    learning_style_count(
+                                        learning_style_counts, ref_season,
+                                        customer if level == "CUSTOMER_GROUP_STAGE" else "",
+                                        hist_factory, group,
+                                    ),
+                                    ref["observations"],
+                                )
+                                if ref else "NO_HISTORY"
+                            )
                         ),
                         "NOTE": (
                             "Historical GROUP learning reference; stage deltas "
@@ -327,7 +415,8 @@ class Command(BaseCommand):
             "STYLE", "CUSTOMER", "CATEGORY", "HISTORICAL_FACTORY", "GROUP",
             "LEARNING_STAGE", "REFERENCE_SEASON", "REFERENCE_LEVEL",
             "REFERENCE_EFFICIENCY_PCT", "LEARNING_DELTA_PP_VS_D03_05",
-            "HISTORICAL_QTY", "OBSERVATION_COUNT", "CONFIDENCE", "NOTE",
+            "HISTORICAL_QTY", "HISTORICAL_STYLE_COUNT",
+            "OBSERVATION_COUNT", "CONFIDENCE", "NOTE",
         ]
 
         capability_rows.sort(key=lambda r: (

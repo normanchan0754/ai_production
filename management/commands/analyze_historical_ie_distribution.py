@@ -9,34 +9,21 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Q
 
 
-PERCENTILES = (20, 40, 60, 80)
+IE_BAND_LIMITS = (3600, 5400, 7200, 9000)
 
 
 def clean(value):
     return str(value or "").strip()
 
 
-def percentile(values, percent):
-    """Linearly interpolated percentile, equivalent to inclusive quantiles."""
-    ordered = sorted(values)
-    if not ordered:
-        return 0.0
-    position = (len(ordered) - 1) * percent / 100
-    lower = int(position)
-    upper = min(lower + 1, len(ordered) - 1)
-    fraction = position - lower
-    return ordered[lower] + (ordered[upper] - ordered[lower]) * fraction
-
-
-def get_ie_band(ie_seconds, cuts):
-    p20, p40, p60, p80 = cuts
-    if ie_seconds <= p20:
+def get_ie_band(ie_seconds):
+    if ie_seconds <= 3600:
         return "IE1"
-    if ie_seconds <= p40:
+    if ie_seconds <= 5400:
         return "IE2"
-    if ie_seconds <= p60:
+    if ie_seconds <= 7200:
         return "IE3"
-    if ie_seconds <= p80:
+    if ie_seconds <= 9000:
         return "IE4"
     return "IE5"
 
@@ -143,11 +130,8 @@ class Command(BaseCommand):
                 "SOURCE_ROWS": item["source_rows"],
             })
 
-        ie_values = [row["IE_SECONDS"] for row in style_rows]
-        cuts = [percentile(ie_values, p) for p in PERCENTILES]
-
         for row in style_rows:
-            row["IE_BAND"] = get_ie_band(row["IE_SECONDS"], cuts)
+            row["IE_BAND"] = get_ie_band(row["IE_SECONDS"])
             row["IE_SECONDS"] = round(row["IE_SECONDS"], 2)
 
         style_rows.sort(key=lambda row: (
@@ -162,6 +146,13 @@ class Command(BaseCommand):
             ]
             band_summary.append({
                 "IE_BAND": band,
+                "IE_RANGE_SECONDS": {
+                    "IE1": "<=3600",
+                    "IE2": ">3600-5400",
+                    "IE3": ">5400-7200",
+                    "IE4": ">7200-9000",
+                    "IE5": ">9000",
+                }[band],
                 "STYLE_IDENTITIES": len(values),
                 "MIN_IE_SECONDS": min(values) if values else "",
                 "MEDIAN_IE_SECONDS": round(median(values), 2) if values else "",
@@ -183,7 +174,7 @@ class Command(BaseCommand):
         write_csv(
             summary_file,
             [
-                "IE_BAND", "STYLE_IDENTITIES", "MIN_IE_SECONDS",
+                "IE_BAND", "IE_RANGE_SECONDS", "STYLE_IDENTITIES", "MIN_IE_SECONDS",
                 "MEDIAN_IE_SECONDS", "MAX_IE_SECONDS",
             ],
             band_summary,
@@ -194,8 +185,10 @@ class Command(BaseCommand):
         ))
         self.stdout.write(f"Eligible source rows: {source_rows:,}")
         self.stdout.write(f"Unique learning identities: {len(style_rows):,}")
-        for p, value in zip(PERCENTILES, cuts):
-            self.stdout.write(f"P{p}: {value:.2f} seconds")
+        self.stdout.write(
+            "Fixed IE bands (seconds): IE1 <= 3600; IE2 > 3600-5400; "
+            "IE3 > 5400-7200; IE4 > 7200-9000; IE5 > 9000."
+        )
         self.stdout.write("")
         for row in band_summary:
             self.stdout.write(

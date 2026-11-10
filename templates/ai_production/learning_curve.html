@@ -1,0 +1,104 @@
+{% extends "ai_production/base.html" %}
+{% block title %}Learning Curve Analysis{% endblock %}
+{% block breadcrumb %}<a class="text-decoration-none text-secondary" href="{% url 'ai_production:index' %}">功能首頁</a> / Learning Curve Analysis{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div><div class="small text-primary fw-bold text-uppercase mb-1">Analysis & Reports</div><h4 class="fw-bold mb-1">Learning Curve Analysis</h4><div class="text-secondary">D01 起計；學習身份固定為 Factory + GROUP + Factory Style。</div></div>
+  <button id="exportBtn" class="btn btn-outline-primary btn-sm">Export Excel</button>
+</div>
+<div class="ap-card p-3 mb-3">
+  <div class="d-flex justify-content-between align-items-center mb-3"><div class="fw-bold">Filter Conditions</div><button id="resetBtn" class="btn btn-link btn-sm text-decoration-none p-0">Reset</button></div>
+  <div class="row g-3">
+    <div class="col-12 col-sm-6 col-lg-4"><label class="form-label">Factory</label><select id="factory" class="form-select"><option value="">All Factories</option></select></div>
+    <div class="col-12 col-sm-6 col-lg-4"><label class="form-label">Customer (multi-select)</label><select id="customer" class="form-select" multiple></select></div>
+    <div class="col-12 col-sm-6 col-lg-4"><label class="form-label">Quarter / Season (multi-select)</label><select id="season" class="form-select" multiple></select></div>
+    <div class="col-12 col-sm-6 col-lg-4"><label class="form-label">IE BAND (multi-select)</label><select id="ie_band" class="form-select" multiple></select></div>
+    <div class="col-12 col-sm-6 col-lg-4"><label class="form-label">Style Type (multi-select)</label><select id="style_type" class="form-select" multiple></select></div>
+    <div class="col-12 col-sm-6 col-lg-4"><label class="form-label">Search keyword</label><input id="search" class="form-control" placeholder="Factory / GROUP / Style / Customer"></div>
+  </div>
+  <hr class="my-3">
+  <div class="fw-semibold mb-2">Group By</div>
+  <div class="d-flex flex-wrap gap-3" id="groupBy">
+    <label><input class="form-check-input me-1" type="checkbox" value="customer">Customer</label>
+    <label><input class="form-check-input me-1" type="checkbox" value="season">Quarter / Season</label>
+    <label><input class="form-check-input me-1" type="checkbox" value="ie_band">IE BAND</label>
+    <label><input class="form-check-input me-1" type="checkbox" value="style_type">Style Type</label>
+    <label><input class="form-check-input me-1" type="checkbox" value="style_number">Style Number</label>
+  </div>
+  <div class="mt-3"><button id="searchBtn" class="btn btn-primary btn-sm px-4">Search</button><span id="status" class="small text-secondary ms-3"></span></div>
+</div>
+<div class="ap-card p-3">
+  <div class="d-flex justify-content-between align-items-center mb-3"><div class="fw-bold">GRID Report</div><div id="rowCount" class="small text-secondary">0 rows</div></div>
+  <div class="table-responsive"><table class="table table-sm table-hover table-bordered mb-0" id="reportTable"><thead><tr><th class="text-secondary">Press Search to load report</th></tr></thead><tbody></tbody></table></div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+(() => {
+  const optionsUrl = "{% url 'ai_production:learning_curve_options' %}";
+  const reportUrl = "{% url 'ai_production:learning_curve_report' %}";
+  const exportUrl = "{% url 'ai_production:learning_curve_export' %}";
+  const ids = ["customer","season","ie_band","style_type"];
+  let columns = [], rows = [], sortField = "", sortAsc = true;
+  const el = id => document.getElementById(id);
+  function addOptions(select, values, includeAll=false) {
+    if(includeAll) select.add(new Option("All Factories",""));
+    values.forEach(value => select.add(new Option(value,value)));
+  }
+  function selectedValues(select) { return Array.from(select.selectedOptions).map(o => o.value).filter(Boolean); }
+  function params() {
+    const p = new URLSearchParams();
+    if(el("factory").value) p.append("factory",el("factory").value);
+    ids.forEach(id => selectedValues(el(id)).forEach(v => p.append(id,v)));
+    if(el("search").value.trim()) p.set("search",el("search").value.trim());
+    document.querySelectorAll("#groupBy input:checked").forEach(c => p.append("group_by",c.value));
+    return p;
+  }
+  function renderTable() {
+    const table=el("reportTable"), thead=table.querySelector("thead"), tbody=table.querySelector("tbody");
+    thead.innerHTML=""; tbody.innerHTML="";
+    const tr=document.createElement("tr");
+    columns.forEach(col=>{
+      const th=document.createElement("th"); th.textContent=col.title+(sortField===col.field?(sortAsc?" ↑":" ↓"):"");
+      th.addEventListener("click",()=>{if(sortField===col.field) sortAsc=!sortAsc; else {sortField=col.field;sortAsc=true;} renderTable();});
+      tr.appendChild(th);
+    });
+    thead.appendChild(tr);
+    let displayRows=[...rows];
+    if(sortField) displayRows.sort((a,b)=>{const x=a[sortField]??"",y=b[sortField]??"";const nx=Number(x),ny=Number(y);const cmp=(!Number.isNaN(nx)&&!Number.isNaN(ny))?nx-ny:String(x).localeCompare(String(y));return sortAsc?cmp:-cmp;});
+    displayRows.forEach(row=>{
+      const tr=document.createElement("tr");
+      columns.forEach(col=>{const td=document.createElement("td");const v=row[col.field];td.textContent=(v===null||v===undefined)?"":(typeof v==="number"?v.toLocaleString(undefined,{maximumFractionDigits:2}):v);if(col.field==="EFFICIENCY")td.className="fw-semibold";tr.appendChild(td);});
+      tbody.appendChild(tr);
+    });
+    el("rowCount").textContent=displayRows.length.toLocaleString()+" rows";
+    if(!displayRows.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=Math.max(columns.length,1);td.className="text-center text-secondary py-4";td.textContent="No data found";tr.appendChild(td);tbody.appendChild(tr);}
+  }
+  async function loadReport() {
+    el("status").textContent="Loading...";
+    el("searchBtn").disabled=true;
+    try {
+      const response=await fetch(reportUrl+"?"+params().toString());
+      if(!response.ok) throw new Error("HTTP "+response.status);
+      const data=await response.json(); columns=data.columns||[]; rows=data.rows||[]; sortField=""; renderTable();
+      el("status").textContent="Completed";
+    } catch(err) {el("status").textContent="Error: "+err.message;}
+    finally {el("searchBtn").disabled=false;}
+  }
+  async function init() {
+    try {
+      const response=await fetch(optionsUrl); if(!response.ok) throw new Error("HTTP "+response.status);
+      const data=await response.json();
+      addOptions(el("factory"),data.factories||[],true);
+      ids.forEach(id=>addOptions(el(id),data[id==="ie_band"?"ie_bands":id==="style_type"?"style_types":id+"s"]||[]));
+      el("status").textContent="Filters ready";
+    } catch(err) {el("status").textContent="Options error: "+err.message;}
+  }
+  el("searchBtn").addEventListener("click",loadReport);
+  el("search").addEventListener("keydown",e=>{if(e.key==="Enter")loadReport();});
+  el("exportBtn").addEventListener("click",()=>{window.location.href=exportUrl+"?"+params().toString();});
+  el("resetBtn").addEventListener("click",()=>{el("factory").value="";ids.forEach(id=>Array.from(el(id).options).forEach(o=>o.selected=false));el("search").value="";document.querySelectorAll("#groupBy input").forEach(c=>c.checked=false);loadReport();});
+  init();
+})();
+</script>
+{% endblock %}

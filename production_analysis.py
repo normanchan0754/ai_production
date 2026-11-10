@@ -161,8 +161,9 @@ def build_active_learning_matrix(params):
             if day_no <= 20:
                 date_numbers[identity + (prod_date,)] = day_no
 
-    # Selected filters apply to displayed production, never to the D01 clock.
-    base = DialyFob.objects.filter(qty_int__gt=0).filter(mpo_eligible)
+    # Filters select which identities appear in the matrix. Once selected,
+    # show their complete D01-D20 history, including dates outside the filter range.
+    selected = DialyFob.objects.filter(qty_int__gt=0).filter(mpo_eligible)
     start_date = _text(params.get("start_date"))
     end_date = _text(params.get("end_date"))
     factories = [x.upper() for x in params.getlist("factory") if _text(x)]
@@ -171,40 +172,50 @@ def build_active_learning_matrix(params):
     groups = [x.upper() for x in params.getlist("group") if _text(x)]
     search = _text(params.get("search"))
     if start_date:
-        base = base.filter(prod_date__gte=start_date)
+        selected = selected.filter(prod_date__gte=start_date)
     if end_date:
-        base = base.filter(prod_date__lte=end_date)
+        selected = selected.filter(prod_date__lte=end_date)
     if factories:
-        base = base.filter(fty_text__in=factories)
+        selected = selected.filter(fty_text__in=factories)
     if customers:
-        base = base.filter(CSTNAME__in=customers)
+        selected = selected.filter(CSTNAME__in=customers)
     if seasons:
-        base = base.filter(season_text__in=seasons)
+        selected = selected.filter(season_text__in=seasons)
     if groups:
-        base = base.filter(group_text__in=groups)
+        selected = selected.filter(group_text__in=groups)
     if search:
-        base = base.filter(Q(style_text__icontains=search) | Q(ftystyle_text__icontains=search)
-                           | Q(mpo_text__icontains=search) | Q(group_text__icontains=search))
+        selected = selected.filter(Q(style_text__icontains=search) | Q(ftystyle_text__icontains=search)
+                                   | Q(mpo_text__icontains=search) | Q(group_text__icontains=search))
+
+    selected_identities = {
+        (_text(factory).upper(), _text(group).upper(), _text(ftystyle).upper())
+        for factory, group, ftystyle in selected.values_list(
+            "fty_text", "group_text", "ftystyle_text"
+        ).distinct()
+        if _text(factory) and _text(group) and _text(ftystyle)
+    }
 
     matrix = defaultdict(lambda: defaultdict(lambda: {"qty": 0.0, "ie": 0.0, "labor": 0.0}))
-    source = base.values_list(
-        "fty_text", "group_text", "ftystyle_text",
-        "prod_date", "qty_int", "wkie_float", "wkhour_float",
-    ).iterator(chunk_size=5000)
-    for factory, group, ftystyle, prod_date, qty, wkie, labor in source:
-        factory, group = _text(factory).upper(), _text(group).upper()
-        ftystyle = _text(ftystyle).upper()
-        if not (factory and group and ftystyle and prod_date):
-            continue
-        day_no = date_numbers.get((factory, group, ftystyle, prod_date))
-        if not day_no:
-            continue
-        qty, wkie, labor = map(_number, (qty, wkie, labor))
-        cell = matrix[(factory, group, ftystyle)][day_no]
-        cell["qty"] += qty
-        if wkie > 0 and labor > 0:
-            cell["ie"] += qty * wkie
-            cell["labor"] += labor
+    if selected_identities:
+        selected_factories = {key[0] for key in selected_identities}
+        history_rows = (DialyFob.objects.filter(qty_int__gt=0).filter(mpo_eligible)
+                        .filter(fty_text__in=selected_factories)
+                        .values_list("fty_text", "group_text", "ftystyle_text",
+                                     "prod_date", "qty_int", "wkie_float", "wkhour_float")
+                        .iterator(chunk_size=5000))
+        for factory, group, ftystyle, prod_date, qty, wkie, labor in history_rows:
+            identity = (_text(factory).upper(), _text(group).upper(), _text(ftystyle).upper())
+            if identity not in selected_identities or not prod_date:
+                continue
+            day_no = date_numbers.get(identity + (prod_date,))
+            if not day_no:
+                continue
+            qty, wkie, labor = map(_number, (qty, wkie, labor))
+            cell = matrix[identity][day_no]
+            cell["qty"] += qty
+            if wkie > 0 and labor > 0:
+                cell["ie"] += qty * wkie
+                cell["labor"] += labor
 
     result = []
     for key, days in matrix.items():

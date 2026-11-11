@@ -1,0 +1,17 @@
+﻿SCENARIO,MODEL,DIMENSION,Q1_MAX,Q2_MAX,Q3_MAX,NOTE
+ANY_METRIC,EXTRA_TREES,CMT_BAND,59.976,90.513,111.986,Quartile boundaries calculated from this scenario/model test rows.
+ANY_METRIC,EXTRA_TREES,UPH_BAND,0.82,1.1,1.46,Quartile boundaries calculated from this scenario/model test rows.
+ANY_METRIC,RANDOM_FOREST,CMT_BAND,59.976,90.513,111.986,Quartile boundaries calculated from this scenario/model test rows.
+ANY_METRIC,RANDOM_FOREST,UPH_BAND,0.82,1.1,1.46,Quartile boundaries calculated from this scenario/model test rows.
+BOTH,EXTRA_TREES,CMT_BAND,54.341,84.75,101.795,Quartile boundaries calculated from this scenario/model test rows.
+BOTH,EXTRA_TREES,UPH_BAND,0.82,1.0,1.34,Quartile boundaries calculated from this scenario/model test rows.
+BOTH,RANDOM_FOREST,CMT_BAND,54.341,84.75,101.795,Quartile boundaries calculated from this scenario/model test rows.
+BOTH,RANDOM_FOREST,UPH_BAND,0.82,1.0,1.34,Quartile boundaries calculated from this scenario/model test rows.
+CMT_ONLY,EXTRA_TREES,CMT_BAND,77.68,105.55,144.36,Quartile boundaries calculated from this scenario/model test rows.
+CMT_ONLY,EXTRA_TREES,UPH_BAND,,,,Quartile boundaries calculated from this scenario/model test rows.
+CMT_ONLY,RANDOM_FOREST,CMT_BAND,77.68,105.55,144.36,Quartile boundaries calculated from this scenario/model test rows.
+CMT_ONLY,RANDOM_FOREST,UPH_BAND,,,,Quartile boundaries calculated from this scenario/model test rows.
+UPH_ONLY,EXTRA_TREES,CMT_BAND,,,,Quartile boundaries calculated from this scenario/model test rows.
+UPH_ONLY,EXTRA_TREES,UPH_BAND,1.24,1.38,1.585,Quartile boundaries calculated from this scenario/model test rows.
+UPH_ONLY,RANDOM_FOREST,CMT_BAND,,,,Quartile boundaries calculated from this scenario/model test rows.
+UPH_ONLY,RANDOM_FOREST,UPH_BAND,1.24,1.38,1.585,Quartile boundaries calculated from this scenario/model test rows.

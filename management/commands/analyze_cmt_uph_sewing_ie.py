@@ -1,5 +1,6 @@
 import csv
 import math
+import re
 from collections import defaultdict
 from pathlib import Path
 
@@ -266,6 +267,141 @@ def build_shared_value_audit(detail):
     return audit
 
 
+def season_sort_key(season):
+    """Sort seasons chronologically: SP, SU, FA, HO within each year."""
+    match = re.fullmatch(r"(SP|SU|FA|HO)(\\d{2,4})", normalized(season))
+    if not match:
+        return (9999, 99, normalized(season))
+    year = int(match.group(2))
+    if year < 100:
+        year += 2000
+    season_order = {"SP": 1, "SU": 2, "FA": 3, "HO": 4}
+    return (year, season_order[match.group(1)], normalized(season))
+
+
+def percent_change(current, previous):
+    if current is None or previous is None or previous == 0:
+        return None
+    return (current - previous) / abs(previous) * 100
+
+
+def build_cross_season_comparison(detail, cmt_change_threshold=10, ie_stable_threshold=5,
+                                  metric_change_threshold=10):
+    """
+    One row per CUSTOMER + FACTORY_STYLE + SEASON.
+    Aggregate across factories/groups without multiplying production rows.
+    Compare each season with the previous available season for that customer/style.
+    """
+    buckets = defaultdict(list)
+    for row in detail:
+        customer = normalized(row.get("CUSTOMER"))
+        factory_style = normalized(row.get("FACTORY_STYLE"))
+        season = normalized(row.get("SEASON"))
+        if customer and factory_style and season and season not in TBA_VALUES:
+            buckets[(customer, factory_style, season)].append(row)
+
+    by_identity = defaultdict(list)
+    for (customer, factory_style, season), items in buckets.items():
+        def distinct_metric(field):
+            values = sorted({
+                number(item.get(field)) for item in items
+                if number(item.get(field)) is not None
+            })
+            return values
+
+        cmt_values = distinct_metric("CMT")
+        uph_values = distinct_metric("UPH")
+
+        ie_numerator = sum(number(item.get("IE_QTY_HOURS")) or 0 for item in items)
+        ie_denominator = sum(number(item.get("IE_QTY")) or 0 for item in items)
+        ie_hours_per_piece = weighted_average(ie_numerator, ie_denominator)
+        ie_seconds = ie_hours_per_piece * 3600 if ie_hours_per_piece is not None else None
+
+        style_types = sorted({
+            clean(item.get("STYLE_FTY_TYPE")) for item in items
+            if clean(item.get("STYLE_FTY_TYPE")) and normalized(item.get("STYLE_FTY_TYPE")) not in TBA_VALUES
+        })
+        erp_types = sorted({
+            clean(item.get("STYLE_FTY_ERP_TYPE")) for item in items
+            if clean(item.get("STYLE_FTY_ERP_TYPE")) and normalized(item.get("STYLE_FTY_ERP_TYPE")) not in TBA_VALUES
+        })
+        raw_styles = sorted({
+            raw.strip()
+            for item in items for raw in clean(item.get("RAW_STYLES")).split("|")
+            if raw.strip()
+        })
+
+        season_row = {
+            "CUSTOMER": customer,
+            "FACTORY_STYLE": factory_style,
+            "SEASON": season,
+            "CMT": cmt_values[0] if len(cmt_values) == 1 else None,
+            "UPH": uph_values[0] if len(uph_values) == 1 else None,
+            "CMT_VALUE_COUNT": len(cmt_values),
+            "UPH_VALUE_COUNT": len(uph_values),
+            "SEWING_IE_SECONDS": ie_seconds,
+            "STYLE_FTY_TYPE": " | ".join(style_types),
+            "STYLE_FTY_ERP_TYPE": " | ".join(erp_types),
+            "FACTORIES": " | ".join(sorted({clean(x.get("FACTORY")) for x in items if clean(x.get("FACTORY"))})),
+            "GROUPS": " | ".join(sorted({clean(x.get("GROUP")) for x in items if clean(x.get("GROUP"))})),
+            "RAW_STYLES": " | ".join(raw_styles),
+            "QTY": sum(number(x.get("QTY")) or 0 for x in items),
+            "PRODUCTION_RECORDS": sum(int(number(x.get("PRODUCTION_RECORDS")) or 0) for x in items),
+            "DETAIL_GROUP_ROWS": len(items),
+        }
+        by_identity[(customer, factory_style)].append(season_row)
+
+    output = []
+    for (customer, factory_style), seasons in by_identity.items():
+        seasons.sort(key=lambda x: season_sort_key(x["SEASON"]))
+        previous = None
+        for current in seasons:
+            cmt_change = percent_change(current["CMT"], previous["CMT"]) if previous else None
+            uph_change = percent_change(current["UPH"], previous["UPH"]) if previous else None
+            ie_change = percent_change(current["SEWING_IE_SECONDS"], previous["SEWING_IE_SECONDS"]) if previous else None
+
+            cmt_changed = cmt_change is not None and abs(cmt_change) >= cmt_change_threshold
+            uph_changed = uph_change is not None and abs(uph_change) >= metric_change_threshold
+            ie_changed = ie_change is not None and abs(ie_change) >= metric_change_threshold
+            ie_stable = ie_change is not None and abs(ie_change) <= ie_stable_threshold
+
+            flags = []
+            if current["CMT_VALUE_COUNT"] > 1:
+                flags.append("CMT_CONFLICT_WITHIN_SEASON")
+            if current["UPH_VALUE_COUNT"] > 1:
+                flags.append("UPH_CONFLICT_WITHIN_SEASON")
+            if previous:
+                if cmt_changed and ie_stable:
+                    flags.append("CMT_CHANGED_IE_STABLE")
+                if cmt_changed and uph_changed and ie_changed:
+                    flags.append("CMT_UPH_IE_ALL_CHANGED")
+                if cmt_changed and not ie_stable and ie_change is not None:
+                    flags.append("CMT_AND_IE_CHANGED")
+                if uph_changed and ie_stable:
+                    flags.append("UPH_CHANGED_IE_STABLE")
+
+            output.append({
+                **current,
+                "PREVIOUS_SEASON": previous["SEASON"] if previous else "",
+                "PREVIOUS_CMT": previous["CMT"] if previous else None,
+                "CMT_CHANGE_PCT": cmt_change,
+                "PREVIOUS_UPH": previous["UPH"] if previous else None,
+                "UPH_CHANGE_PCT": uph_change,
+                "PREVIOUS_SEWING_IE_SECONDS": previous["SEWING_IE_SECONDS"] if previous else None,
+                "SEWING_IE_CHANGE_PCT": ie_change,
+                "CMT_CHANGED_10PCT": int(cmt_changed),
+                "UPH_CHANGED_10PCT": int(uph_changed),
+                "SEWING_IE_CHANGED_10PCT": int(ie_changed),
+                "AUDIT_FLAGS": " | ".join(flags),
+            })
+            previous = current
+
+    output.sort(key=lambda x: (
+        x["CUSTOMER"], x["FACTORY_STYLE"], season_sort_key(x["SEASON"])
+    ))
+    return output
+
+
 class Command(BaseCommand):
     help = (
         "Analyze CMT and all-process UPH against historical sewing IE. "
@@ -454,6 +590,25 @@ class Command(BaseCommand):
         self.stdout.write(
             f"High-CMT investigation: {len(high_cmt_rows):,} unique season/style rows "
             f"(CMT > {options['high_cmt_threshold']:g})."
+        )
+
+        # Detailed cross-season comparison, isolated by customer + factory style.
+        cross_season_rows = build_cross_season_comparison(detail)
+        cross_season_fields = [
+            "CUSTOMER", "FACTORY_STYLE", "SEASON", "PREVIOUS_SEASON",
+            "CMT", "PREVIOUS_CMT", "CMT_CHANGE_PCT",
+            "UPH", "PREVIOUS_UPH", "UPH_CHANGE_PCT",
+            "SEWING_IE_SECONDS", "PREVIOUS_SEWING_IE_SECONDS", "SEWING_IE_CHANGE_PCT",
+            "CMT_VALUE_COUNT", "UPH_VALUE_COUNT",
+            "CMT_CHANGED_10PCT", "UPH_CHANGED_10PCT", "SEWING_IE_CHANGED_10PCT",
+            "AUDIT_FLAGS", "STYLE_FTY_TYPE", "STYLE_FTY_ERP_TYPE",
+            "FACTORIES", "GROUPS", "RAW_STYLES", "QTY",
+            "PRODUCTION_RECORDS", "DETAIL_GROUP_ROWS",
+        ]
+        cross_season_path = output_dir / "CMT_UPH_Cross_Season_Comparison.csv"
+        write_csv(cross_season_path, cross_season_rows, cross_season_fields)
+        self.stdout.write(
+            f"Cross-season comparison: {len(cross_season_rows):,} customer/style/season rows exported."
         )
 
         # Audit repeated maintenance values and cross-season style consistency.

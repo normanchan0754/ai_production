@@ -160,7 +160,9 @@ class Command(BaseCommand):
         # Keep all seasons here. For each test season below, choose the latest
         # eligible historical row per Factory Style; a later future row must not
         # hide an earlier valid history row.
-        historical_rows = historical\n\n        # Use the same waterproof test cohort as the paired feature-ablation RF result.
+        historical_rows = historical
+
+        # Use the same waterproof test cohort as the paired feature-ablation RF result.
         tests = []
         for raw in backtest:
             if (

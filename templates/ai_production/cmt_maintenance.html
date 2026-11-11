@@ -1,79 +1,90 @@
 {% extends "ai_production/base.html" %}
-{% block title %}AI PRODUCTION | CMT維護{% endblock %}
-{% block breadcrumb %}維護 / CMT維護{% endblock %}
+{% block title %}AI PRODUCTION | CMT/UPH維護{% endblock %}
+{% block breadcrumb %}維護 / CMT/UPH維護{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-2">
-  <div><div class="text-uppercase small text-primary fw-bold mb-1">Maintenance</div><h3 class="fw-bold mb-1">CMT維護</h3><div class="text-secondary">由 Excel 配對工廠款號，逐款選擇要匯入的 CMT</div></div>
+  <div><div class="text-uppercase small text-primary fw-bold mb-1">Maintenance</div><h3 class="fw-bold mb-1">CMT/UPH 維護</h3><div class="text-secondary">同一筆資料維護 CMT 及車縫 UPH，依季別＋工廠款號配對</div></div>
 </div>
-
-{% if messages %}
-  {% for message in messages %}
-    <div class="alert {% if message.tags == 'success' %}alert-success{% else %}alert-warning{% endif %} py-2">{{ message }}</div>
-  {% endfor %}
-{% endif %}
-
+{% if messages %}{% for message in messages %}
+<div class="alert {% if message.tags == 'success' %}alert-success{% else %}alert-warning{% endif %} py-2">{{ message }}</div>
+{% endfor %}{% endif %}
 <div class="ap-card p-4 mb-4">
   <h6 class="fw-bold mb-3">1. 上傳 Excel</h6>
-  <p class="small text-secondary mb-3">第一個工作表必須包含欄位：季別、STYLE、CMT。只接受 .xlsx，最大 10 MB。</p>
+  <p class="small text-secondary mb-3">兩份檔案可同時上傳。CMT：季別、STYLE、CMT；UPH：季別、Style No.、車縫UPH。UPH 的 Style No. 直接對應 ftystyle_text。只接受 .xlsx，每份最大 10 MB。</p>
   <form method="post" enctype="multipart/form-data" action="{% url 'ai_production:cmt_maintenance_upload' %}" class="d-flex flex-wrap align-items-end gap-3">
     {% csrf_token %}
-    <div class="flex-grow-1"><label class="form-label">Excel 檔案</label><input class="form-control" type="file" name="excel_file" accept=".xlsx" required></div>
+    <div class="flex-grow-1"><label class="form-label">CMT Excel</label><input class="form-control" type="file" name="excel_file" accept=".xlsx"></div>
+    <div class="flex-grow-1"><label class="form-label">UPH Excel</label><input class="form-control" type="file" name="uph_excel_file" accept=".xlsx"></div>
     <button class="btn btn-primary px-4" type="submit">上傳並預覽</button>
   </form>
 </div>
-
-{% if preview %}
+{% if preview or uph_preview %}
 <div class="ap-card p-4 mb-4">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <div><h6 class="fw-bold mb-1">2. 選擇 CMT 並確認匯入</h6><div class="small text-secondary">每個季別 + 工廠款號會列出不同 CMT，請逐款選擇。相同 CMT 只列一次。</div></div>
-    <span class="badge text-bg-primary">{{ preview|length }} 個工廠款號</span>
+    <div><h6 class="fw-bold mb-1">2. 檢查資料並確認匯入</h6><div class="small text-secondary">CMT 與 UPH 分開選擇及覆蓋；不會互相影響。預設選擇最高數值。</div></div>
+    <span class="badge text-bg-primary">{{ preview|length }} CMT / {{ uph_preview|length }} UPH 款號</span>
   </div>
-
-  <form method="post" action="{% url 'ai_production:cmt_maintenance_confirm' %}" onsubmit="return confirm('確認依照所選 CMT 更新 AI PRODUCTION 資料表？');">
+  <form method="post" action="{% url 'ai_production:cmt_maintenance_confirm' %}" onsubmit="return confirm('確認依照所選 CMT / UPH 更新 AI PRODUCTION 資料表？');">
     {% csrf_token %}
+    {% if preview %}<h6 class="fw-bold mb-3">CMT 匯入</h6>{% endif %}
     {% for row in preview %}
     <div class="{% if row.old_cmt != None %}border border-2 border-primary bg-primary-subtle{% else %}border{% endif %} rounded p-3 mb-3">
       <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
         <div><span class="text-secondary small">{{ row.season_text }}</span><div class="fw-bold">{{ row.factory_style }}</div></div>
         <div class="text-end small">
-          <div class="text-secondary">{% if row.old_cmt != None %}<span class="badge text-bg-primary me-1">MODEL 已有記錄</span>{% endif %}Model 現有 CMT：
+          <div class="text-secondary">{% if row.old_cmt != None %}<span class="badge text-bg-primary me-1">MODEL 已有 CMT</span>{% endif %}Model 現有 CMT：
             {% if row.old_cmt != None %}<strong class="text-primary fs-5">{{ row.old_cmt|floatformat:2 }}</strong>{% else %}尚無記錄{% endif %}
           </div>
           {% if row.old_cmt != None %}
-          <div class="form-check form-switch mt-2">
-            <input class="form-check-input" type="checkbox" role="switch" id="overwrite{{ forloop.counter0 }}" name="overwrite_{{ forloop.counter0 }}">
-            <label class="form-check-label" for="overwrite{{ forloop.counter0 }}">覆蓋此款現有 CMT</label>
-          </div>
+          <div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" role="switch" id="overwrite{{ forloop.counter0 }}" name="overwrite_{{ forloop.counter0 }}"><label class="form-check-label" for="overwrite{{ forloop.counter0 }}">覆蓋此款現有 CMT</label></div>
           <div class="text-secondary">預設保留現有值</div>
           {% endif %}
         </div>
       </div>
       <div class="row g-2">
         {% for option in row.options %}
-        <div class="col-12 col-lg-6">
-          <label class="d-flex gap-2 align-items-start border rounded p-2 h-100">
-            <input class="form-check-input mt-1" type="radio" name="selected_{{ forloop.parentloop.counter0 }}" value="{{ forloop.counter0 }}" {% if forloop.first %}checked{% endif %} required>
-            <span class="flex-grow-1">
-              <span class="fw-bold">{{ option.cmt|floatformat:2 }}</span>
-              <span class="small text-secondary d-block">原始 STYLE：{{ option.styles|join:", " }}</span>
-            </span>
-          </label>
-        </div>
+        <div class="col-12 col-lg-6"><label class="d-flex gap-2 align-items-start border rounded p-2 h-100">
+          <input class="form-check-input mt-1" type="radio" name="selected_{{ forloop.parentloop.counter0 }}" value="{{ forloop.counter0 }}" {% if forloop.first %}checked{% endif %} required>
+          <span class="flex-grow-1"><span class="fw-bold">{{ option.cmt|floatformat:2 }}</span><span class="small text-secondary d-block">原始 STYLE：{{ option.styles|join:", " }}</span></span>
+        </label></div>
         {% endfor %}
       </div>
     </div>
     {% endfor %}
-
-    <button type="submit" class="btn btn-success">確認匯入所選 CMT</button>
+    {% if uph_preview %}<hr class="my-4"><h6 class="fw-bold mb-3">UPH 匯入</h6>{% endif %}
+    {% for row in uph_preview %}
+    <div class="{% if row.old_uph != None %}border border-2 border-primary bg-primary-subtle{% else %}border{% endif %} rounded p-3 mb-3">
+      <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+        <div><span class="text-secondary small">{{ row.season_text }}</span><div class="fw-bold">{{ row.factory_style }}</div></div>
+        <div class="text-end small">
+          <div class="text-secondary">{% if row.old_uph != None %}<span class="badge text-bg-primary me-1">MODEL 已有 UPH</span>{% endif %}Model 現有 UPH：
+            {% if row.old_uph != None %}<strong class="text-primary fs-5">{{ row.old_uph|floatformat:2 }}</strong>{% else %}尚無記錄{% endif %}
+          </div>
+          {% if row.old_uph != None %}
+          <div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" role="switch" id="uph_overwrite{{ forloop.counter0 }}" name="uph_overwrite_{{ forloop.counter0 }}"><label class="form-check-label" for="uph_overwrite{{ forloop.counter0 }}">覆蓋此款現有 UPH</label></div>
+          <div class="text-secondary">預設保留現有值</div>
+          {% endif %}
+        </div>
+      </div>
+      <div class="row g-2">
+        {% for option in row.options %}
+        <div class="col-12 col-lg-6"><label class="d-flex gap-2 align-items-start border rounded p-2 h-100">
+          <input class="form-check-input mt-1" type="radio" name="uph_selected_{{ forloop.parentloop.counter0 }}" value="{{ forloop.counter0 }}" {% if forloop.first %}checked{% endif %} required>
+          <span class="flex-grow-1"><span class="fw-bold">{{ option.uph|floatformat:2 }}</span><span class="small text-secondary d-block">Excel 出現 {{ option.count }} 次</span></span>
+        </label></div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+    <button type="submit" class="btn btn-success">確認匯入 CMT / UPH</button>
   </form>
 </div>
 {% endif %}
-
-{% if errors %}
-<div class="ap-card p-4">
-  <h6 class="fw-bold mb-3">未處理資料（{{ errors|length }} 筆）</h6>
-  <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Excel 列</th><th>原因</th></tr></thead><tbody>
-  {% for item in errors %}<tr><td>{{ item.line }}</td><td>{{ item.status }}</td></tr>{% endfor %}
+{% if errors or uph_errors %}
+<div class="ap-card p-4"><h6 class="fw-bold mb-3">未處理資料</h6>
+  <div class="table-responsive"><table class="table table-sm"><thead><tr><th>類型</th><th>Excel 列</th><th>原因</th></tr></thead><tbody>
+  {% for item in errors %}<tr><td>CMT</td><td>{{ item.line }}</td><td>{{ item.status }}</td></tr>{% endfor %}
+  {% for item in uph_errors %}<tr><td>UPH</td><td>{{ item.line }}</td><td>{{ item.status }}</td></tr>{% endfor %}
   </tbody></table></div>
 </div>
 {% endif %}

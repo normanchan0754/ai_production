@@ -157,14 +157,7 @@ class Command(BaseCommand):
                 "RAW_STYLE": clean(raw.get("RAW_STYLES")),
             })
 
-        # One historical row per Factory Style: retain its latest eligible season.
-        historical.sort(key=lambda row: row["SEASON_KEY"])
-        latest_by_style = {}
-        for row in historical:
-            latest_by_style[row["FACTORY_STYLE"]] = row
-        historical_styles = list(latest_by_style.values())
-
-        # Use the same waterproof test cohort as the paired feature-ablation RF result.
+        # Keep all seasons here. For each test season below, choose the latest\n        # eligible historical row per Factory Style; a later future row must not\n        # hide an earlier valid history row.\n        historical_rows = historical\n\n        # Use the same waterproof test cohort as the paired feature-ablation RF result.
         tests = []
         for raw in backtest:
             if (
@@ -216,11 +209,17 @@ class Command(BaseCommand):
 
         for test in tests:
             # No same-style or same/future-season records are allowed as neighbours.
-            candidates = [
-                row for row in historical_styles
+            eligible_history = [
+                row for row in historical_rows
                 if row["FACTORY_STYLE"] != test["FACTORY_STYLE"]
                 and row["SEASON_KEY"] < test["SEASON_KEY"]
             ]
+            latest_by_style = {}
+            for row in eligible_history:
+                previous = latest_by_style.get(row["FACTORY_STYLE"])
+                if previous is None or row["SEASON_KEY"] > previous["SEASON_KEY"]:
+                    latest_by_style[row["FACTORY_STYLE"]] = row
+            candidates = list(latest_by_style.values())
             ranked = sorted(
                 candidates,
                 key=lambda row: (

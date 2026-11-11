@@ -29,10 +29,8 @@ def _add(item, row):
     if wkie > 0 and labor > 0:
         item["ie_hours"] += qty * wkie
         item["labor_hours"] += labor
-    item["fob_weight"] += fob * qty
-    item["cmt_weight"] += cmt * qty
-    item["fob_qty"] += qty if fob > 0 else 0
-    item["cmt_qty"] += qty if cmt > 0 else 0
+    item["fob_weight"] += fob
+    item["cmt_weight"] += cmt
     item["records"] += 1
     if prod_date:
         item["dates"].add(prod_date)
@@ -49,8 +47,6 @@ def _finish(item):
         "IE_HOURS": round(item["ie_hours"]),
         "LABOR_HOURS": round(labor),
         "EFFICIENCY": round(item["ie_hours"] / labor * 100) if labor > 0 else None,
-        "FOB_AVG": round(item["fob_weight"] / item["fob_qty"]) if item["fob_qty"] else None,
-        "CMT_AVG": round(item["cmt_weight"] / item["cmt_qty"]) if item["cmt_qty"] else None,
         "TTL_FOB": round(item["fob_weight"], 2),
         "TTL_CMT": round(item["cmt_weight"], 2),
         "RECORDS": item["records"],

@@ -53,6 +53,7 @@ const optionsUrl="{% url 'ai_production:production_analysis_options' %}";
 const reportUrl="{% url 'ai_production:production_analysis_report' %}";
 const matrixUrl="{% url 'ai_production:active_learning_matrix' %}";
 const fmt=v=>v===null||v===undefined?"-":Number(v).toLocaleString(undefined,{maximumFractionDigits:0});
+const fmtMoney=v=>v===null||v===undefined?"-":Number(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 const pct=v=>v===null||v===undefined?"-":fmt(v)+"%";
 function fillSelect(id,values){const el=document.getElementById(id);(values||[]).forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;el.appendChild(o);});}
 function val(v){return typeof v==="number"?fmt(v):(v===null||v===undefined||v===""?"-":String(v));}
@@ -77,7 +78,7 @@ function renderTable(id,rows,fields){
  const table=document.getElementById(id);
  if(!rows||!rows.length){table.innerHTML='<tbody><tr><td class="text-secondary">No data</td></tr></tbody>';return;}
  const head=fields.map((f,i)=>'<th data-sort-index="'+i+'">'+f[1]+' <span class="pa-sort-mark"></span></th>').join("");
- const body=rows.map(r=>'<tr>'+fields.map(f=>'<td data-sort-value="'+(r[f[0]]??"")+'" class="'+(["QTY","IE_HOURS","LABOR_HOURS","EFFICIENCY","FOB_AVG","CMT_AVG","RECORDS","PRODUCTION_DAYS","STYLE_COUNT","GROUP_COUNT"].includes(f[0])?"pa-num":"")+'">'+(f[0]==="EFFICIENCY"?pct(r[f[0]]):val(r[f[0]]))+'</td>').join("")+'</tr>').join("");
+ const body=rows.map(r=>'<tr>'+fields.map(f=>'<td data-sort-value="'+(r[f[0]]??"")+'" class="'+(["QTY","IE_HOURS","LABOR_HOURS","EFFICIENCY","FOB_AVG","CMT_AVG","RECORDS","PRODUCTION_DAYS","STYLE_COUNT","GROUP_COUNT"].includes(f[0])?"pa-num":"")+'">'+(["TTL_FOB","TTL_CMT"].includes(f[0])?fmtMoney(r[f[0]]):(f[0]==="EFFICIENCY"?pct(r[f[0]]):val(r[f[0]])))+'</td>').join("")+'</tr>').join("");
  table.innerHTML='<thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody>';
  const efficiencyIndex=fields.findIndex(f=>f[0]==="EFFICIENCY");
  if(efficiencyIndex>=0)sortTable(table,efficiencyIndex,true);
@@ -98,7 +99,7 @@ async function loadReport(){
  document.getElementById("kIE").textContent=fmt(s.IE_HOURS);document.getElementById("kLabor").textContent=fmt(s.LABOR_HOURS);
  const metrics=[["QTY","Quantity"],["EFFICIENCY","Efficiency"],["IE_HOURS","IE Hours"],["LABOR_HOURS","Labor Hours"],["FOB_AVG","Avg FOB"],["CMT_AVG","Avg CMT"],["PRODUCTION_DAYS","Production Days"]];
  renderTable("factoryTable",d.factory_rows,[["FACTORY","Factory"],...metrics]);
- renderTable("groupTable",d.group_rows,[["FACTORY","Factory"],["GROUP","GROUP"],...metrics]);
+ renderTable("groupTable",d.group_rows,[["FACTORY","Factory"],["GROUP","GROUP"],...factoryGroupMetrics]);
  renderTable("styleTable",d.style_rows,[["FACTORY","Factory"],["CUSTOMER","Customer"],["SEASON","Season"],["STYLE","STYLE"],["FACTORY_STYLE","Factory Style"],...metrics]);
  renderTable("compareTable",d.same_style_rows,[["FACTORY","Factory"],["FACTORY_STYLE","Factory Style"],["GROUP","GROUP"],...metrics]);
  document.getElementById("styleCount").textContent=fmt(d.counts.style)+" rows (top 1,000)";

@@ -103,7 +103,7 @@ async function loadReport(){
  renderTable("factoryTable",d.factory_rows,[["FACTORY","Factory"],...metrics],0);
  renderTable("groupTable",d.group_rows,[["FACTORY","Factory"],["GROUP","GROUP"],...metrics]);
  renderTable("styleTable",d.style_rows,[["FACTORY","Factory"],["CUSTOMER","Customer"],["SEASON","Season"],["STYLE","STYLE"],["FACTORY_STYLE","Factory Style"],...metrics]);
- renderTable("compareTable",d.same_style_rows,[["FACTORY","Factory"],["FACTORY_STYLE","Factory Style"],["GROUP","GROUP"],...metrics]);
+ renderTable("compareTable",d.same_style_rows,[["FACTORY","Factory"],["SAMPLE_STYLE","Sample Style"],["FACTORY_STYLE","Factory Style"],["GROUP","GROUP"],...metrics],1);
  document.getElementById("styleCount").textContent=fmt(d.counts.style)+" rows (top 1,000)";
  document.getElementById("compareCount").textContent=fmt(d.counts.same_style)+" rows (top 1,000)";
  await loadLearningMatrix(p);

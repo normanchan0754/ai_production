@@ -58,7 +58,14 @@ def read_rows(path):
     if not path.exists():
         raise CommandError(f"Missing required CSV: {path}")
     with path.open("r", newline="", encoding="utf-8-sig") as file:
-        return list(csv.DictReader(file))
+        reader = csv.DictReader(file)
+        rows = []
+        for raw in reader:
+            rows.append({
+                clean(key).lstrip("\\ufeff"): clean(value)
+                for key, value in raw.items() if key is not None
+            })
+        return rows
 
 
 def write_rows(path, fields, rows):
@@ -145,9 +152,15 @@ class Command(BaseCommand):
         # the previous paired-ablation file, this includes every customer and
         # the three mutually exclusive input patterns.
         tests_by_key = {}
+        model_counts = defaultdict(int)
+        scenario_counts = defaultdict(int)
+        valid_rows = 0
         for raw in backtest:
+            model = clean(raw.get("MODEL")).upper()
             scenario = clean(raw.get("SCENARIO")).upper()
-            if clean(raw.get("MODEL")).upper() != "RANDOM_FOREST" or scenario not in TEST_SCENARIOS:
+            model_counts[model or "<blank>"] += 1
+            scenario_counts[scenario or "<blank>"] += 1
+            if model != "RANDOM_FOREST" or scenario not in TEST_SCENARIOS:
                 continue
             sk = season_key(raw.get("TEST_SEASON"))
             style = clean(raw.get("FACTORY_STYLE")).upper()
@@ -155,6 +168,7 @@ class Command(BaseCommand):
             rf = positive(raw.get("PREDICTED_IE_SECONDS"))
             if sk is None or not style or actual is None or rf is None:
                 continue
+            valid_rows += 1
             key = (scenario, sk, style)
             tests_by_key[key] = {
                 "SCENARIO": scenario,
@@ -172,9 +186,12 @@ class Command(BaseCommand):
         tests = list(tests_by_key.values())
         if not tests:
             raise CommandError(
-                "No RANDOM_FOREST rows for BOTH/CMT_ONLY/UPH_ONLY found in "
-                "Sewing_IE_Prediction_Backtest_Detail.csv. "
-                "Run backtest_sewing_ie_prediction first."
+                "No usable test rows found in Sewing_IE_Prediction_Backtest_Detail.csv. "
+                f"Columns: {', '.join(backtest[0].keys()) if backtest else '<file empty>'}. "
+                f"MODEL values/counts: {dict(model_counts)}. "
+                f"SCENARIO values/counts: {dict(scenario_counts)}. "
+                f"Rows matching model/scenario before date/style/value validation: {valid_rows}. "
+                "Please send this diagnostic message; it identifies the exact CSV/header mismatch."
             )
 
         strategies = (

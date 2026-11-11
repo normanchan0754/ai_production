@@ -248,9 +248,6 @@ class Command(BaseCommand):
                         median(row["TARGET_IE_SECONDS"] for row in selected)
                         if selected else None
                     )
-                    predictions[(strategy, k, "OVERALL", "ALL")].append(
-                        (test["ACTUAL"], prediction)
-                    )
                     row_detail = {
                         "TEST_SEASON": test["TEST_SEASON"],
                         "FACTORY_STYLE": test["FACTORY_STYLE"],

@@ -32,12 +32,12 @@
   <form method="post" action="{% url 'ai_production:cmt_maintenance_confirm' %}" onsubmit="return confirm('確認依照所選 CMT 更新 AI PRODUCTION 資料表？');">
     {% csrf_token %}
     {% for row in preview %}
-    <div class="border rounded p-3 mb-3">
+    <div class="{% if row.old_cmt != None %}border border-2 border-primary bg-primary-subtle{% else %}border{% endif %} rounded p-3 mb-3">
       <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
         <div><span class="text-secondary small">{{ row.season_text }}</span><div class="fw-bold">{{ row.factory_style }}</div></div>
         <div class="text-end small">
-          <div class="text-secondary">Model 現有 CMT：
-            {% if row.old_cmt != None %}<strong class="text-body">{{ row.old_cmt|floatformat:2 }}</strong>{% else %}尚無記錄{% endif %}
+          <div class="text-secondary">{% if row.old_cmt != None %}<span class="badge text-bg-primary me-1">MODEL 已有記錄</span>{% endif %}Model 現有 CMT：
+            {% if row.old_cmt != None %}<strong class="text-primary fs-5">{{ row.old_cmt|floatformat:2 }}</strong>{% else %}尚無記錄{% endif %}
           </div>
           {% if row.old_cmt != None %}
           <div class="form-check form-switch mt-2">

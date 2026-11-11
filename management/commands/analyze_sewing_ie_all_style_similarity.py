@@ -292,6 +292,22 @@ class Command(BaseCommand):
             "COVERAGE_PERCENT": 100.0,
             **summarize(rf_pairs),
         })
+        rf_segments = defaultdict(list)
+        for test in tests:
+            for group_by, group_value in segment_values(test):
+                rf_segments[(group_by, group_value)].append(
+                    (test["ACTUAL"], test["RF"])
+                )
+        for (group_by, group_value), pairs in rf_segments.items():
+            if group_by == "OVERALL":
+                continue
+            summary.append({
+                "METHOD": "RANDOM_FOREST_BOTH_INPUTS",
+                "GROUP_BY": group_by,
+                "GROUP_VALUE": group_value,
+                "COVERAGE_PERCENT": 100.0,
+                **summarize(pairs),
+            })
 
         for key, pairs in predictions.items():
             strategy, k, group_by, group_value = key

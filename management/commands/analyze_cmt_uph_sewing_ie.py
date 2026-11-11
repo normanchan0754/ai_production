@@ -1,0 +1,308 @@
+import csv
+import math
+from collections import defaultdict
+from pathlib import Path
+
+from django.apps import apps
+from django.core.management.base import BaseCommand, CommandError
+from django.conf import settings
+
+
+REPORT_DIR = Path(settings.BASE_DIR) / "reports"
+TBA_VALUES = {"", "TBA", "N/A", "NA", "未分類", "未指定"}
+
+
+def clean(value):
+    return str(value or "").strip()
+
+
+def normalized(value):
+    return clean(value).upper()
+
+
+def number(value):
+    try:
+        result = float(value)
+        return result if math.isfinite(result) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def average(values):
+    values = [v for v in values if v is not None]
+    return sum(values) / len(values) if values else None
+
+
+def weighted_average(numerator, denominator):
+    return numerator / denominator if denominator else None
+
+
+def pearson(rows, x_key, y_key):
+    pairs = [(r[x_key], r[y_key]) for r in rows
+             if r.get(x_key) is not None and r.get(y_key) is not None]
+    if len(pairs) < 2:
+        return None, len(pairs)
+    xs = [p[0] for p in pairs]
+    ys = [p[1] for p in pairs]
+    mx, my = average(xs), average(ys)
+    dx = [v - mx for v in xs]
+    dy = [v - my for v in ys]
+    denom = math.sqrt(sum(v * v for v in dx) * sum(v * v for v in dy))
+    return (sum(a * b for a, b in zip(dx, dy)) / denom if denom else None), len(pairs)
+
+
+def write_csv(path, rows, fieldnames):
+    with path.open("w", newline="", encoding="utf-8-sig") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames, extrasaction="ignore")
+        writer.writeheader()
+        for row in rows:
+            writer.writerow({
+                key: ("" if row.get(key) is None else row.get(key))
+                for key in fieldnames
+            })
+
+
+def summarize(rows, dimensions):
+    buckets = defaultdict(list)
+    for row in rows:
+        key = tuple(row.get(field, "") for field in dimensions)
+        buckets[key].append(row)
+
+    output = []
+    for key, items in sorted(buckets.items(), key=lambda item: tuple(str(v) for v in item[0])):
+        cmt_values = [r["CMT"] for r in items if r.get("CMT") is not None]
+        uph_values = [r["UPH"] for r in items if r.get("UPH") is not None]
+        ie_values = [r["SEWING_IE_SECONDS"] for r in items
+                     if r.get("SEWING_IE_SECONDS") is not None]
+        efficiency_values = [r["SEWING_EFFICIENCY"] for r in items
+                             if r.get("SEWING_EFFICIENCY") is not None]
+        row = dict(zip(dimensions, key))
+        row.update({
+            "STYLE_COUNT": len(items),
+            "QTY": sum(r["QTY"] for r in items),
+            "CMT_COUNT": len(cmt_values),
+            "AVG_CMT": average(cmt_values),
+            "MIN_CMT": min(cmt_values) if cmt_values else None,
+            "MAX_CMT": max(cmt_values) if cmt_values else None,
+            "UPH_COUNT": len(uph_values),
+            "AVG_UPH": average(uph_values),
+            "MIN_UPH": min(uph_values) if uph_values else None,
+            "MAX_UPH": max(uph_values) if uph_values else None,
+            "AVG_SEWING_IE_SECONDS": average(ie_values),
+            "AVG_SEWING_EFFICIENCY": average(efficiency_values),
+        })
+        row["CMT_IE_CORRELATION"], row["CMT_IE_N"] = pearson(
+            items, "CMT", "SEWING_IE_SECONDS"
+        )
+        row["UPH_IE_CORRELATION"], row["UPH_IE_N"] = pearson(
+            items, "UPH", "SEWING_IE_SECONDS"
+        )
+        row["CMT_UPH_CORRELATION"], row["CMT_UPH_N"] = pearson(
+            items, "CMT", "UPH"
+        )
+        output.append(row)
+    return output
+
+
+class Command(BaseCommand):
+    help = (
+        "Analyze CMT and all-process UPH against historical sewing IE. "
+        "Read-only source analysis; exports CSV reports."
+    )
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--output-dir", default=str(REPORT_DIR),
+            help="Output directory for CSV reports (default: BASE_DIR/reports)."
+        )
+
+    def handle(self, *args, **options):
+        DialyFob = apps.get_model("pki", "DialyFob")
+        StyleERP = apps.get_model("pki", "Style_fty_ERP")
+        StyleFty = apps.get_model("pki", "Style_fty")
+        CMTMaintenance = apps.get_model("ai_production", "CMTMaintenance")
+
+        output_dir = Path(options["output_dir"])
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        self.stdout.write("Loading style mappings...")
+        # STYLE_FTY detailed type: join by season + original style number.
+        fty_type_map = defaultdict(set)
+        fty_rows = StyleFty.objects.values_list(
+            "season_text__name", "style_text", "customer_text__name",
+            "style_type_text__name",
+        ).iterator(chunk_size=5000)
+        for season, style, customer, style_type in fty_rows:
+            key = (normalized(season), normalized(style))
+            if all(key) and normalized(style_type) not in TBA_VALUES:
+                fty_type_map[key].add(clean(style_type))
+
+        # STYLE_FTY_ERP main type: join by season + factory style number.
+        erp_type_map = defaultdict(set)
+        erp_customer_map = defaultdict(set)
+        erp_raw_styles = defaultdict(set)
+        erp_rows = StyleERP.objects.values_list(
+            "season_text", "ftystyle_text", "style_text",
+            "customer_text", "style_type_text",
+        ).iterator(chunk_size=5000)
+        for season, factory_style, raw_style, customer, style_type in erp_rows:
+            key = (normalized(season), normalized(factory_style))
+            if not all(key):
+                continue
+            if normalized(style_type) not in TBA_VALUES:
+                erp_type_map[key].add(clean(style_type))
+            if normalized(customer) not in TBA_VALUES:
+                erp_customer_map[key].add(clean(customer))
+            if clean(raw_style):
+                erp_raw_styles[key].add(clean(raw_style))
+
+        # CMT and UPH are independently optional. Zero is treated as missing.
+        metric_map = {}
+        metric_rows = CMTMaintenance.objects.values_list(
+            "season_text", "factory_style", "cmt_float", "uph_float"
+        ).iterator(chunk_size=5000)
+        for season, factory_style, cmt, uph in metric_rows:
+            key = (normalized(season), normalized(factory_style))
+            if not all(key):
+                continue
+            cmt_value, uph_value = number(cmt), number(uph)
+            metric_map[key] = {
+                "CMT": cmt_value if cmt_value is not None and cmt_value > 0 else None,
+                "UPH": uph_value if uph_value is not None and uph_value > 0 else None,
+            }
+
+        self.stdout.write("Aggregating DialyFob history...")
+        source = DialyFob.objects.filter(qty_int__gt=0).values_list(
+            "season_text", "CSTNAME", "fty_text", "group_text",
+            "style_text", "ftystyle_text", "qty_int",
+            "wkie_float", "wkhour_float",
+        ).iterator(chunk_size=10000)
+
+        # Aggregate production first, before joining mappings, to avoid row multiplication.
+        buckets = defaultdict(lambda: {
+            "QTY": 0.0, "IE_QTY_HOURS": 0.0, "IE_QTY": 0.0,
+            "LABOR_HOURS": 0.0, "RAW_STYLES": set(), "RECORDS": 0,
+        })
+        for season, customer, factory, group, raw_style, factory_style, qty, wkie, labor in source:
+            season = normalized(season)
+            customer = normalized(customer)
+            factory = normalized(factory)
+            group = normalized(group)
+            raw_style = clean(raw_style)
+            factory_style = normalized(factory_style)
+            qty_value = number(qty)
+            if not season or not factory_style or qty_value is None or qty_value <= 0:
+                continue
+            key = (season, customer, factory, group, factory_style)
+            item = buckets[key]
+            item["QTY"] += qty_value
+            item["RECORDS"] += 1
+            if raw_style:
+                item["RAW_STYLES"].add(raw_style)
+            ie_value, labor_value = number(wkie), number(labor)
+            # wkie_float is hours per piece (sewing IE); wkhour_float is actual team labor.
+            if ie_value is not None and ie_value > 0:
+                item["IE_QTY_HOURS"] += qty_value * ie_value
+                item["IE_QTY"] += qty_value
+            if labor_value is not None and labor_value > 0:
+                item["LABOR_HOURS"] += labor_value
+
+        detail = []
+        for (season, customer, factory, group, factory_style), item in buckets.items():
+            metric = metric_map.get((season, factory_style), {})
+            ie_hours_per_piece = weighted_average(item["IE_QTY_HOURS"], item["IE_QTY"])
+            sewing_ie_seconds = ie_hours_per_piece * 3600 if ie_hours_per_piece is not None else None
+            sewing_efficiency = (
+                item["IE_QTY_HOURS"] / item["LABOR_HOURS"] * 100
+                if item["LABOR_HOURS"] > 0 and item["IE_QTY_HOURS"] > 0 else None
+            )
+
+            raw_styles = sorted(item["RAW_STYLES"])
+            fty_types = set()
+            for raw_style in raw_styles:
+                fty_types.update(fty_type_map.get((season, normalized(raw_style)), set()))
+            erp_key = (season, factory_style)
+            erp_types = erp_type_map.get(erp_key, set())
+
+            # Keep the two type systems separate. Do not force TBA/blank into type analysis.
+            fty_type = next(iter(fty_types)) if len(fty_types) == 1 else (
+                "MULTIPLE" if len(fty_types) > 1 else ""
+            )
+            erp_type = next(iter(erp_types)) if len(erp_types) == 1 else (
+                "MULTIPLE" if len(erp_types) > 1 else ""
+            )
+            mapped_customers = erp_customer_map.get(erp_key, set())
+            detail.append({
+                "SEASON": season,
+                "CUSTOMER": customer,
+                "FACTORY": factory,
+                "GROUP": group,
+                "FACTORY_STYLE": factory_style,
+                "RAW_STYLE_COUNT": len(raw_styles),
+                "RAW_STYLES": " | ".join(raw_styles),
+                "ERP_CUSTOMER": " | ".join(sorted(mapped_customers)),
+                "STYLE_FTY_TYPE": fty_type,
+                "STYLE_FTY_ERP_TYPE": erp_type,
+                "CMT": metric.get("CMT"),
+                "UPH": metric.get("UPH"),
+                "QTY": round(item["QTY"], 2),
+                "SEWING_IE_SECONDS": round(sewing_ie_seconds, 2) if sewing_ie_seconds is not None else None,
+                "SEWING_LABOR_HOURS": round(item["LABOR_HOURS"], 2),
+                "SEWING_EFFICIENCY": round(sewing_efficiency, 2) if sewing_efficiency is not None else None,
+                "PRODUCTION_RECORDS": item["RECORDS"],
+                "CMT_PRESENT": 1 if metric.get("CMT") is not None else 0,
+                "UPH_PRESENT": 1 if metric.get("UPH") is not None else 0,
+            })
+
+        detail.sort(key=lambda r: (
+            r["SEASON"], r["CUSTOMER"], r["FACTORY"], r["GROUP"], r["FACTORY_STYLE"]
+        ))
+        detail_fields = [
+            "SEASON", "CUSTOMER", "FACTORY", "GROUP", "FACTORY_STYLE",
+            "RAW_STYLE_COUNT", "RAW_STYLES", "ERP_CUSTOMER",
+            "STYLE_FTY_TYPE", "STYLE_FTY_ERP_TYPE", "CMT", "UPH", "QTY",
+            "SEWING_IE_SECONDS", "SEWING_LABOR_HOURS", "SEWING_EFFICIENCY",
+            "PRODUCTION_RECORDS", "CMT_PRESENT", "UPH_PRESENT",
+        ]
+        write_csv(output_dir / "CMT_UPH_Sewing_IE_Detail.csv", detail, detail_fields)
+
+        summary_specs = [
+            ("CMT_UPH_Summary_Customer_Season.csv", ["CUSTOMER", "SEASON"]),
+            ("CMT_UPH_Summary_STYLE_FTY_Type.csv", ["STYLE_FTY_TYPE"]),
+            ("CMT_UPH_Summary_STYLE_FTY_ERP_Type.csv", ["STYLE_FTY_ERP_TYPE"]),
+        ]
+        summary_fields = [
+            "CUSTOMER", "SEASON", "STYLE_FTY_TYPE", "STYLE_FTY_ERP_TYPE",
+            "STYLE_COUNT", "QTY", "CMT_COUNT", "AVG_CMT", "MIN_CMT", "MAX_CMT",
+            "UPH_COUNT", "AVG_UPH", "MIN_UPH", "MAX_UPH",
+            "AVG_SEWING_IE_SECONDS", "AVG_SEWING_EFFICIENCY",
+            "CMT_IE_CORRELATION", "CMT_IE_N", "UPH_IE_CORRELATION", "UPH_IE_N",
+            "CMT_UPH_CORRELATION", "CMT_UPH_N",
+        ]
+        for filename, dimensions in summary_specs:
+            rows = summarize(detail, dimensions)
+            write_csv(output_dir / filename, rows, summary_fields)
+
+        # Cross-tab keeps both type sources side by side; TBA/blank rows are excluded.
+        cross_rows = [
+            row for row in detail
+            if row["STYLE_FTY_TYPE"] not in TBA_VALUES
+            and row["STYLE_FTY_ERP_TYPE"] not in TBA_VALUES
+        ]
+        cross_fields = [
+            "SEASON", "CUSTOMER", "FACTORY", "GROUP", "FACTORY_STYLE",
+            "STYLE_FTY_TYPE", "STYLE_FTY_ERP_TYPE", "CMT", "UPH",
+            "SEWING_IE_SECONDS", "SEWING_EFFICIENCY", "QTY",
+        ]
+        write_csv(
+            output_dir / "CMT_UPH_Summary_Type_Cross.csv",
+            cross_rows, cross_fields,
+        )
+
+        self.stdout.write(self.style.SUCCESS(
+            f"Completed. {len(detail):,} factory-style records exported to {output_dir}"
+        ))
+        self.stdout.write("Source database was read only; no production records were changed.")
+        self.stdout.write(
+            "CMT and UPH are independently optional; no high-CMT outlier filter was applied."
+        )

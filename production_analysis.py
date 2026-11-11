@@ -2,7 +2,7 @@ from collections import defaultdict
 from datetime import timedelta
 
 from django.apps import apps
-from django.db.models import Max, Min, Q
+from django.db.models import Max, Min, Q, Sum
 
 
 def _text(value):
@@ -125,7 +125,30 @@ def build_production_analysis(params):
         if ftystyle and group:
             _add(same_style[(factory or "(BLANK)", ftystyle, group)], row)
 
-    factory_rows = [{"FACTORY": name, **_finish(item)} for name, item in by_factory.items()]
+    # Factory Performance uses all recorded factory labor hours in the date/factory
+    # selection, including rows with zero production quantity.
+    factory_labor_query = DialyFob.objects.all()
+    if start_date:
+        factory_labor_query = factory_labor_query.filter(prod_date__gte=start_date)
+    if end_date:
+        factory_labor_query = factory_labor_query.filter(prod_date__lte=end_date)
+    if factories:
+        factory_labor_query = factory_labor_query.filter(fty_text__in=factories)
+    factory_labor = {}
+    for row in factory_labor_query.values("fty_text").annotate(total_labor=Sum("wkhour_float")):
+        name = _text(row["fty_text"]).upper() or "(BLANK)"
+        factory_labor[name] = _number(row["total_labor"])
+
+    factory_rows = []
+    for name in set(by_factory) | set(factory_labor):
+        item = by_factory.get(name, _aggregate())
+        result = {"FACTORY": name, **_finish(item)}
+        result["LABOR_HOURS"] = round(factory_labor.get(name, 0.0))
+        result["EFFICIENCY"] = (
+            round(result["IE_HOURS"] / result["LABOR_HOURS"] * 100)
+            if result["LABOR_HOURS"] > 0 else None
+        )
+        factory_rows.append(result)
     factory_rows.sort(key=lambda x: x["QTY"], reverse=True)
     group_rows = [{"FACTORY": key[0], "GROUP": key[1], **_finish(item)} for key, item in by_group.items()]
     group_rows.sort(key=lambda x: (x["FACTORY"], -x["QTY"]))

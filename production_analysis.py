@@ -23,7 +23,7 @@ def _aggregate():
 
 
 def _add(item, row):
-    season, customer, factory, group, style, ftystyle, prod_date, qty, wkie, labor, fob, cmt = row
+    season, customer, factory, group, style, ftystyle, prod_date, qty, wkie, labor, fob, cmt = row[:12]
     qty, wkie, labor, fob, cmt = map(_number, (qty, wkie, labor, fob, cmt))
     item["qty"] += qty
     if wkie > 0 and labor > 0:
@@ -113,7 +113,7 @@ def build_production_analysis(params):
     source = base.values_list(
         "season_text", "CSTNAME", "fty_text", "group_text", "style_text",
         "ftystyle_text", "prod_date", "qty_int", "wkie_float", "wkhour_float",
-        "fob_float", "cmt_float",
+        "fob_float", "cmt_float", "Similar_text",
     ).iterator(chunk_size=5000)
     overall = _aggregate()
     by_factory, by_group, by_style, same_style = defaultdict(_aggregate), defaultdict(_aggregate), defaultdict(_aggregate), defaultdict(_aggregate)
@@ -125,8 +125,9 @@ def build_production_analysis(params):
         _add(by_factory[factory or "(BLANK)"], row)
         _add(by_group[(factory or "(BLANK)", group or "(BLANK)")], row)
         _add(by_style[(factory or "(BLANK)", customer, _text(season), style, ftystyle)], row)
-        if ftystyle and group:
-            _add(same_style[(factory or "(BLANK)", ftystyle, group)], row)
+        sample_style = _text(row[12]).upper()
+        if sample_style and group:
+            _add(same_style[(factory or "(BLANK)", sample_style, ftystyle, group)], row)
 
     # Factory Performance uses all recorded factory labor hours in the date/factory
     # selection, including rows with zero production quantity.
@@ -158,9 +159,9 @@ def build_production_analysis(params):
     style_rows = [{"FACTORY": k[0], "CUSTOMER": k[1], "SEASON": k[2], "STYLE": k[3],
                    "FACTORY_STYLE": k[4], **_finish(v)} for k, v in by_style.items()]
     style_rows.sort(key=lambda x: x["QTY"], reverse=True)
-    compare_rows = [{"FACTORY": k[0], "FACTORY_STYLE": k[1], "GROUP": k[2], **_finish(v)}
-                    for k, v in same_style.items()]
-    compare_rows.sort(key=lambda x: (x["FACTORY"], x["FACTORY_STYLE"], -x["QTY"]))
+    compare_rows = [{"FACTORY": k[0], "SAMPLE_STYLE": k[1], "FACTORY_STYLE": k[2],
+                     "GROUP": k[3], **_finish(v)} for k, v in same_style.items()]
+    compare_rows.sort(key=lambda x: (x["SAMPLE_STYLE"], x["FACTORY"], x["FACTORY_STYLE"], x["GROUP"]))
     return {
         "filters": {"start_date": start_date, "end_date": end_date},
         "summary": _finish(overall),

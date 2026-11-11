@@ -1,5 +1,22 @@
 {% extends "ai_production/base.html" %}
-{% block title %}AI PRODUCTION | CMT維護{% endblock %}
+{% block title %}AI PRODUCTION | CMT維護
+<script>
+function prepareCmtSelection(form) {
+  if (!confirm('確認依照所選 CMT 更新 AI PRODUCTION 資料表？')) return false;
+  const payload = {};
+  const cards = form.querySelectorAll('[data-cmt-row]');
+  for (const card of cards) {
+    const index = card.dataset.cmtRow;
+    const selected = card.querySelector('input[type="radio"]:checked');
+    if (!selected) { alert('請選擇 ' + card.dataset.factoryStyle + ' 的 CMT。'); return false; }
+    payload[index] = { option: Number(selected.value), overwrite: !!card.querySelector('input[type="checkbox"]:checked') };
+  }
+  form.querySelector('#cmtSelectionPayload').value = JSON.stringify(payload);
+  form.querySelectorAll('input[type="radio"], input[type="checkbox"]').forEach(input => input.disabled = true);
+  return true;
+}
+</script>
+{% endblock %}
 {% block breadcrumb %}維護 / CMT維護{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-2">
@@ -29,10 +46,11 @@
     <span class="badge text-bg-primary">{{ preview|length }} 個工廠款號</span>
   </div>
 
-  <form method="post" action="{% url 'ai_production:cmt_maintenance_confirm' %}" onsubmit="return confirm('確認依照所選 CMT 更新 AI PRODUCTION 資料表？');">
+  <form method="post" action="{% url 'ai_production:cmt_maintenance_confirm' %}" onsubmit="return prepareCmtSelection(this)">
     {% csrf_token %}
+    <input type="hidden" name="selection_payload" id="cmtSelectionPayload">
     {% for row in preview %}
-    <div class="{% if row.old_cmt != None %}border border-2 border-primary bg-primary-subtle{% else %}border{% endif %} rounded p-3 mb-3">
+    <div data-cmt-row="{{ forloop.counter0 }}" data-factory-style="{{ row.factory_style }}" class="{% if row.old_cmt != None %}border border-2 border-primary bg-primary-subtle{% else %}border{% endif %} rounded p-3 mb-3">
       <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
         <div><span class="text-secondary small">{{ row.season_text }}</span><div class="fw-bold">{{ row.factory_style }}</div></div>
         <div class="text-end small">

@@ -205,10 +205,12 @@ class Command(BaseCommand):
                 "CUSTOMER": single_or_multiple(customer_values),
                 "CUSTOMER_COUNT": len(customer_values),
                 "ERP_CUSTOMER": single_or_multiple(erp_customer_values),
-                "CUSTOMER_MAPPING_CONFLICT": int(
-                    len(customer_values) > 1 or
-                    (bool(customer_values) and bool(erp_customer_values)
-                     and customer_values != erp_customer_values)
+                # Actual customer conflict is determined only from production
+                # history (DialyFob.CSTNAME), never from ERP mapping differences.
+                "CUSTOMER_MAPPING_CONFLICT": int(len(customer_values) > 1),
+                "ERP_CUSTOMER_MAPPING_MISMATCH": int(
+                    bool(customer_values) and bool(erp_customer_values)
+                    and customer_values != erp_customer_values
                 ),
                 "CMT": cmt,
                 "UPH": uph,
@@ -233,6 +235,7 @@ class Command(BaseCommand):
         fields = [
             "SEASON", "FACTORY_STYLE", "CUSTOMER", "CUSTOMER_COUNT",
             "ERP_CUSTOMER", "CUSTOMER_MAPPING_CONFLICT",
+            "ERP_CUSTOMER_MAPPING_MISMATCH",
             "CMT", "UPH", "INPUT_PATTERN",
             "STYLE_FTY_TYPE", "STYLE_FTY_TYPE_COUNT",
             "STYLE_FTY_ERP_TYPE", "STYLE_FTY_ERP_TYPE_COUNT",
@@ -247,7 +250,9 @@ class Command(BaseCommand):
         # conflicts can be reviewed without guessing or changing master data.
         conflict_rows = []
         for row in output:
-            if not (row["CUSTOMER_MAPPING_CONFLICT"] or row["STYLE_TYPE_CONFLICT"]):
+            if not (row["CUSTOMER_MAPPING_CONFLICT"]
+                    or row["ERP_CUSTOMER_MAPPING_MISMATCH"]
+                    or row["STYLE_TYPE_CONFLICT"]):
                 continue
             key = (norm(row["SEASON"]), norm(row["FACTORY_STYLE"]))
             for source_name, mapping_rows in (
@@ -255,7 +260,11 @@ class Command(BaseCommand):
             ):
                 for mapping in mapping_rows:
                     conflict_rows.append({
-                        "ISSUE": "CUSTOMER_MAPPING_CONFLICT" if row["CUSTOMER_MAPPING_CONFLICT"] else "",
+                        "ISSUE": (
+                            "CUSTOMER_MAPPING_CONFLICT" if row["CUSTOMER_MAPPING_CONFLICT"]
+                            else "ERP_CUSTOMER_MAPPING_MISMATCH"
+                            if row["ERP_CUSTOMER_MAPPING_MISMATCH"] else ""
+                        ),
                         "SEASON": row["SEASON"],
                         "FACTORY_STYLE": row["FACTORY_STYLE"],
                         "SOURCE": source_name,
@@ -318,6 +327,7 @@ class Command(BaseCommand):
         add_summary("ROWS_UPH_ONLY", sum(r["INPUT_PATTERN"] == "UPH_ONLY" for r in output))
         add_summary("ROWS_WITH_NEITHER_CMT_UPH", sum(r["INPUT_PATTERN"] == "NEITHER" for r in output))
         add_summary("CUSTOMER_MAPPING_CONFLICT_ROWS", sum(r["CUSTOMER_MAPPING_CONFLICT"] for r in output))
+        add_summary("ERP_CUSTOMER_MAPPING_MISMATCH_ROWS", sum(r["ERP_CUSTOMER_MAPPING_MISMATCH"] for r in output))
         add_summary("STYLE_TYPE_CONFLICT_ROWS", sum(r["STYLE_TYPE_CONFLICT"] for r in output))
         add_summary("ROWS_WITH_STYLE_FTY_TYPE", sum(bool(r["STYLE_FTY_TYPE"]) for r in output))
         add_summary("ROWS_WITH_STYLE_FTY_ERP_TYPE", sum(bool(r["STYLE_FTY_ERP_TYPE"]) for r in output))

@@ -3,7 +3,7 @@
 {% block breadcrumb %}維護 / CMT維護{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-2">
-  <div><div class="text-uppercase small text-primary fw-bold mb-1">Maintenance</div><h3 class="fw-bold mb-1">CMT維護</h3><div class="text-secondary">透過 Excel 更新各季別工廠款號的 CMT</div></div>
+  <div><div class="text-uppercase small text-primary fw-bold mb-1">Maintenance</div><h3 class="fw-bold mb-1">CMT維護</h3><div class="text-secondary">由 Excel 配對工廠款號，逐款選擇要匯入的 CMT</div></div>
 </div>
 
 {% if messages %}
@@ -25,22 +25,43 @@
 {% if preview %}
 <div class="ap-card p-4 mb-4">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <div><h6 class="fw-bold mb-1">2. 更新預覽</h6><div class="small text-secondary">同一季別 + 工廠款號只保留最高 CMT；確認後才會寫入新資料表。</div></div>
+    <div><h6 class="fw-bold mb-1">2. 選擇 CMT 並確認匯入</h6><div class="small text-secondary">每個季別 + 工廠款號會列出不同 CMT，請逐款選擇。相同 CMT 只列一次。</div></div>
     <span class="badge text-bg-primary">{{ preview|length }} 個工廠款號</span>
   </div>
-  <div class="table-responsive">
-    <table class="table table-sm table-hover align-middle">
-      <thead><tr><th>季別</th><th>工廠款號</th><th class="text-end">Excel 最高 CMT</th><th class="text-end">現有 CMT</th><th>處理方式</th><th class="text-end">對應原始列數</th></tr></thead>
-      <tbody>
-      {% for row in preview %}
-        <tr><td>{{ row.season_text }}</td><td class="fw-semibold">{{ row.factory_style }}</td><td class="text-end">{{ row.cmt_float|floatformat:2 }}</td><td class="text-end">{% if row.old_cmt != None %}{{ row.old_cmt|floatformat:2 }}{% else %}—{% endif %}</td><td>{{ row.status }}</td><td class="text-end">{{ row.source_rows }}</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  <form method="post" action="{% url 'ai_production:cmt_maintenance_confirm' %}" onsubmit="return confirm('確認將預覽資料更新到 AI PRODUCTION 的 CMT 資料表？');">
+
+  <form method="post" action="{% url 'ai_production:cmt_maintenance_confirm' %}" onsubmit="return confirm('確認依照所選 CMT 更新 AI PRODUCTION 資料表？');">
     {% csrf_token %}
-    <button type="submit" class="btn btn-success">確認更新</button>
+    <div class="form-check form-switch border rounded p-3 ps-5 mb-3">
+      <input class="form-check-input" type="checkbox" role="switch" id="overwriteExisting" name="overwrite_existing">
+      <label class="form-check-label fw-semibold" for="overwriteExisting">覆蓋 Model 已有的 CMT</label>
+      <div class="small text-secondary">預設不勾選：已有記錄一律保留；勾選後才依本次選擇覆蓋。</div>
+    </div>
+
+    {% for row in preview %}
+    <div class="border rounded p-3 mb-3">
+      <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+        <div><span class="text-secondary small">{{ row.season_text }}</span><div class="fw-bold">{{ row.factory_style }}</div></div>
+        <div class="small text-secondary">Model 現有 CMT：
+          {% if row.old_cmt != None %}<strong>{{ row.old_cmt|floatformat:2 }}</strong>{% else %}尚無記錄{% endif %}
+        </div>
+      </div>
+      <div class="row g-2">
+        {% for option in row.options %}
+        <div class="col-12 col-lg-6">
+          <label class="d-flex gap-2 align-items-start border rounded p-2 h-100">
+            <input class="form-check-input mt-1" type="radio" name="selected_{{ forloop.parentloop.counter0 }}" value="{{ forloop.counter0 }}" required>
+            <span class="flex-grow-1">
+              <span class="fw-bold">{{ option.cmt|floatformat:2 }}</span>
+              <span class="small text-secondary d-block">原始 STYLE：{{ option.styles|join:", " }}</span>
+            </span>
+          </label>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+
+    <button type="submit" class="btn btn-success">確認匯入所選 CMT</button>
   </form>
 </div>
 {% endif %}

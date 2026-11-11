@@ -2,7 +2,7 @@ from io import BytesIO
 
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_POST\nfrom django.db import transaction\nfrom django.contrib import messages\n\nfrom .models import CMTMaintenance\nfrom .cmt_maintenance import build_cmt_preview
 
 from .learning_curve import build_learning_curve, get_filter_options
 from .production_analysis import build_production_analysis, build_active_learning_matrix, get_production_options
@@ -156,3 +156,73 @@ def production_analysis_export(request):
     filename = grid.replace("_", "-")
     response["Content-Disposition"] = f'attachment; filename="{filename}.xlsx"'
     return response
+
+
+
+def cmt_maintenance_page(request):
+    preview = request.session.get("cmt_maintenance_preview")
+    errors = request.session.get("cmt_maintenance_errors", [])
+    return render(request, "ai_production/cmt_maintenance.html", {
+        "preview": preview,
+        "errors": errors,
+    })
+
+
+@require_POST
+def cmt_maintenance_upload(request):
+    uploaded = request.FILES.get("excel_file")
+    if not uploaded:
+        messages.error(request, "請選擇 Excel 檔案。")
+        return redirect("ai_production:cmt_maintenance")
+    if not uploaded.name.lower().endswith(".xlsx"):
+        messages.error(request, "目前只接受 .xlsx 格式。")
+        return redirect("ai_production:cmt_maintenance")
+    if uploaded.size > 10 * 1024 * 1024:
+        messages.error(request, "檔案不可超過 10 MB。")
+        return redirect("ai_production:cmt_maintenance")
+    try:
+        result = build_cmt_preview(uploaded)
+    except Exception as exc:
+        messages.error(request, f"Excel 讀取失敗：{exc}")
+        return redirect("ai_production:cmt_maintenance")
+    request.session["cmt_maintenance_preview"] = result["rows"]
+    request.session["cmt_maintenance_errors"] = result["errors"]
+    request.session["cmt_maintenance_stats"] = {
+        "source_count": result["source_count"],
+        "mapped_count": result["mapped_count"],
+        "fallback_count": result["fallback_count"],
+    }
+    return redirect("ai_production:cmt_maintenance")
+
+
+@require_POST
+def cmt_maintenance_confirm(request):
+    rows = request.session.get("cmt_maintenance_preview") or []
+    if not rows:
+        messages.error(request, "沒有可確認的匯入資料，請先上傳 Excel。")
+        return redirect("ai_production:cmt_maintenance")
+    created = updated = unchanged = 0
+    with transaction.atomic():
+        for item in rows:
+            record = CMTMaintenance.objects.select_for_update().filter(
+                season_text=item["season_text"],
+                factory_style=item["factory_style"],
+            ).first()
+            if record is None:
+                CMTMaintenance.objects.create(
+                    season_text=item["season_text"],
+                    factory_style=item["factory_style"],
+                    cmt_float=item["cmt_float"],
+                )
+                created += 1
+            elif item["cmt_float"] > record.cmt_float:
+                record.cmt_float = item["cmt_float"]
+                record.save(update_fields=["cmt_float", "updated_at"])
+                updated += 1
+            else:
+                unchanged += 1
+    request.session.pop("cmt_maintenance_preview", None)
+    request.session.pop("cmt_maintenance_errors", None)
+    request.session.pop("cmt_maintenance_stats", None)
+    messages.success(request, f"匯入完成：新增 {created} 筆、提高 CMT {updated} 筆、保留原值 {unchanged} 筆。")
+    return redirect("ai_production:cmt_maintenance")

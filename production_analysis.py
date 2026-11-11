@@ -51,6 +51,8 @@ def _finish(item):
         "EFFICIENCY": round(item["ie_hours"] / labor * 100) if labor > 0 else None,
         "FOB_AVG": round(item["fob_weight"] / item["fob_qty"]) if item["fob_qty"] else None,
         "CMT_AVG": round(item["cmt_weight"] / item["cmt_qty"]) if item["cmt_qty"] else None,
+        "TTL_FOB": round(item["fob_weight"], 2),
+        "TTL_CMT": round(item["cmt_weight"], 2),
         "RECORDS": item["records"],
         "PRODUCTION_DAYS": len(item["dates"]),
         "STYLE_COUNT": len(item["styles"]),

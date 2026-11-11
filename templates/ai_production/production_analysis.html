@@ -98,7 +98,8 @@ async function loadReport(){
  document.getElementById("kQty").textContent=fmt(s.QTY);document.getElementById("kEff").textContent=pct(s.EFFICIENCY);
  document.getElementById("kIE").textContent=fmt(s.IE_HOURS);document.getElementById("kLabor").textContent=fmt(s.LABOR_HOURS);
  const metrics=[["QTY","Quantity"],["EFFICIENCY","Efficiency"],["IE_HOURS","IE Hours"],["LABOR_HOURS","Labor Hours"],["FOB_AVG","Avg FOB"],["CMT_AVG","Avg CMT"],["PRODUCTION_DAYS","Production Days"]];
- renderTable("factoryTable",d.factory_rows,[["FACTORY","Factory"],...metrics]);
+ const factoryGroupMetrics=[["QTY","Quantity"],["EFFICIENCY","Efficiency"],["IE_HOURS","IE Hours"],["LABOR_HOURS","Labor Hours"],["FOB_AVG","Avg FOB"],["CMT_AVG","Avg CMT"],["TTL_FOB","TTL FOB"],["TTL_CMT","TTL CMT"],["PRODUCTION_DAYS","Production Days"]];
+ renderTable("factoryTable",d.factory_rows,[["FACTORY","Factory"],...factoryGroupMetrics]);
  renderTable("groupTable",d.group_rows,[["FACTORY","Factory"],["GROUP","GROUP"],...factoryGroupMetrics]);
  renderTable("styleTable",d.style_rows,[["FACTORY","Factory"],["CUSTOMER","Customer"],["SEASON","Season"],["STYLE","STYLE"],["FACTORY_STYLE","Factory Style"],...metrics]);
  renderTable("compareTable",d.same_style_rows,[["FACTORY","Factory"],["FACTORY_STYLE","Factory Style"],["GROUP","GROUP"],...metrics]);

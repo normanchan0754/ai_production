@@ -165,6 +165,107 @@ def build_high_cmt_report(detail, threshold):
     return output
 
 
+def build_shared_value_audit(detail):
+    """
+    Find repeated CMT / UPH values within CUSTOMER + SEASON + FACTORY + GROUP.
+    Values are sourced from season + factory style maintenance, while IE and
+    production quantities are aggregated from actual production history.
+    """
+    audit = []
+
+    def add_groups(metric_fields, audit_type):
+        buckets = defaultdict(list)
+        for row in detail:
+            metric_values = tuple(row.get(field) for field in metric_fields)
+            if any(value is None for value in metric_values):
+                continue
+            scope = (
+                row.get("CUSTOMER", ""), row.get("SEASON", ""),
+                row.get("FACTORY", ""), row.get("GROUP", ""),
+            )
+            buckets[(scope, metric_values)].append(row)
+
+        for (scope, metric_values), items in buckets.items():
+            styles = sorted({clean(item.get("FACTORY_STYLE")) for item in items if clean(item.get("FACTORY_STYLE"))})
+            if len(styles) < 2:
+                continue
+            ie_values = [item["SEWING_IE_SECONDS"] for item in items
+                         if item.get("SEWING_IE_SECONDS") is not None]
+            audit.append({
+                "AUDIT_TYPE": audit_type,
+                "CUSTOMER": scope[0], "SEASON": scope[1],
+                "FACTORY": scope[2], "GROUP": scope[3],
+                "CMT": metric_values[0] if "CMT" in metric_fields else None,
+                "UPH": (
+                    metric_values[metric_fields.index("UPH")]
+                    if "UPH" in metric_fields else None
+                ),
+                "FACTORY_STYLE_COUNT": len(styles),
+                "FACTORY_STYLES": " | ".join(styles),
+                "RAW_STYLES": " | ".join(sorted({
+                    clean(item.get("RAW_STYLES")) for item in items
+                    if clean(item.get("RAW_STYLES"))
+                })),
+                "STYLE_FTY_TYPE": " | ".join(sorted({
+                    clean(item.get("STYLE_FTY_TYPE")) for item in items
+                    if clean(item.get("STYLE_FTY_TYPE"))
+                })),
+                "STYLE_FTY_ERP_TYPE": " | ".join(sorted({
+                    clean(item.get("STYLE_FTY_ERP_TYPE")) for item in items
+                    if clean(item.get("STYLE_FTY_ERP_TYPE"))
+                })),
+                "SEWING_IE_MIN": min(ie_values) if ie_values else None,
+                "SEWING_IE_MAX": max(ie_values) if ie_values else None,
+                "SEWING_IE_AVG": average(ie_values),
+                "QTY": sum(item.get("QTY") or 0 for item in items),
+                "PRODUCTION_RECORDS": sum(item.get("PRODUCTION_RECORDS") or 0 for item in items),
+            })
+
+    add_groups(["CMT"], "SAME_CMT")
+    add_groups(["UPH"], "SAME_UPH")
+    add_groups(["CMT", "UPH"], "SAME_CMT_AND_UPH")
+
+    # Compare the same factory style across seasons. Include only actual changes.
+    style_seasons = defaultdict(list)
+    for row in detail:
+        if clean(row.get("FACTORY_STYLE")):
+            style_seasons[row["FACTORY_STYLE"]].append(row)
+    for factory_style, items in style_seasons.items():
+        by_season = defaultdict(list)
+        for item in items:
+            by_season[item.get("SEASON", "")].append(item)
+        if len(by_season) < 2:
+            continue
+        for season, season_items in by_season.items():
+            cmt_values = sorted({item["CMT"] for item in season_items if item.get("CMT") is not None})
+            uph_values = sorted({item["UPH"] for item in season_items if item.get("UPH") is not None})
+            audit.append({
+                "AUDIT_TYPE": "CROSS_SEASON_STYLE",
+                "CUSTOMER": " | ".join(sorted({clean(x.get("CUSTOMER")) for x in season_items if clean(x.get("CUSTOMER"))})),
+                "SEASON": season,
+                "FACTORY": " | ".join(sorted({clean(x.get("FACTORY")) for x in season_items if clean(x.get("FACTORY"))})),
+                "GROUP": " | ".join(sorted({clean(x.get("GROUP")) for x in season_items if clean(x.get("GROUP"))})),
+                "CMT": cmt_values[0] if len(cmt_values) == 1 else None,
+                "UPH": uph_values[0] if len(uph_values) == 1 else None,
+                "FACTORY_STYLE_COUNT": 1,
+                "FACTORY_STYLES": factory_style,
+                "RAW_STYLES": " | ".join(sorted({clean(x.get("RAW_STYLES")) for x in season_items if clean(x.get("RAW_STYLES"))})),
+                "STYLE_FTY_TYPE": " | ".join(sorted({clean(x.get("STYLE_FTY_TYPE")) for x in season_items if clean(x.get("STYLE_FTY_TYPE"))})),
+                "STYLE_FTY_ERP_TYPE": " | ".join(sorted({clean(x.get("STYLE_FTY_ERP_TYPE")) for x in season_items if clean(x.get("STYLE_FTY_ERP_TYPE"))})),
+                "SEWING_IE_MIN": min((x["SEWING_IE_SECONDS"] for x in season_items if x.get("SEWING_IE_SECONDS") is not None), default=None),
+                "SEWING_IE_MAX": max((x["SEWING_IE_SECONDS"] for x in season_items if x.get("SEWING_IE_SECONDS") is not None), default=None),
+                "SEWING_IE_AVG": average([x["SEWING_IE_SECONDS"] for x in season_items if x.get("SEWING_IE_SECONDS") is not None]),
+                "QTY": sum(x.get("QTY") or 0 for x in season_items),
+                "PRODUCTION_RECORDS": sum(x.get("PRODUCTION_RECORDS") or 0 for x in season_items),
+            })
+
+    audit.sort(key=lambda row: (
+        row["AUDIT_TYPE"], row["CUSTOMER"], row["SEASON"],
+        row["FACTORY"], row["GROUP"], row["CMT"] or 0, row["UPH"] or 0,
+    ))
+    return audit
+
+
 class Command(BaseCommand):
     help = (
         "Analyze CMT and all-process UPH against historical sewing IE. "
@@ -353,6 +454,21 @@ class Command(BaseCommand):
         self.stdout.write(
             f"High-CMT investigation: {len(high_cmt_rows):,} unique season/style rows "
             f"(CMT > {options['high_cmt_threshold']:g})."
+        )
+
+        # Audit repeated maintenance values and cross-season style consistency.
+        audit_rows = build_shared_value_audit(detail)
+        audit_fields = [
+            "AUDIT_TYPE", "CUSTOMER", "SEASON", "FACTORY", "GROUP",
+            "CMT", "UPH", "FACTORY_STYLE_COUNT", "FACTORY_STYLES",
+            "RAW_STYLES", "STYLE_FTY_TYPE", "STYLE_FTY_ERP_TYPE",
+            "SEWING_IE_MIN", "SEWING_IE_MAX", "SEWING_IE_AVG",
+            "QTY", "PRODUCTION_RECORDS",
+        ]
+        audit_path = output_dir / "CMT_UPH_Shared_Value_Audit.csv"
+        write_csv(audit_path, audit_rows, audit_fields)
+        self.stdout.write(
+            f"Shared-value audit: {len(audit_rows):,} audit rows exported."
         )
 
         summary_specs = [

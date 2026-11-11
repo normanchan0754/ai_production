@@ -73,27 +73,42 @@ class Command(BaseCommand):
 
         self.stdout.write("1/4 Loading STYLE_FTY mappings...")
         fty_types = defaultdict(set)
+        fty_mapping_rows = defaultdict(list)
         fty_rows = StyleFty.objects.values_list(
-            "season_text__name", "style_text", "style_type_text__name"
+            "id", "season_text__name", "style_text", "style_type_text__name",
+            "customer_text__name", "factoryname_text__name"
         ).iterator(chunk_size=5000)
-        for season, raw_style, style_type in fty_rows:
+        for row_id, season, raw_style, style_type, customer, factory in fty_rows:
             key = (norm(season), norm(raw_style))
             category = clean(style_type)
-            if all(key) and norm(category) not in TBA_VALUES:
-                fty_types[key].add(category)
+            if all(key):
+                fty_mapping_rows[key].append({
+                    "id": row_id, "style": clean(raw_style),
+                    "factory_style": "", "customer": clean(customer),
+                    "factory": clean(factory), "style_type": category,
+                })
+                if norm(category) not in TBA_VALUES:
+                    fty_types[key].add(category)
 
         self.stdout.write("2/4 Loading STYLE_FTY_ERP mappings...")
         erp_types = defaultdict(set)
         erp_customers = defaultdict(set)
+        erp_mapping_rows = defaultdict(list)
         erp_rows = StyleERP.objects.values_list(
-            "season_text", "ftystyle_text", "style_type_text", "customer_text"
+            "id", "season_text", "style_text", "ftystyle_text",
+            "style_type_text", "customer_text", "factoryname_text"
         ).iterator(chunk_size=5000)
-        for season, factory_style, style_type, customer in erp_rows:
+        for row_id, season, raw_style, factory_style, style_type, customer, factory in erp_rows:
             key = (norm(season), norm(factory_style))
             if not all(key):
                 continue
             category = clean(style_type)
             customer = clean(customer)
+            erp_mapping_rows[key].append({
+                "id": row_id, "style": clean(raw_style),
+                "factory_style": clean(factory_style), "customer": customer,
+                "factory": clean(factory), "style_type": category,
+            })
             if norm(category) not in TBA_VALUES:
                 erp_types[key].add(category)
             if norm(customer) not in TBA_VALUES:
@@ -227,6 +242,66 @@ class Command(BaseCommand):
         ]
         detail_path = output_dir / "Sewing_IE_Training_Dataset.csv"
         write_csv(detail_path, fields, output)
+
+        # Preserve the original mapping rows behind every flagged key so that
+        # conflicts can be reviewed without guessing or changing master data.
+        conflict_rows = []
+        for row in output:
+            if not (row["CUSTOMER_MAPPING_CONFLICT"] or row["STYLE_TYPE_CONFLICT"]):
+                continue
+            key = (norm(row["SEASON"]), norm(row["FACTORY_STYLE"]))
+            for source_name, mapping_rows in (
+                ("STYLE_FTY_ERP", erp_mapping_rows.get(key, [])),
+            ):
+                for mapping in mapping_rows:
+                    conflict_rows.append({
+                        "ISSUE": "CUSTOMER_MAPPING_CONFLICT" if row["CUSTOMER_MAPPING_CONFLICT"] else "",
+                        "SEASON": row["SEASON"],
+                        "FACTORY_STYLE": row["FACTORY_STYLE"],
+                        "SOURCE": source_name,
+                        "SOURCE_ID": mapping["id"],
+                        "RAW_STYLE": mapping["style"],
+                        "MAPPED_FACTORY_STYLE": mapping["factory_style"],
+                        "SOURCE_CUSTOMER": mapping["customer"],
+                        "SOURCE_FACTORY": mapping["factory"],
+                        "SOURCE_STYLE_TYPE": mapping["style_type"],
+                    })
+            raw_styles = [norm(x) for x in row["RAW_STYLES"].split(" | ") if norm(x)]
+            for raw_style in raw_styles:
+                for mapping in fty_mapping_rows.get((key[0], raw_style), []):
+                    conflict_rows.append({
+                        "ISSUE": "STYLE_TYPE_CONFLICT",
+                        "SEASON": row["SEASON"],
+                        "FACTORY_STYLE": row["FACTORY_STYLE"],
+                        "SOURCE": "STYLE_FTY",
+                        "SOURCE_ID": mapping["id"],
+                        "RAW_STYLE": mapping["style"],
+                        "MAPPED_FACTORY_STYLE": row["FACTORY_STYLE"],
+                        "SOURCE_CUSTOMER": mapping["customer"],
+                        "SOURCE_FACTORY": mapping["factory"],
+                        "SOURCE_STYLE_TYPE": mapping["style_type"],
+                    })
+            for mapping in erp_mapping_rows.get(key, []):
+                if row["STYLE_TYPE_CONFLICT"]:
+                    conflict_rows.append({
+                        "ISSUE": "STYLE_TYPE_CONFLICT",
+                        "SEASON": row["SEASON"],
+                        "FACTORY_STYLE": row["FACTORY_STYLE"],
+                        "SOURCE": "STYLE_FTY_ERP",
+                        "SOURCE_ID": mapping["id"],
+                        "RAW_STYLE": mapping["style"],
+                        "MAPPED_FACTORY_STYLE": mapping["factory_style"],
+                        "SOURCE_CUSTOMER": mapping["customer"],
+                        "SOURCE_FACTORY": mapping["factory"],
+                        "SOURCE_STYLE_TYPE": mapping["style_type"],
+                    })
+        write_csv(
+            output_dir / "Sewing_IE_Mapping_Conflict_Detail.csv",
+            ["ISSUE", "SEASON", "FACTORY_STYLE", "SOURCE", "SOURCE_ID",
+             "RAW_STYLE", "MAPPED_FACTORY_STYLE", "SOURCE_CUSTOMER",
+             "SOURCE_FACTORY", "SOURCE_STYLE_TYPE"],
+            conflict_rows,
+        )
 
         summary = []
         def add_summary(metric, value):

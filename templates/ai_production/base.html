@@ -40,6 +40,10 @@
       <a href="{% url 'ai_production:learning_curve' %}" title="Learning Curve" class="{% if request.resolver_match.url_name == 'learning_curve' %}active{% endif %}"><span class="ap-nav-icon">⌁</span><span class="ap-nav-label">Learning Curve</span></a>
       <a href="{% url 'ai_production:production_analysis' %}" title="Production Analysis" class="{% if request.resolver_match.url_name == 'production_analysis' %}active{% endif %}"><span class="ap-nav-icon">▤</span><span class="ap-nav-label">Production Analysis</span></a>
     </nav>
+    <div class="small text-uppercase text-white-50 fw-semibold mt-4 mb-2 ap-sidebar-section">維護</div>
+    <nav class="ap-nav">
+      <a href="{% url 'ai_production:cmt_maintenance' %}" title="CMT維護" class="{% if request.resolver_match.url_name == 'cmt_maintenance' %}active{% endif %}"><span class="ap-nav-icon">＄</span><span class="ap-nav-label">CMT維護</span></a>
+    </nav>
     <div class="small text-uppercase text-white-50 fw-semibold mt-4 mb-2 ap-sidebar-section">Planned Modules</div>
     <nav class="ap-nav"><a href="#" title="Capability Prediction" class="opacity-50" onclick="return false"><span class="ap-nav-icon">▦</span><span class="ap-nav-label">Capability Prediction</span></a><a href="#" title="Forecast & Planning" class="opacity-50" onclick="return false"><span class="ap-nav-icon">◷</span><span class="ap-nav-label">Forecast & Planning</span></a></nav>
     <div class="small text-white-50 mt-5 ap-sidebar-footer">Modular workspace · v1</div>

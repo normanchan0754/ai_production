@@ -291,7 +291,7 @@ class Command(BaseCommand):
         for (route, feature_set, model), selected in sorted(grouped.items()):
             summary.append({
                 "ROUTE": route,
-                "CUSTOMER_RULE": "NIK,FAN" if route == "UPH" else "ALL_EXCEPT_NIK_FAN",
+                "CUSTOMER_RULE": "NIK_ONLY" if route == "UPH" else "ALL_EXCEPT_NIK_FAN",
                 "FEATURE_SET": feature_set,
                 "MODEL": model,
                 **calculate_metrics(selected),

@@ -269,7 +269,7 @@ def build_shared_value_audit(detail):
 
 def season_sort_key(season):
     """Sort seasons chronologically: SP, SU, FA, HO within each year."""
-    match = re.fullmatch(r"(SP|SU|FA|HO)(\\d{2,4})", normalized(season))
+    match = re.fullmatch(r"(SP|SU|FA|HO)(\d{2,4})", normalized(season))
     if not match:
         return (9999, 99, normalized(season))
     year = int(match.group(2))

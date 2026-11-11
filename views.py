@@ -2,7 +2,12 @@ from io import BytesIO
 
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, redirect
-from django.views.decorators.http import require_GET, require_POST\nfrom django.db import transaction\nfrom django.contrib import messages\n\nfrom .models import CMTMaintenance\nfrom .cmt_maintenance import build_cmt_preview
+from django.views.decorators.http import require_GET, require_POST
+from django.db import transaction
+from django.contrib import messages
+
+from .models import CMTMaintenance
+from .cmt_maintenance import build_cmt_preview
 
 from .learning_curve import build_learning_curve, get_filter_options
 from .production_analysis import build_production_analysis, build_active_learning_matrix, get_production_options

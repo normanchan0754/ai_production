@@ -1,7 +1,7 @@
 from io import BytesIO
 
 from django.http import HttpResponse, JsonResponse
-from django.shortcuts import render
+from django.shortcuts import render, redirect
 from django.views.decorators.http import require_GET, require_POST\nfrom django.db import transaction\nfrom django.contrib import messages\n\nfrom .models import CMTMaintenance\nfrom .cmt_maintenance import build_cmt_preview
 
 from .learning_curve import build_learning_curve, get_filter_options

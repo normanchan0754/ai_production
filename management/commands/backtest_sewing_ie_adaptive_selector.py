@@ -161,6 +161,7 @@ class Command(BaseCommand):
                 pool = [
                     prior for prior in ordered
                     if prior["SEASON_KEY"] < case["SEASON_KEY"]
+                    and prior["FACTORY_STYLE"] != case["FACTORY_STYLE"]
                     and scope in group_keys(prior)
                 ]
                 # Candidate methods must meet minimum sample and coverage on this scope.

@@ -333,6 +333,7 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS("=== WATERPROOF SIMILAR-STYLE ANALYSIS ==="))
         self.stdout.write(f"Waterproof test rows: {len(tests):,}")
+        historical_styles = {row["FACTORY_STYLE"] for row in historical_rows}
         self.stdout.write(f"Historical Factory Styles available: {len(historical_styles):,}")
         self.stdout.write(
             f"Average earlier-style candidate pool: "

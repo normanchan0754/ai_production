@@ -122,7 +122,8 @@ def production_analysis_export(request):
         metrics = [
             ("QTY", "Quantity"), ("EFFICIENCY", "Efficiency"),
             ("IE_HOURS", "IE Hours"), ("LABOR_HOURS", "Labor Hours"),
-            ("AVG_FOB", "AVG FOB"), ("AVG_CMT", "AVG CMT"),
+            ("AVG_FOB", "AVG FOB"), ("FOB_H", "FOB/H"),
+            ("AVG_CMT", "AVG CMT"), ("CMT_H", "CMT/H"),
             ("TTL_FOB", "TTL FOB"), ("TTL_CMT", "TTL CMT"),
             ("PRODUCTION_DAYS", "Active Production Days"),
         ]

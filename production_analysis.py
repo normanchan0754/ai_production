@@ -53,7 +53,9 @@ def _finish(item):
         "TTL_FOB": round(ttl_fob),
         "TTL_CMT": round(ttl_cmt),
         "AVG_FOB": round(ttl_fob / qty) if qty > 0 else None,
+        "FOB_H": round(ttl_fob / labor) if labor > 0 else None,
         "AVG_CMT": round(ttl_cmt / qty) if qty > 0 else None,
+        "CMT_H": round(ttl_cmt / labor) if labor > 0 else None,
         "RECORDS": item["records"],
         "PRODUCTION_DAYS": len(item["dates"]),
         "STYLE_COUNT": len(item["styles"]),
@@ -167,6 +169,14 @@ def build_production_analysis(params):
         item = by_factory.get(name, _aggregate())
         result = {"FACTORY": name, **_finish(item)}
         result["LABOR_HOURS"] = round(factory_labor.get(name, 0.0))
+        result["FOB_H"] = (
+            round(result["TTL_FOB"] / result["LABOR_HOURS"])
+            if result["LABOR_HOURS"] > 0 else None
+        )
+        result["CMT_H"] = (
+            round(result["TTL_CMT"] / result["LABOR_HOURS"])
+            if result["LABOR_HOURS"] > 0 else None
+        )
         result["EFFICIENCY"] = (
             round(result["IE_HOURS"] / result["LABOR_HOURS"] * 100)
             if result["LABOR_HOURS"] > 0 else None

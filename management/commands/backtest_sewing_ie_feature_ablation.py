@@ -37,7 +37,7 @@ def number(value):
 
 
 def parse_season(value):
-    match = re.fullmatch(r"(SP|SU|FA|HO)(\\d{2,4})", clean(value).upper())
+    match = re.fullmatch(r"(SP|SU|FA|HO)(\d{2,4})", clean(value).upper())
     if not match:
         return None
     phase, year_text = match.groups()

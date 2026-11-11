@@ -10,7 +10,8 @@ from django.core.management.base import BaseCommand, CommandError
 
 INPUT_FILE = "Sewing_IE_Training_Dataset.csv"
 SEASON_PHASE = {"SP": 1, "SU": 2, "FA": 3, "HO": 4}
-UPH_CUSTOMERS = {"NIK", "FAN"}
+UPH_CUSTOMERS = {"NIK"}
+EXCLUDED_CUSTOMERS = {"FAN"}
 FEATURE_SETS = ("CURRENT", "CATEGORY_INTERACTION")
 MODELS = ("EXTRA_TREES", "RANDOM_FOREST")
 
@@ -68,6 +69,8 @@ def prepare(raw_rows):
         if not season or not target or target <= 0 or not style:
             continue
         customer = category(raw.get("CUSTOMER")).upper()
+        if customer in EXCLUDED_CUSTOMERS:
+            continue
         cmt = number(raw.get("CMT"))
         uph = number(raw.get("UPH"))
         cmt = cmt if cmt is not None and cmt > 0 else None
@@ -133,8 +136,8 @@ def calculate_metrics(rows):
 
 class Command(BaseCommand):
     help = (
-        "Customer-routed Sewing IE backtest: NIK/FAN use UPH; all other customers "
-        "use CMT. Chronological unseen-style validation; CSV only, no DB writes."
+        "Customer-routed Sewing IE backtest: NIK uses UPH; FAN is excluded; "
+        "all other customers use CMT. Chronological unseen-style validation; CSV only, no DB writes."
     )
 
     def add_arguments(self, parser):
@@ -176,7 +179,7 @@ class Command(BaseCommand):
                 coverage.append({
                     "TEST_SEASON": season_rows[0]["SEASON"],
                     "ROUTE": route,
-                    "CUSTOMER_RULE": "NIK,FAN" if route == "UPH" else "ALL_EXCEPT_NIK_FAN",
+                    "CUSTOMER_RULE": "NIK_ONLY" if route == "UPH" else "ALL_EXCEPT_NIK_FAN",
                     "TARGET_ROWS": len(routed_season),
                     "PREDICTABLE_ROWS": len(test),
                     "MISSING_SELECTED_INPUT_ROWS": len(missing),
@@ -302,7 +305,7 @@ class Command(BaseCommand):
                             if r["FEATURE_SET"] == feature_set and r["MODEL"] == model]
                 summary.append({
                     "ROUTE": "OVERALL_POLICY",
-                    "CUSTOMER_RULE": "NIK,FAN=UPH; OTHERS=CMT",
+                    "CUSTOMER_RULE": "NIK=UPH; FAN=EXCLUDED; OTHERS=CMT",
                     "FEATURE_SET": feature_set,
                     "MODEL": model,
                     **calculate_metrics(selected),
@@ -338,7 +341,7 @@ class Command(BaseCommand):
         )
 
         self.stdout.write(self.style.SUCCESS("=== CUSTOMER-ROUTED SEWING IE BACKTEST ==="))
-        self.stdout.write("Rule: NIK/FAN use UPH; all other customers use CMT.")
+        self.stdout.write("Rule: NIK uses UPH; FAN is excluded; all other customers use CMT.")
         self.stdout.write(f"Generated predictions: {len(predictions):,}")
         self.stdout.write("Validation: earlier seasons only; test Factory Styles excluded from training.")
         self.stdout.write("Missing selected input is not replaced with the other metric.")

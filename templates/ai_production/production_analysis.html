@@ -30,9 +30,11 @@
  <div class="col-6 col-xl-2"><div class="pa-kpi"><div class="small text-secondary">Production Quantity</div><div class="value" id="kQty">-</div></div></div>
  <div class="col-6 col-xl-2"><div class="pa-kpi"><div class="small text-secondary">Efficiency</div><div class="value" id="kEff">-</div></div></div>
  <div class="col-6 col-xl-2"><div class="pa-kpi"><div class="small text-secondary">IE Hours</div><div class="value" id="kIE">-</div></div></div>
- <div class="col-6 col-xl-2"><div class="pa-kpi"><div class="small text-secondary">Labor Hours</div><div class="value" id="kLabor">-</div></div></div>
- <div class="col-6 col-xl-2"><div class="pa-kpi"><div class="small text-secondary">TTL FOB</div><div class="value" id="kTtlFob">-</div></div></div>
- <div class="col-6 col-xl-2"><div class="pa-kpi"><div class="small text-secondary">TTL CMT</div><div class="value" id="kTtlCmt">-</div></div></div>
+ <div class="col-6 col-xl-3"><div class="pa-kpi"><div class="small text-secondary">Labor Hours</div><div class="value" id="kLabor">-</div></div></div>
+ <div class="col-6 col-xl-3"><div class="pa-kpi"><div class="small text-secondary">FOB/H</div><div class="value" id="kFobH">-</div></div></div>
+ <div class="col-6 col-xl-3"><div class="pa-kpi"><div class="small text-secondary">TTL FOB</div><div class="value" id="kTtlFob">-</div></div></div>
+ <div class="col-6 col-xl-3"><div class="pa-kpi"><div class="small text-secondary">CMT/H</div><div class="value" id="kCmtH">-</div></div></div>
+ <div class="col-6 col-xl-3"><div class="pa-kpi"><div class="small text-secondary">TTL CMT</div><div class="value" id="kTtlCmt">-</div></div></div>
 </div>
 <div class="ap-card p-3">
  <ul class="nav nav-tabs pa-tabs mb-3" role="tablist">
@@ -99,7 +101,8 @@ async function loadReport(){
  const d=await r.json(),s=d.summary;
  document.getElementById("kQty").textContent=fmt(s.QTY);document.getElementById("kEff").textContent=pct(s.EFFICIENCY);
  document.getElementById("kIE").textContent=fmt(s.IE_HOURS);document.getElementById("kLabor").textContent=fmt(s.LABOR_HOURS);
- document.getElementById("kTtlFob").textContent=fmt(s.TTL_FOB);document.getElementById("kTtlCmt").textContent=fmt(s.TTL_CMT);
+ document.getElementById("kFobH").textContent=fmt(s.FOB_H);document.getElementById("kTtlFob").textContent=fmt(s.TTL_FOB);
+ document.getElementById("kCmtH").textContent=fmt(s.CMT_H);document.getElementById("kTtlCmt").textContent=fmt(s.TTL_CMT);
  const metrics=[["QTY","Quantity"],["EFFICIENCY","Efficiency"],["IE_HOURS","IE Hours"],["LABOR_HOURS","Labor Hours"],["AVG_FOB","AVG FOB"],["FOB_H","FOB/H"],["AVG_CMT","AVG CMT"],["CMT_H","CMT/H"],["TTL_FOB","TTL FOB"],["TTL_CMT","TTL CMT"],["PRODUCTION_DAYS","Production Days"]];
  const styleMetrics=metrics.map(([key,label])=>key==="PRODUCTION_DAYS"?[key,"Active Production Days"]:[key,label]);
  renderTable("factoryTable",d.factory_rows,[["FACTORY","Factory"],...metrics],0);

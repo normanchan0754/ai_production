@@ -11,6 +11,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 SEASON_PHASE = {"SP": 1, "SU": 2, "FA": 3, "HO": 4}
 TOP_K_VALUES = (3, 5, 10)
+TEST_SCENARIOS = {"BOTH", "CMT_ONLY", "UPH_ONLY"}
 
 
 def clean(value):
@@ -26,7 +27,7 @@ def positive(value):
 
 
 def season_key(value):
-    match = re.fullmatch(r"(SP|SU|FA|HO)(\d{2,4})", clean(value).upper())
+    match = re.fullmatch(r"(SP|SU|FA|HO)(\\d{2,4})", clean(value).upper())
     if not match:
         return None
     phase, year = match.groups()
@@ -44,6 +45,13 @@ def norm_type(value):
         "仿绒": "仿絨",
     }
     return aliases.get(value, value)
+
+
+def usable_category(value):
+    value = clean(value)
+    return "" if value.upper() in {
+        "", "TBA", "MULTIPLE", "N/A", "NA", "未分類", "未指定"
+    } else value
 
 
 def read_rows(path):
@@ -78,8 +86,7 @@ def metric_distance(test, candidate):
         for field in ("CMT", "UPH")
         if test[field] is not None and candidate[field] is not None
     ]
-    # Missing overlap is deliberately less preferred than a measurable match.
-    return sum(distances) / len(distances) if distances else 2.0
+    return sum(distances) / len(distances) if distances else None
 
 
 def summarize(pairs):
@@ -103,14 +110,14 @@ def summarize(pairs):
 
 class Command(BaseCommand):
     help = (
-        "Backtest similar-style IE prediction across all style types and customers. "
-        "Uses earlier-season unseen-style candidates and reads CSV only."
+        "Backtest similar-style Sewing IE for all customers and the BOTH, "
+        "CMT_ONLY and UPH_ONLY input scenarios. CSV only; no database writes."
     )
 
     def handle(self, *args, **options):
         report_dir = Path(settings.BASE_DIR) / "reports"
         dataset = read_rows(report_dir / "Sewing_IE_Training_Dataset.csv")
-        backtest = read_rows(report_dir / "Sewing_IE_Paired_Feature_Ablation_Detail.csv")
+        backtest = read_rows(report_dir / "Sewing_IE_Prediction_Backtest_Detail.csv")
 
         history = []
         for raw in dataset:
@@ -126,21 +133,21 @@ class Command(BaseCommand):
                 "SEASON": clean(raw.get("SEASON")).upper(),
                 "SEASON_KEY": sk,
                 "FACTORY_STYLE": style,
-                "CUSTOMER": clean(raw.get("CUSTOMER")),
+                "CUSTOMER": usable_category(raw.get("CUSTOMER")),
                 "CMT": cmt,
                 "UPH": uph,
-                "STYLE_FTY_TYPE": norm_type(raw.get("STYLE_FTY_TYPE")),
-                "STYLE_FTY_ERP_TYPE": norm_type(raw.get("STYLE_FTY_ERP_TYPE")),
+                "STYLE_FTY_TYPE": norm_type(usable_category(raw.get("STYLE_FTY_TYPE"))),
+                "STYLE_FTY_ERP_TYPE": norm_type(usable_category(raw.get("STYLE_FTY_ERP_TYPE"))),
                 "TARGET_IE_SECONDS": target,
             })
 
-        # Fixed test cohort: same styles used by the BOTH_INPUTS Random Forest.
+        # Use the chronological RF backtest detail as the test cohort. Unlike
+        # the previous paired-ablation file, this includes every customer and
+        # the three mutually exclusive input patterns.
         tests_by_key = {}
         for raw in backtest:
-            if (
-                clean(raw.get("FEATURE_SET")) != "BOTH_INPUTS"
-                or clean(raw.get("MODEL")) != "RANDOM_FOREST"
-            ):
+            scenario = clean(raw.get("SCENARIO")).upper()
+            if clean(raw.get("MODEL")).upper() != "RANDOM_FOREST" or scenario not in TEST_SCENARIOS:
                 continue
             sk = season_key(raw.get("TEST_SEASON"))
             style = clean(raw.get("FACTORY_STYLE")).upper()
@@ -148,24 +155,26 @@ class Command(BaseCommand):
             rf = positive(raw.get("PREDICTED_IE_SECONDS"))
             if sk is None or not style or actual is None or rf is None:
                 continue
-            key = (sk, style)
+            key = (scenario, sk, style)
             tests_by_key[key] = {
+                "SCENARIO": scenario,
                 "TEST_SEASON": clean(raw.get("TEST_SEASON")).upper(),
                 "SEASON_KEY": sk,
                 "FACTORY_STYLE": style,
-                "CUSTOMER": clean(raw.get("CUSTOMER")),
+                "CUSTOMER": usable_category(raw.get("CUSTOMER")),
                 "CMT": positive(raw.get("CMT")),
                 "UPH": positive(raw.get("UPH")),
-                "STYLE_FTY_TYPE": norm_type(raw.get("STYLE_FTY_TYPE")),
-                "STYLE_FTY_ERP_TYPE": norm_type(raw.get("STYLE_FTY_ERP_TYPE")),
+                "STYLE_FTY_TYPE": norm_type(usable_category(raw.get("STYLE_FTY_TYPE"))),
+                "STYLE_FTY_ERP_TYPE": norm_type(usable_category(raw.get("STYLE_FTY_ERP_TYPE"))),
                 "ACTUAL": actual,
                 "RF": rf,
             }
         tests = list(tests_by_key.values())
         if not tests:
             raise CommandError(
-                "No BOTH_INPUTS / RANDOM_FOREST test rows found. "
-                "Run backtest_sewing_ie_feature_ablation first."
+                "No RANDOM_FOREST rows for BOTH/CMT_ONLY/UPH_ONLY found in "
+                "Sewing_IE_Prediction_Backtest_Detail.csv. "
+                "Run backtest_sewing_ie_prediction first."
             )
 
         strategies = (
@@ -178,10 +187,10 @@ class Command(BaseCommand):
         detail = []
         summary = []
 
-        # Group metrics by dimensions to reveal where each strategy works or fails.
         def segment_values(test):
             values = [
                 ("OVERALL", "ALL"),
+                ("SCENARIO", test["SCENARIO"]),
                 ("TEST_SEASON", test["TEST_SEASON"]),
                 ("CUSTOMER", test["CUSTOMER"] or "UNKNOWN"),
             ]
@@ -190,13 +199,16 @@ class Command(BaseCommand):
             return values
 
         predictions = defaultdict(list)
+        rf_segments = defaultdict(list)
+
         for test in tests:
             eligible = [
                 row for row in history
                 if row["FACTORY_STYLE"] != test["FACTORY_STYLE"]
                 and row["SEASON_KEY"] < test["SEASON_KEY"]
+                and metric_distance(test, row) is not None
             ]
-            # Keep only the latest earlier-season record for each historical style.
+            # Use only the latest earlier-season record per historical style.
             latest = {}
             for row in eligible:
                 previous = latest.get(row["FACTORY_STYLE"])
@@ -215,13 +227,12 @@ class Command(BaseCommand):
 
             def rank(rows, current_combined=False):
                 def score(row):
-                    value = metric_distance(test, row)
+                    distance = metric_distance(test, row)
                     if current_combined:
-                        value += 0 if row["CUSTOMER"] == test["CUSTOMER"] else 1.25
-                        value += 0 if row["STYLE_FTY_TYPE"] == test["STYLE_FTY_TYPE"] else 0.5
-                        value += 0 if row["STYLE_FTY_ERP_TYPE"] == test["STYLE_FTY_ERP_TYPE"] else 0.5
-                    return value
-                # Same tie-break for every strategy: latest eligible season first.
+                        distance += 0 if row["CUSTOMER"] == test["CUSTOMER"] else 1.25
+                        distance += 0 if row["STYLE_FTY_TYPE"] == test["STYLE_FTY_TYPE"] else 0.5
+                        distance += 0 if row["STYLE_FTY_ERP_TYPE"] == test["STYLE_FTY_ERP_TYPE"] else 0.5
+                    return distance
                 return sorted(
                     rows,
                     key=lambda row: (
@@ -240,6 +251,9 @@ class Command(BaseCommand):
                 "CURRENT_COMBINED": rank(candidates, current_combined=True),
             }
 
+            for group_by, group_value in segment_values(test):
+                rf_segments[(group_by, group_value)].append((test["ACTUAL"], test["RF"]))
+
             for strategy in strategies:
                 ordered = ranked[strategy]
                 for k in TOP_K_VALUES:
@@ -248,7 +262,8 @@ class Command(BaseCommand):
                         median(row["TARGET_IE_SECONDS"] for row in selected)
                         if selected else None
                     )
-                    row_detail = {
+                    detail.append({
+                        "SCENARIO": test["SCENARIO"],
                         "TEST_SEASON": test["TEST_SEASON"],
                         "FACTORY_STYLE": test["FACTORY_STYLE"],
                         "CUSTOMER": test["CUSTOMER"],
@@ -277,32 +292,15 @@ class Command(BaseCommand):
                             f'{row["CUSTOMER"]}/IE={row["TARGET_IE_SECONDS"]:.1f}'
                             for row in selected
                         ),
-                    }
-                    detail.append(row_detail)
+                    })
                     for group_by, group_value in segment_values(test):
                         predictions[(strategy, k, group_by, group_value)].append(
                             (test["ACTUAL"], prediction)
                         )
 
-        rf_pairs = [(test["ACTUAL"], test["RF"]) for test in tests]
-        summary.append({
-            "METHOD": "RANDOM_FOREST_BOTH_INPUTS",
-            "GROUP_BY": "OVERALL",
-            "GROUP_VALUE": "ALL",
-            "COVERAGE_PERCENT": 100.0,
-            **summarize(rf_pairs),
-        })
-        rf_segments = defaultdict(list)
-        for test in tests:
-            for group_by, group_value in segment_values(test):
-                rf_segments[(group_by, group_value)].append(
-                    (test["ACTUAL"], test["RF"])
-                )
         for (group_by, group_value), pairs in rf_segments.items():
-            if group_by == "OVERALL":
-                continue
             summary.append({
-                "METHOD": "RANDOM_FOREST_BOTH_INPUTS",
+                "METHOD": "RANDOM_FOREST",
                 "GROUP_BY": group_by,
                 "GROUP_VALUE": group_value,
                 "COVERAGE_PERCENT": 100.0,
@@ -328,29 +326,42 @@ class Command(BaseCommand):
             row["METHOD"],
         ))
 
-        summary_path = report_dir / "Sewing_IE_All_Style_Similarity_Backtest_Summary.csv"
-        detail_path = report_dir / "Sewing_IE_All_Style_Similarity_Backtest_Detail.csv"
-        write_rows(
-            summary_path,
-            ["METHOD", "GROUP_BY", "GROUP_VALUE", "COVERAGE_PERCENT", "N",
-             "MAE_SECONDS", "MAPE_PERCENT", "WITHIN_15_PERCENT",
-             "WITHIN_25_PERCENT", "BIAS_SECONDS"],
-            summary,
-        )
-        write_rows(
-            detail_path,
-            ["TEST_SEASON", "FACTORY_STYLE", "CUSTOMER", "STYLE_FTY_TYPE",
-             "STYLE_FTY_ERP_TYPE", "CMT", "UPH", "ACTUAL_IE_SECONDS",
-             "RF_PREDICTION_SECONDS", "RF_ABS_ERROR_PERCENT", "STRATEGY",
-             "TOP_K", "CANDIDATES_IN_SCOPE", "SELECTED_NEIGHBOURS",
-             "SIMILAR_IE_MEDIAN_SECONDS", "SIMILAR_ABS_ERROR_PERCENT", "NEIGHBOURS"],
-            detail,
-        )
+        summary_path = report_dir / "Sewing_IE_All_Customer_Similarity_Backtest_Summary.csv"
+        detail_path = report_dir / "Sewing_IE_All_Customer_Similarity_Backtest_Detail.csv"
+        summary_fields = [
+            "METHOD", "GROUP_BY", "GROUP_VALUE", "COVERAGE_PERCENT", "N",
+            "MAE_SECONDS", "MAPE_PERCENT", "WITHIN_15_PERCENT",
+            "WITHIN_25_PERCENT", "BIAS_SECONDS",
+        ]
+        detail_fields = [
+            "SCENARIO", "TEST_SEASON", "FACTORY_STYLE", "CUSTOMER",
+            "STYLE_FTY_TYPE", "STYLE_FTY_ERP_TYPE", "CMT", "UPH",
+            "ACTUAL_IE_SECONDS", "RF_PREDICTION_SECONDS", "RF_ABS_ERROR_PERCENT",
+            "STRATEGY", "TOP_K", "CANDIDATES_IN_SCOPE", "SELECTED_NEIGHBOURS",
+            "SIMILAR_IE_MEDIAN_SECONDS", "SIMILAR_ABS_ERROR_PERCENT", "NEIGHBOURS",
+        ]
+        write_rows(summary_path, summary_fields, summary)
+        write_rows(detail_path, detail_fields, detail)
 
-        self.stdout.write(self.style.SUCCESS("=== ALL STYLE SIMILARITY BACKTEST ==="))
-        self.stdout.write(f"Fixed test cases: {len(tests):,}")
+        scenario_counts = defaultdict(int)
+        customer_counts = defaultdict(int)
+        for test in tests:
+            scenario_counts[test["SCENARIO"]] += 1
+            customer_counts[test["CUSTOMER"] or "UNKNOWN"] += 1
+
+        self.stdout.write(self.style.SUCCESS("=== ALL CUSTOMER SEWING IE SIMILARITY BACKTEST ==="))
+        self.stdout.write(f"Test cases: {len(tests):,}")
+        self.stdout.write("Test cases by input pattern: " + ", ".join(
+            f"{key}={value:,}" for key, value in sorted(scenario_counts.items())
+        ))
+        self.stdout.write("Test cases by customer: " + ", ".join(
+            f"{key}={value:,}" for key, value in sorted(customer_counts.items())
+        ))
         self.stdout.write(f"Historical style rows with target + CMT/UPH: {len(history):,}")
         self.stdout.write(f"Detail rows: {len(detail):,}")
         self.stdout.write(f"Summary: {summary_path.name}")
         self.stdout.write(f"Detail: {detail_path.name}")
-        self.stdout.write("Earlier seasons only; same Factory Style excluded; CSV only; no database writes.")
+        self.stdout.write(
+            "Earlier seasons only; same Factory Style excluded; missing metrics stay blank; "
+            "CSV only; no database writes."
+        )

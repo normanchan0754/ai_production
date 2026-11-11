@@ -31,25 +31,28 @@
 
   <form method="post" action="{% url 'ai_production:cmt_maintenance_confirm' %}" onsubmit="return confirm('確認依照所選 CMT 更新 AI PRODUCTION 資料表？');">
     {% csrf_token %}
-    <div class="form-check form-switch border rounded p-3 ps-5 mb-3">
-      <input class="form-check-input" type="checkbox" role="switch" id="overwriteExisting" name="overwrite_existing">
-      <label class="form-check-label fw-semibold" for="overwriteExisting">覆蓋 Model 已有的 CMT</label>
-      <div class="small text-secondary">預設不勾選：已有記錄一律保留；勾選後才依本次選擇覆蓋。</div>
-    </div>
-
     {% for row in preview %}
     <div class="border rounded p-3 mb-3">
       <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
         <div><span class="text-secondary small">{{ row.season_text }}</span><div class="fw-bold">{{ row.factory_style }}</div></div>
-        <div class="small text-secondary">Model 現有 CMT：
-          {% if row.old_cmt != None %}<strong>{{ row.old_cmt|floatformat:2 }}</strong>{% else %}尚無記錄{% endif %}
+        <div class="text-end small">
+          <div class="text-secondary">Model 現有 CMT：
+            {% if row.old_cmt != None %}<strong class="text-body">{{ row.old_cmt|floatformat:2 }}</strong>{% else %}尚無記錄{% endif %}
+          </div>
+          {% if row.old_cmt != None %}
+          <div class="form-check form-switch mt-2">
+            <input class="form-check-input" type="checkbox" role="switch" id="overwrite{{ forloop.counter0 }}" name="overwrite_{{ forloop.counter0 }}">
+            <label class="form-check-label" for="overwrite{{ forloop.counter0 }}">覆蓋此款現有 CMT</label>
+          </div>
+          <div class="text-secondary">預設保留現有值</div>
+          {% endif %}
         </div>
       </div>
       <div class="row g-2">
         {% for option in row.options %}
         <div class="col-12 col-lg-6">
           <label class="d-flex gap-2 align-items-start border rounded p-2 h-100">
-            <input class="form-check-input mt-1" type="radio" name="selected_{{ forloop.parentloop.counter0 }}" value="{{ forloop.counter0 }}" required>
+            <input class="form-check-input mt-1" type="radio" name="selected_{{ forloop.parentloop.counter0 }}" value="{{ forloop.counter0 }}" {% if forloop.first %}checked{% endif %} required>
             <span class="flex-grow-1">
               <span class="fw-bold">{{ option.cmt|floatformat:2 }}</span>
               <span class="small text-secondary d-block">原始 STYLE：{{ option.styles|join:", " }}</span>

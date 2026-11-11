@@ -1,5 +1,6 @@
 import csv
 import math
+import re
 from collections import defaultdict
 from pathlib import Path
 
@@ -12,6 +13,7 @@ DATASET_FILE = "Sewing_IE_Training_Dataset.csv"
 WORST_MODEL = "RANDOM_FOREST"
 WORST_SCENARIO = "ANY_METRIC"
 CMT_LIMIT = 130.0
+SEASON_PHASE = {"SP": 1, "SU": 2, "FA": 3, "HO": 4}
 
 
 def clean(value):
@@ -38,6 +40,17 @@ def write_csv(path, fields, rows):
         writer = csv.DictWriter(file, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(rows)
+
+
+def season_key(value):
+    match = re.fullmatch(r"(SP|SU|FA|HO)(\\d{2,4})", clean(value).upper())
+    if not match:
+        return None
+    phase, year_text = match.groups()
+    year = int(year_text)
+    if year < 100:
+        year += 2000
+    return (year, SEASON_PHASE[phase])
 
 
 def normalize_type(value):
@@ -161,10 +174,17 @@ class Command(BaseCommand):
 
         history_rows = []
         for style, test_row in selected_by_style.items():
-            history = sorted(
-                history_by_style.get(style, []),
-                key=lambda raw: clean(raw.get("SEASON")),
-            )
+            test_season_key = season_key(test_row["TEST_SEASON"])
+            # Only seasons strictly earlier than the test season are valid
+            # historical context. Never include the target season or future
+            # seasons in the history diagnostic.
+            history = [
+                raw for raw in history_by_style.get(style, [])
+                if test_season_key is not None
+                and season_key(raw.get("SEASON")) is not None
+                and season_key(raw.get("SEASON")) < test_season_key
+            ]
+            history.sort(key=lambda raw: season_key(raw.get("SEASON")))
             for raw in history:
                 history_rows.append({
                     "WORST_TEST_SEASON": test_row["TEST_SEASON"],

@@ -86,6 +86,12 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--min-history", type=int, default=MIN_HISTORY)
         parser.add_argument("--min-coverage", type=float, default=MIN_COVERAGE)
+        parser.add_argument(
+            "--min-improvement",
+            type=float,
+            default=10.0,
+            help="Required historical MAE improvement over RF before switching (default: 10%%).",
+        )
 
     def handle(self, *args, **options):
         report_dir = Path(settings.BASE_DIR) / "reports"
@@ -139,6 +145,7 @@ class Command(BaseCommand):
 
         min_history = max(5, int(options["min_history"]))
         min_coverage = max(50.0, min(100.0, float(options["min_coverage"])))
+        min_improvement = max(0.0, min(50.0, float(options["min_improvement"])))
         output = []
         selection_audit = []
 
@@ -159,12 +166,44 @@ class Command(BaseCommand):
                 # Candidate methods must meet minimum sample and coverage on this scope.
                 method_scores = []
                 methods = sorted({m for prior in pool for m in prior["PREDICTIONS"]})
+                rf_rows = [
+                    prior for prior in pool
+                    if FALLBACK_METHOD in prior["PREDICTIONS"]
+                ]
+                rf_stats = error_stats([
+                    (prior["ACTUAL"], prior["PREDICTIONS"][FALLBACK_METHOD])
+                    for prior in rf_rows
+                ])
                 for method in methods:
-                    available = [(prior["ACTUAL"], prior["PREDICTIONS"][method]) for prior in pool if method in prior["PREDICTIONS"]]
-                    coverage = len(available) / len(pool) * 100 if pool else 0
-                    stats = error_stats(available)
-                    if stats and stats["n"] >= min_history and coverage >= min_coverage:
-                        method_scores.append((stats["mae"], -stats["within15"], method, stats, coverage))
+                    # Compare every candidate against RF on exactly the same
+                    # historical rows; never rank methods on different subsets.
+                    common_rows = [
+                        prior for prior in rf_rows
+                        if method in prior["PREDICTIONS"]
+                    ]
+                    coverage = len(common_rows) / len(pool) * 100 if pool else 0
+                    stats = error_stats([
+                        (prior["ACTUAL"], prior["PREDICTIONS"][method])
+                        for prior in common_rows
+                    ])
+                    paired_rf_stats = error_stats([
+                        (prior["ACTUAL"], prior["PREDICTIONS"][FALLBACK_METHOD])
+                        for prior in common_rows
+                    ])
+                    if (
+                        method != FALLBACK_METHOD
+                        and stats and paired_rf_stats
+                        and stats["n"] >= min_history
+                        and coverage >= min_coverage
+                        # Only switch away from RF when the candidate has a
+                        # material historical MAE gain and no meaningful loss
+                        # in the within-15% rate.
+                        and stats["mae"] <= paired_rf_stats["mae"] * (1 - min_improvement / 100)
+                        and stats["within15"] >= paired_rf_stats["within15"] - 2.0
+                    ):
+                        method_scores.append((
+                            stats["mae"], -stats["within15"], method, stats, coverage
+                        ))
                 if method_scores:
                     method_scores.sort(key=lambda item: (item[0], item[1], item[2]))
                     _, _, chosen, stats, chosen_coverage = method_scores[0]
@@ -248,7 +287,8 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS("=== ADAPTIVE SEWING IE BACKTEST ==="))
         self.stdout.write(f"Matched test cases: {len(output):,}")
-        self.stdout.write(f"Minimum prior validation samples: {min_history}; minimum method coverage: {min_coverage:.1f}%")
+        self.stdout.write(f"Minimum prior validation samples: {min_history}; minimum method coverage: {min_coverage:.1f}%; "
+            f"minimum MAE gain over RF: {min_improvement:.1f}%")
         self.stdout.write("Selection uses strictly earlier test seasons only; no future-season leakage.")
         self.stdout.write("Reports: Sewing_IE_Adaptive_Prediction_Summary.csv, Sewing_IE_Adaptive_Prediction_Detail.csv, Sewing_IE_Adaptive_Prediction_Selection_Audit.csv")
         self.stdout.write("CSV only; no database writes.")

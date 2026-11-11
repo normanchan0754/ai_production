@@ -42,13 +42,18 @@ def _add(item, row):
 
 def _finish(item):
     labor = item["labor_hours"]
+    qty = item["qty"]
+    ttl_fob = item["fob_weight"]
+    ttl_cmt = item["cmt_weight"]
     return {
-        "QTY": round(item["qty"]),
+        "QTY": round(qty),
         "IE_HOURS": round(item["ie_hours"]),
         "LABOR_HOURS": round(labor),
         "EFFICIENCY": round(item["ie_hours"] / labor * 100) if labor > 0 else None,
-        "TTL_FOB": round(item["fob_weight"], 2),
-        "TTL_CMT": round(item["cmt_weight"], 2),
+        "TTL_FOB": round(ttl_fob),
+        "TTL_CMT": round(ttl_cmt),
+        "AVG_FOB": round(ttl_fob / qty) if qty > 0 else None,
+        "AVG_CMT": round(ttl_cmt / qty) if qty > 0 else None,
         "RECORDS": item["records"],
         "PRODUCTION_DAYS": len(item["dates"]),
         "STYLE_COUNT": len(item["styles"]),

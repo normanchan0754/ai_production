@@ -140,7 +140,12 @@ class Command(BaseCommand):
         if not rows:
             raise CommandError("No valid CMT_ONLY rows found in the backtest detail CSV.")
 
-        cmt_values = [row["CMT"] for row in rows]
+        # Calculate CMT cutoffs once per test case, not once per model row.
+        unique_test_cases = {
+            (row["TEST_SEASON"], row["FACTORY_STYLE"]): row["CMT"]
+            for row in rows
+        }
+        cmt_values = list(unique_test_cases.values())
         q1, q2, q3 = (percentile(cmt_values, value) for value in (0.25, 0.50, 0.75))
         for row in rows:
             row["CMT_BAND"] = cmt_band(row["CMT"], q1, q2, q3)

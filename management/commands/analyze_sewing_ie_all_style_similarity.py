@@ -27,7 +27,7 @@ def positive(value):
 
 
 def season_key(value):
-    match = re.fullmatch(r"(SP|SU|FA|HO)(\\d{2,4})", clean(value).upper())
+    match = re.fullmatch(r"(SP|SU|FA|HO)(\d{2,4})", clean(value).upper())
     if not match:
         return None
     phase, year = match.groups()
@@ -62,7 +62,7 @@ def read_rows(path):
         rows = []
         for raw in reader:
             rows.append({
-                clean(key).lstrip("\\ufeff"): clean(value)
+                clean(key).lstrip("\ufeff"): clean(value)
                 for key, value in raw.items() if key is not None
             })
         return rows
@@ -190,7 +190,7 @@ class Command(BaseCommand):
                 f"Columns: {', '.join(backtest[0].keys()) if backtest else '<file empty>'}. "
                 f"MODEL values/counts: {dict(model_counts)}. "
                 f"SCENARIO values/counts: {dict(scenario_counts)}. "
-                f"Rows matching model/scenario before date/style/value validation: {valid_rows}. "
+                f"Rows passing model, scenario, season, style and value validation: {valid_rows}. "
                 "Please send this diagnostic message; it identifies the exact CSV/header mismatch."
             )
 

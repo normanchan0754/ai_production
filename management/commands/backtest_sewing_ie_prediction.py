@@ -98,7 +98,7 @@ def prepare_rows(rows):
     return prepared
 
 
-def scenario_match(row, scenario):
+def test_scenario_match(row, scenario):
     if scenario == "BOTH":
         return row["CMT"] is not None and row["UPH"] is not None
     if scenario == "CMT_ONLY":
@@ -106,6 +106,18 @@ def scenario_match(row, scenario):
     if scenario == "UPH_ONLY":
         return row["UPH"] is not None and row["CMT"] is None
     return row["CMT"] is not None or row["UPH"] is not None
+
+
+def train_scenario_match(row, scenario):
+    # For a missing-input test, train on all historical examples that contain
+    # that input. The imputer learns from BOTH and single-input examples.
+    if scenario == "BOTH":
+        return row["CMT"] is not None and row["UPH"] is not None
+    if scenario in {"CMT_ONLY", "ANY_METRIC"}:
+        return row["CMT"] is not None or row["UPH"] is not None if scenario == "ANY_METRIC" else row["CMT"] is not None
+    if scenario == "UPH_ONLY":
+        return row["UPH"] is not None
+    return False
 
 
 def metrics(actual, predicted):
@@ -155,6 +167,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         try:
             import numpy as np
+            import pandas as pd
             from sklearn.compose import ColumnTransformer
             from sklearn.ensemble import ExtraTreesRegressor, RandomForestRegressor
             from sklearn.impute import SimpleImputer
@@ -223,8 +236,8 @@ class Command(BaseCommand):
             season_label = test_season_rows[0]["SEASON"] if test_season_rows else ""
 
             for scenario in SCENARIOS:
-                train = [r for r in earlier_rows if scenario_match(r, scenario)]
-                test = [r for r in test_season_rows if scenario_match(r, scenario)]
+                train = [r for r in earlier_rows if train_scenario_match(r, scenario)]
+                test = [r for r in test_season_rows if test_scenario_match(r, scenario)]
                 train = [r for r in train if r["TARGET_IE_SECONDS"] > 0]
                 test = [r for r in test if r["TARGET_IE_SECONDS"] > 0]
 
@@ -247,8 +260,8 @@ class Command(BaseCommand):
                     {field: row[field] for field in MODEL_FEATURES}
                     for row in test
                 ]
-                x_train = __import__("pandas").DataFrame(train_x)
-                x_test = __import__("pandas").DataFrame(test_x)
+                x_train = pd.DataFrame(train_x)
+                x_test = pd.DataFrame(test_x)
                 y_train = np.log1p([r["TARGET_IE_SECONDS"] for r in train])
                 actual = [r["TARGET_IE_SECONDS"] for r in test]
 

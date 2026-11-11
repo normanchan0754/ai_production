@@ -42,10 +42,10 @@
   <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabCompare" type="button">Same Style Comparison</button></li>
  </ul>
  <div class="tab-content">
-  <div class="tab-pane fade" id="tabFactory"><h6 class="fw-bold">Factory Performance</h6><div class="table-responsive mb-4"><table class="table table-sm table-hover pa-table" id="factoryTable"></table></div><h6 class="fw-bold">GROUP Performance</h6><div class="table-responsive"><table class="table table-sm table-hover pa-table" id="groupTable"></table></div></div>
-  <div class="tab-pane fade" id="tabStyle"><div class="d-flex justify-content-between"><h6 class="fw-bold">STYLE Performance</h6><span class="small text-secondary" id="styleCount"></span></div><div class="table-responsive"><table class="table table-sm table-hover pa-table" id="styleTable"></table></div></div>
-  <div class="tab-pane fade" id="tabCompare"><div class="d-flex justify-content-between"><h6 class="fw-bold">Same Factory Style by GROUP</h6><span class="small text-secondary" id="compareCount"></span></div><div class="table-responsive"><table class="table table-sm table-hover pa-table" id="compareTable"></table></div></div>
-  <div class="tab-pane fade show active" id="tabLearning"><div class="d-flex justify-content-between align-items-center mb-2"><div><h6 class="fw-bold mb-1">Active Learning Matrix</h6><div class="small text-secondary">Learning Day D01-D20 · Each cell shows Efficiency and Quantity</div></div><span class="small text-secondary" id="matrixCount"></span></div><div class="table-responsive"><table class="table table-sm table-bordered table-hover pa-table pa-matrix" id="learningMatrix"></table></div></div>
+  <div class="tab-pane fade" id="tabFactory"><div class="d-flex justify-content-between align-items-center mb-2"><h6 class="fw-bold mb-0">Factory Performance</h6><button class="btn btn-outline-success btn-sm" data-export-grid="factory">Export Excel</button></div><div class="table-responsive mb-4"><table class="table table-sm table-hover pa-table" id="factoryTable"></table></div><div class="d-flex justify-content-between align-items-center mb-2"><h6 class="fw-bold mb-0">GROUP Performance</h6><button class="btn btn-outline-success btn-sm" data-export-grid="group">Export Excel</button></div><div class="table-responsive"><table class="table table-sm table-hover pa-table" id="groupTable"></table></div></div>
+  <div class="tab-pane fade" id="tabStyle"><div class="d-flex justify-content-between align-items-center mb-2"><h6 class="fw-bold mb-0">STYLE Performance</h6><div class="d-flex align-items-center gap-2"><span class="small text-secondary" id="styleCount"></span><button class="btn btn-outline-success btn-sm" data-export-grid="style">Export Excel</button></div></div><div class="table-responsive"><table class="table table-sm table-hover pa-table" id="styleTable"></table></div></div>
+  <div class="tab-pane fade" id="tabCompare"><div class="d-flex justify-content-between align-items-center mb-2"><h6 class="fw-bold mb-0">Same Factory Style by GROUP</h6><div class="d-flex align-items-center gap-2"><span class="small text-secondary" id="compareCount"></span><button class="btn btn-outline-success btn-sm" data-export-grid="compare">Export Excel</button></div></div><div class="table-responsive"><table class="table table-sm table-hover pa-table" id="compareTable"></table></div></div>
+  <div class="tab-pane fade show active" id="tabLearning"><div class="d-flex justify-content-between align-items-center mb-2"><div><h6 class="fw-bold mb-1">Active Learning Matrix</h6><div class="small text-secondary">Learning Day D01-D20 · Each cell shows Efficiency and Quantity</div></div><div class="d-flex align-items-center gap-2"><span class="small text-secondary" id="matrixCount"></span><button class="btn btn-outline-success btn-sm" data-export-grid="matrix">Export Excel</button></div></div><div class="table-responsive"><table class="table table-sm table-bordered table-hover pa-table pa-matrix" id="learningMatrix"></table></div></div>
  </div>
 </div>
 {% endblock %}
@@ -54,6 +54,7 @@
 const optionsUrl="{% url 'ai_production:production_analysis_options' %}";
 const reportUrl="{% url 'ai_production:production_analysis_report' %}";
 const matrixUrl="{% url 'ai_production:active_learning_matrix' %}";
+const exportUrl="{% url 'ai_production:production_analysis_export' %}";
 const fmt=v=>v===null||v===undefined?"-":Number(v).toLocaleString(undefined,{maximumFractionDigits:0});
 const pct=v=>v===null||v===undefined?"-":fmt(v)+"%";
 function fillSelect(id,values){const el=document.getElementById(id);(values||[]).forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;el.appendChild(o);});}
@@ -147,6 +148,19 @@ document.addEventListener("click",event=>{
  sortTable(table,index,ascending);
 });
 
+document.addEventListener("click",event=>{
+ const button=event.target.closest("[data-export-grid]");
+ if(!button)return;
+ const params=new URLSearchParams();
+ params.set("start_date",document.getElementById("startDate").value);
+ params.set("end_date",document.getElementById("endDate").value);
+ ["factory","customer","season","group","search"].forEach(k=>{
+  const value=document.getElementById(k).value;
+  if(value)params.set(k,value);
+ });
+ params.set("grid",button.dataset.exportGrid);
+ window.location.href=exportUrl+"?"+params.toString();
+});
 document.getElementById("btnSearch").addEventListener("click",()=>loadReport().catch(e=>document.getElementById("status").textContent=e.message));
 loadOptions().then(loadReport).catch(e=>document.getElementById("status").textContent=e.message);
 </script>

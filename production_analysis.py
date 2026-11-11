@@ -129,6 +129,25 @@ def build_production_analysis(params):
         if sample_style and group:
             _add(same_style[(factory or "(BLANK)", sample_style, ftystyle, group)], row)
 
+    # Lifetime active production days: distinct dates with QTY > 0, independent of report filters.
+    style_active_dates = defaultdict(set)
+    compare_active_dates = defaultdict(set)
+    lifetime_rows = (DialyFob.objects.filter(qty_int__gt=0, prod_date__isnull=False)
+                     .values_list("fty_text", "CSTNAME", "season_text", "style_text",
+                                  "ftystyle_text", "Similar_text", "group_text", "prod_date")
+                     .iterator(chunk_size=5000))
+    for factory, customer, season, style, ftystyle, sample_style, group, prod_date in lifetime_rows:
+        factory = _text(factory).upper() or "(BLANK)"
+        customer = _text(customer).upper()
+        season = _text(season)
+        style = _text(style).upper()
+        ftystyle = _text(ftystyle).upper()
+        sample_style = _text(sample_style).upper()
+        group = _text(group).upper()
+        if ftystyle:
+            style_active_dates[(factory, customer, season, style, ftystyle)].add(prod_date)
+        if sample_style and group and ftystyle:
+            compare_active_dates[(factory, sample_style, ftystyle, group)].add(prod_date)
     # Factory Performance uses all recorded factory labor hours in the date/factory
     # selection, including rows with zero production quantity.
     factory_labor_query = DialyFob.objects.all()
@@ -156,8 +175,12 @@ def build_production_analysis(params):
     factory_rows.sort(key=lambda x: x["QTY"], reverse=True)
     group_rows = [{"FACTORY": key[0], "GROUP": key[1], **_finish(item)} for key, item in by_group.items()]
     group_rows.sort(key=lambda x: (x["FACTORY"], -x["QTY"]))
-    style_rows = [{"FACTORY": k[0], "CUSTOMER": k[1], "SEASON": k[2], "STYLE": k[3],
-                   "FACTORY_STYLE": k[4], **_finish(v)} for k, v in by_style.items()]
+    style_rows = []
+    for k, item in by_style.items():
+        result = {"FACTORY": k[0], "CUSTOMER": k[1], "SEASON": k[2],
+                  "STYLE": k[3], "FACTORY_STYLE": k[4], **_finish(item)}
+        result["PRODUCTION_DAYS"] = len(style_active_dates.get(k, ()))
+        style_rows.append(result)
     style_rows.sort(key=lambda x: x["QTY"], reverse=True)
     # Keep only Sample Styles produced by at least two distinct GROUPs
     # within the same factory; a single-group style is not a comparison.
@@ -167,7 +190,8 @@ def build_production_analysis(params):
 
     compare_rows = [
         {"FACTORY": k[0], "SAMPLE_STYLE": k[1], "FACTORY_STYLE": k[2],
-         "GROUP": k[3], **_finish(v)}
+         "GROUP": k[3], **_finish(v),
+         "PRODUCTION_DAYS": len(compare_active_dates.get(k, ())) }
         for k, v in same_style.items()
         if len(sample_style_groups[(k[0], k[1])]) >= 2
     ]

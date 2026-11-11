@@ -159,8 +159,18 @@ def build_production_analysis(params):
     style_rows = [{"FACTORY": k[0], "CUSTOMER": k[1], "SEASON": k[2], "STYLE": k[3],
                    "FACTORY_STYLE": k[4], **_finish(v)} for k, v in by_style.items()]
     style_rows.sort(key=lambda x: x["QTY"], reverse=True)
-    compare_rows = [{"FACTORY": k[0], "SAMPLE_STYLE": k[1], "FACTORY_STYLE": k[2],
-                     "GROUP": k[3], **_finish(v)} for k, v in same_style.items()]
+    # Keep only Sample Styles produced by at least two distinct GROUPs
+    # within the same factory; a single-group style is not a comparison.
+    sample_style_groups = defaultdict(set)
+    for factory, sample_style, factory_style, group in same_style:
+        sample_style_groups[(factory, sample_style)].add(group)
+
+    compare_rows = [
+        {"FACTORY": k[0], "SAMPLE_STYLE": k[1], "FACTORY_STYLE": k[2],
+         "GROUP": k[3], **_finish(v)}
+        for k, v in same_style.items()
+        if len(sample_style_groups[(k[0], k[1])]) >= 2
+    ]
     compare_rows.sort(key=lambda x: (x["SAMPLE_STYLE"], x["FACTORY"], x["FACTORY_STYLE"], x["GROUP"]))
     return {
         "filters": {"start_date": start_date, "end_date": end_date},

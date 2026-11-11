@@ -202,6 +202,14 @@ class Command(BaseCommand):
         pipeline.fit(x_train, y_train)
         prediction = max(1.0, float(np.expm1(pipeline.predict(x_input)[0])))
 
+        training_metric_values = [row["SELECTED_VALUE"] for row in training]
+        training_metric_min = min(training_metric_values)
+        training_metric_max = max(training_metric_values)
+        training_metric_median = float(np.median(training_metric_values))
+        input_outside_training_range = not (
+            training_metric_min <= selected_value <= training_metric_max
+        )
+
         self.stdout.write(self.style.SUCCESS("=== NEW STYLE SEWING IE PREDICTION ==="))
         self.stdout.write(f"CUSTOMER: {customer}")
         self.stdout.write(f"SEASON: {season_text}")
@@ -211,6 +219,16 @@ class Command(BaseCommand):
         self.stdout.write(f"STYLE_FTY: {style_fty_type}")
         self.stdout.write(f"STYLE_FTY_ERP: {style_erp_type}")
         self.stdout.write(f"TRAINING_ROWS: {len(training):,} (earlier seasons only)")
+        self.stdout.write(
+            f"TRAINING_{route}_RANGE: {training_metric_min:g} - {training_metric_max:g} "
+            f"(median {training_metric_median:g})"
+        )
+        if input_outside_training_range:
+            self.stdout.write(self.style.WARNING(
+                f"WARNING: INPUT_{route}={selected_value:g} is outside the earlier-season "
+                f"training range ({training_metric_min:g} - {training_metric_max:g}); "
+                "prediction is extrapolation and may be unreliable."
+            ))
         if factory_style:
             self.stdout.write(f"EXCLUDED_FACTORY_STYLE: {factory_style}")
         self.stdout.write(self.style.SUCCESS(f"PREDICTED_SEWING_IE: {prediction:.1f} seconds"))

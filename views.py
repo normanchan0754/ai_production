@@ -1,5 +1,4 @@
 from io import BytesIO
-import json
 
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, redirect
@@ -208,27 +207,18 @@ def cmt_maintenance_confirm(request):
         messages.error(request, "沒有可確認的匯入資料，請先上傳 Excel。")
         return redirect("ai_production:cmt_maintenance")
 
-    try:
-        selections = json.loads(request.POST.get("selection_payload", "{}"))
-    except (TypeError, ValueError):
-        selections = {}
-
     selected = []
     for index, item in enumerate(rows):
-        choice = selections.get(str(index), {}).get("option")
-        if not isinstance(choice, int) or choice < 0 or choice >= len(item.get("options", [])):
+        choice = request.POST.get(f"selected_{index}")
+        if choice is None or not choice.isdigit() or int(choice) >= len(item.get("options", [])):
             messages.error(request, f"請選擇 {item['factory_style']} 的 CMT。")
             return redirect("ai_production:cmt_maintenance")
-        selected.append({
-            "cmt": float(item["options"][choice]["cmt"]),
-            "overwrite": bool(selections.get(str(index), {}).get("overwrite", False)),
-        })
+        selected.append(float(item["options"][int(choice)]["cmt"]))
 
     created = updated = unchanged = 0
     with transaction.atomic():
-        for item, selection in zip(rows, selected):
-            selected_cmt = selection["cmt"]
-            overwrite = selection["overwrite"]
+        for index, (item, selected_cmt) in enumerate(zip(rows, selected)):
+            overwrite = request.POST.get(f"overwrite_{index}") == "on"
             record = CMTMaintenance.objects.select_for_update().filter(
                 season_text=item["season_text"],
                 factory_style=item["factory_style"],

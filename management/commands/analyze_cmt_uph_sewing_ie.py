@@ -66,40 +66,53 @@ def summarize(rows, dimensions):
     buckets = defaultdict(list)
     for row in rows:
         key = tuple(row.get(field, "") for field in dimensions)
+        if any(field in {"STYLE_FTY_TYPE", "STYLE_FTY_ERP_TYPE"}
+               and normalized(value) in TBA_VALUES
+               for field, value in zip(dimensions, key)):
+            continue
         buckets[key].append(row)
 
     output = []
     for key, items in sorted(buckets.items(), key=lambda item: tuple(str(v) for v in item[0])):
-        cmt_values = [r["CMT"] for r in items if r.get("CMT") is not None]
-        uph_values = [r["UPH"] for r in items if r.get("UPH") is not None]
-        ie_values = [r["SEWING_IE_SECONDS"] for r in items
-                     if r.get("SEWING_IE_SECONDS") is not None]
-        efficiency_values = [r["SEWING_EFFICIENCY"] for r in items
-                             if r.get("SEWING_EFFICIENCY") is not None]
+        style_buckets = defaultdict(list)
+        for item in items:
+            style_buckets[(item["SEASON"], item["CUSTOMER"], item["FACTORY_STYLE"])].append(item)
+
+        style_rows = []
+        for style_items in style_buckets.values():
+            first = style_items[0]
+            ie_qty_hours = sum(r.get("IE_QTY_HOURS") or 0 for r in style_items)
+            ie_qty = sum(r.get("IE_QTY") or 0 for r in style_items)
+            eff_ie_qty_hours = sum(r.get("EFF_VALID_IE_QTY_HOURS") or 0 for r in style_items)
+            eff_labor_hours = sum(r.get("EFF_VALID_LABOR_HOURS") or 0 for r in style_items)
+            ie_hp = weighted_average(ie_qty_hours, ie_qty)
+            style_rows.append({
+                "FACTORY_STYLE": first["FACTORY_STYLE"],
+                "CMT": next((r["CMT"] for r in style_items if r.get("CMT") is not None), None),
+                "UPH": next((r["UPH"] for r in style_items if r.get("UPH") is not None), None),
+                "SEWING_IE_SECONDS": ie_hp * 3600 if ie_hp is not None else None,
+                "SEWING_EFFICIENCY": eff_ie_qty_hours / eff_labor_hours * 100 if eff_labor_hours > 0 else None,
+                "QTY": sum(r["QTY"] for r in style_items),
+            })
+
+        cmts = [r["CMT"] for r in style_rows if r["CMT"] is not None]
+        uphs = [r["UPH"] for r in style_rows if r["UPH"] is not None]
+        ies = [r["SEWING_IE_SECONDS"] for r in style_rows if r["SEWING_IE_SECONDS"] is not None]
+        effs = [r["SEWING_EFFICIENCY"] for r in style_rows if r["SEWING_EFFICIENCY"] is not None]
         row = dict(zip(dimensions, key))
         row.update({
-            "STYLE_COUNT": len(items),
-            "QTY": sum(r["QTY"] for r in items),
-            "CMT_COUNT": len(cmt_values),
-            "AVG_CMT": average(cmt_values),
-            "MIN_CMT": min(cmt_values) if cmt_values else None,
-            "MAX_CMT": max(cmt_values) if cmt_values else None,
-            "UPH_COUNT": len(uph_values),
-            "AVG_UPH": average(uph_values),
-            "MIN_UPH": min(uph_values) if uph_values else None,
-            "MAX_UPH": max(uph_values) if uph_values else None,
-            "AVG_SEWING_IE_SECONDS": average(ie_values),
-            "AVG_SEWING_EFFICIENCY": average(efficiency_values),
+            "FACTORY_STYLE_COUNT": len(style_rows),
+            "STYLE_GROUP_COUNT": len(items),
+            "QTY": sum(r["QTY"] for r in style_rows),
+            "CMT_COUNT": len(cmts), "AVG_CMT": average(cmts),
+            "MIN_CMT": min(cmts) if cmts else None, "MAX_CMT": max(cmts) if cmts else None,
+            "UPH_COUNT": len(uphs), "AVG_UPH": average(uphs),
+            "MIN_UPH": min(uphs) if uphs else None, "MAX_UPH": max(uphs) if uphs else None,
+            "AVG_SEWING_IE_SECONDS": average(ies), "AVG_SEWING_EFFICIENCY": average(effs),
         })
-        row["CMT_IE_CORRELATION"], row["CMT_IE_N"] = pearson(
-            items, "CMT", "SEWING_IE_SECONDS"
-        )
-        row["UPH_IE_CORRELATION"], row["UPH_IE_N"] = pearson(
-            items, "UPH", "SEWING_IE_SECONDS"
-        )
-        row["CMT_UPH_CORRELATION"], row["CMT_UPH_N"] = pearson(
-            items, "CMT", "UPH"
-        )
+        row["CMT_IE_CORRELATION"], row["CMT_IE_N"] = pearson(style_rows, "CMT", "SEWING_IE_SECONDS")
+        row["UPH_IE_CORRELATION"], row["UPH_IE_N"] = pearson(style_rows, "UPH", "SEWING_IE_SECONDS")
+        row["CMT_UPH_CORRELATION"], row["CMT_UPH_N"] = pearson(style_rows, "CMT", "UPH")
         output.append(row)
     return output
 
@@ -181,7 +194,8 @@ class Command(BaseCommand):
         # Aggregate production first, before joining mappings, to avoid row multiplication.
         buckets = defaultdict(lambda: {
             "QTY": 0.0, "IE_QTY_HOURS": 0.0, "IE_QTY": 0.0,
-            "LABOR_HOURS": 0.0, "RAW_STYLES": set(), "RECORDS": 0,
+            "LABOR_HOURS": 0.0, "EFF_VALID_IE_QTY_HOURS": 0.0,
+            "EFF_VALID_LABOR_HOURS": 0.0, "RAW_STYLES": set(), "RECORDS": 0,
         })
         for season, customer, factory, group, raw_style, factory_style, qty, wkie, labor in source:
             season = normalized(season)
@@ -206,6 +220,9 @@ class Command(BaseCommand):
                 item["IE_QTY"] += qty_value
             if labor_value is not None and labor_value > 0:
                 item["LABOR_HOURS"] += labor_value
+            if ie_value is not None and ie_value > 0 and labor_value is not None and labor_value > 0:
+                item["EFF_VALID_IE_QTY_HOURS"] += qty_value * ie_value
+                item["EFF_VALID_LABOR_HOURS"] += labor_value
 
         detail = []
         for (season, customer, factory, group, factory_style), item in buckets.items():
@@ -213,8 +230,8 @@ class Command(BaseCommand):
             ie_hours_per_piece = weighted_average(item["IE_QTY_HOURS"], item["IE_QTY"])
             sewing_ie_seconds = ie_hours_per_piece * 3600 if ie_hours_per_piece is not None else None
             sewing_efficiency = (
-                item["IE_QTY_HOURS"] / item["LABOR_HOURS"] * 100
-                if item["LABOR_HOURS"] > 0 and item["IE_QTY_HOURS"] > 0 else None
+                item["EFF_VALID_IE_QTY_HOURS"] / item["EFF_VALID_LABOR_HOURS"] * 100
+                if item["EFF_VALID_LABOR_HOURS"] > 0 and item["EFF_VALID_IE_QTY_HOURS"] > 0 else None
             )
 
             raw_styles = sorted(item["RAW_STYLES"])
@@ -248,6 +265,10 @@ class Command(BaseCommand):
                 "QTY": round(item["QTY"], 2),
                 "SEWING_IE_SECONDS": round(sewing_ie_seconds, 2) if sewing_ie_seconds is not None else None,
                 "SEWING_LABOR_HOURS": round(item["LABOR_HOURS"], 2),
+                "IE_QTY_HOURS": round(item["IE_QTY_HOURS"], 6),
+                "IE_QTY": round(item["IE_QTY"], 2),
+                "EFF_VALID_IE_QTY_HOURS": round(item["EFF_VALID_IE_QTY_HOURS"], 6),
+                "EFF_VALID_LABOR_HOURS": round(item["EFF_VALID_LABOR_HOURS"], 2),
                 "SEWING_EFFICIENCY": round(sewing_efficiency, 2) if sewing_efficiency is not None else None,
                 "PRODUCTION_RECORDS": item["RECORDS"],
                 "CMT_PRESENT": 1 if metric.get("CMT") is not None else 0,
@@ -261,7 +282,8 @@ class Command(BaseCommand):
             "SEASON", "CUSTOMER", "FACTORY", "GROUP", "FACTORY_STYLE",
             "RAW_STYLE_COUNT", "RAW_STYLES", "ERP_CUSTOMER",
             "STYLE_FTY_TYPE", "STYLE_FTY_ERP_TYPE", "CMT", "UPH", "QTY",
-            "SEWING_IE_SECONDS", "SEWING_LABOR_HOURS", "SEWING_EFFICIENCY",
+            "SEWING_IE_SECONDS", "SEWING_LABOR_HOURS", "IE_QTY_HOURS", "IE_QTY",
+            "EFF_VALID_IE_QTY_HOURS", "EFF_VALID_LABOR_HOURS", "SEWING_EFFICIENCY",
             "PRODUCTION_RECORDS", "CMT_PRESENT", "UPH_PRESENT",
         ]
         write_csv(output_dir / "CMT_UPH_Sewing_IE_Detail.csv", detail, detail_fields)
@@ -273,7 +295,8 @@ class Command(BaseCommand):
         ]
         summary_fields = [
             "CUSTOMER", "SEASON", "STYLE_FTY_TYPE", "STYLE_FTY_ERP_TYPE",
-            "STYLE_COUNT", "QTY", "CMT_COUNT", "AVG_CMT", "MIN_CMT", "MAX_CMT",
+            "FACTORY_STYLE_COUNT", "STYLE_GROUP_COUNT", "QTY",
+            "CMT_COUNT", "AVG_CMT", "MIN_CMT", "MAX_CMT",
             "UPH_COUNT", "AVG_UPH", "MIN_UPH", "MAX_UPH",
             "AVG_SEWING_IE_SECONDS", "AVG_SEWING_EFFICIENCY",
             "CMT_IE_CORRELATION", "CMT_IE_N", "UPH_IE_CORRELATION", "UPH_IE_N",

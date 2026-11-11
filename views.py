@@ -7,7 +7,7 @@ from django.db import transaction
 from django.contrib import messages
 
 from .models import CMTMaintenance
-from .cmt_maintenance import build_cmt_preview
+from .cmt_maintenance import build_cmt_preview, build_uph_preview
 
 from .learning_curve import build_learning_curve, get_filter_options
 from .production_analysis import build_production_analysis, build_active_learning_matrix, get_production_options
@@ -165,68 +165,87 @@ def production_analysis_export(request):
 
 
 def cmt_maintenance_page(request):
-    preview = request.session.get("cmt_maintenance_preview")
-    errors = request.session.get("cmt_maintenance_errors", [])
     return render(request, "ai_production/cmt_maintenance.html", {
-        "preview": preview,
-        "errors": errors,
+        "preview": request.session.get("cmt_maintenance_preview"),
+        "uph_preview": request.session.get("uph_maintenance_preview"),
+        "errors": request.session.get("cmt_maintenance_errors", []),
+        "uph_errors": request.session.get("uph_maintenance_errors", []),
     })
 
 
 @require_POST
 def cmt_maintenance_upload(request):
-    uploaded = request.FILES.get("excel_file")
-    if not uploaded:
-        messages.error(request, "請選擇 Excel 檔案。")
+    cmt_file = request.FILES.get("excel_file")
+    uph_file = request.FILES.get("uph_excel_file")
+    if not cmt_file and not uph_file:
+        messages.error(request, "請至少選擇一份 CMT 或 UPH Excel 檔案。")
         return redirect("ai_production:cmt_maintenance")
-    if not uploaded.name.lower().endswith(".xlsx"):
-        messages.error(request, "目前只接受 .xlsx 格式。")
-        return redirect("ai_production:cmt_maintenance")
-    if uploaded.size > 10 * 1024 * 1024:
-        messages.error(request, "檔案不可超過 10 MB。")
-        return redirect("ai_production:cmt_maintenance")
+
+    for uploaded in (cmt_file, uph_file):
+        if uploaded and not uploaded.name.lower().endswith(".xlsx"):
+            messages.error(request, "目前只接受 .xlsx 格式。")
+            return redirect("ai_production:cmt_maintenance")
+        if uploaded and uploaded.size > 10 * 1024 * 1024:
+            messages.error(request, "每個 Excel 檔案不可超過 10 MB。")
+            return redirect("ai_production:cmt_maintenance")
+
     try:
-        result = build_cmt_preview(uploaded)
+        if cmt_file:
+            result = build_cmt_preview(cmt_file)
+            request.session["cmt_maintenance_preview"] = result["rows"]
+            request.session["cmt_maintenance_errors"] = result["errors"]
+        else:
+            request.session["cmt_maintenance_preview"] = []
+            request.session["cmt_maintenance_errors"] = []
+
+        if uph_file:
+            result = build_uph_preview(uph_file)
+            request.session["uph_maintenance_preview"] = result["rows"]
+            request.session["uph_maintenance_errors"] = result["errors"]
+        else:
+            request.session["uph_maintenance_preview"] = []
+            request.session["uph_maintenance_errors"] = []
     except Exception as exc:
         messages.error(request, f"Excel 讀取失敗：{exc}")
         return redirect("ai_production:cmt_maintenance")
-    request.session["cmt_maintenance_preview"] = result["rows"]
-    request.session["cmt_maintenance_errors"] = result["errors"]
-    request.session["cmt_maintenance_stats"] = {
-        "source_count": result["source_count"],
-        "mapped_count": result["mapped_count"],
-        "fallback_count": result["fallback_count"],
-    }
+
     return redirect("ai_production:cmt_maintenance")
 
 
 @require_POST
 def cmt_maintenance_confirm(request):
-    rows = request.session.get("cmt_maintenance_preview") or []
-    if not rows:
+    cmt_rows = request.session.get("cmt_maintenance_preview") or []
+    uph_rows = request.session.get("uph_maintenance_preview") or []
+    if not cmt_rows and not uph_rows:
         messages.error(request, "沒有可確認的匯入資料，請先上傳 Excel。")
         return redirect("ai_production:cmt_maintenance")
 
-    selected = []
-    for index, item in enumerate(rows):
+    cmt_selected = []
+    for index, item in enumerate(cmt_rows):
         choice = request.POST.get(f"selected_{index}")
         if choice is None or not choice.isdigit() or int(choice) >= len(item.get("options", [])):
             messages.error(request, f"請選擇 {item['factory_style']} 的 CMT。")
             return redirect("ai_production:cmt_maintenance")
-        selected.append(float(item["options"][int(choice)]["cmt"]))
+        cmt_selected.append(float(item["options"][int(choice)]["cmt"]))
 
-    created = updated = unchanged = 0
+    uph_selected = []
+    for index, item in enumerate(uph_rows):
+        choice = request.POST.get(f"uph_selected_{index}")
+        if choice is None or not choice.isdigit() or int(choice) >= len(item.get("options", [])):
+            messages.error(request, f"請選擇 {item['factory_style']} 的 UPH。")
+            return redirect("ai_production:cmt_maintenance")
+        uph_selected.append(float(item["options"][int(choice)]["uph"]))
+
+    created = cmt_updated = uph_updated = unchanged = 0
     with transaction.atomic():
-        for index, (item, selected_cmt) in enumerate(zip(rows, selected)):
-            overwrite = request.POST.get(f"overwrite_{index}") == "on"
+        for index, (item, selected_cmt) in enumerate(zip(cmt_rows, cmt_selected)):
             record = CMTMaintenance.objects.select_for_update().filter(
-                season_text=item["season_text"],
-                factory_style=item["factory_style"],
+                season_text=item["season_text"], factory_style=item["factory_style"]
             ).first()
+            overwrite = request.POST.get(f"overwrite_{index}") == "on"
             if record is None:
                 CMTMaintenance.objects.create(
-                    season_text=item["season_text"],
-                    factory_style=item["factory_style"],
+                    season_text=item["season_text"], factory_style=item["factory_style"],
                     cmt_float=selected_cmt,
                 )
                 created += 1
@@ -234,17 +253,38 @@ def cmt_maintenance_confirm(request):
                 if record.cmt_float != selected_cmt:
                     record.cmt_float = selected_cmt
                     record.save(update_fields=["cmt_float", "updated_at"])
-                    updated += 1
+                    cmt_updated += 1
                 else:
                     unchanged += 1
             else:
                 unchanged += 1
 
-    request.session.pop("cmt_maintenance_preview", None)
-    request.session.pop("cmt_maintenance_errors", None)
-    request.session.pop("cmt_maintenance_stats", None)
+        for index, (item, selected_uph) in enumerate(zip(uph_rows, uph_selected)):
+            record = CMTMaintenance.objects.select_for_update().filter(
+                season_text=item["season_text"], factory_style=item["factory_style"]
+            ).first()
+            overwrite = request.POST.get(f"uph_overwrite_{index}") == "on"
+            if record is None:
+                CMTMaintenance.objects.create(
+                    season_text=item["season_text"], factory_style=item["factory_style"],
+                    uph_float=selected_uph,
+                )
+                created += 1
+            elif record.uph_float is None or overwrite:
+                if record.uph_float != selected_uph:
+                    record.uph_float = selected_uph
+                    record.save(update_fields=["uph_float", "updated_at"])
+                    uph_updated += 1
+                else:
+                    unchanged += 1
+            else:
+                unchanged += 1
+
+    for key in ("cmt_maintenance_preview", "uph_maintenance_preview",
+                "cmt_maintenance_errors", "uph_maintenance_errors", "cmt_maintenance_stats"):
+        request.session.pop(key, None)
     messages.success(
         request,
-        f"匯入完成：新增 {created} 筆、覆蓋更新 {updated} 筆、保留現有值 {unchanged} 筆。"
+        f"匯入完成：新增 {created} 筆、更新 CMT {cmt_updated} 筆、更新 UPH {uph_updated} 筆、保留現有值 {unchanged} 筆。"
     )
     return redirect("ai_production:cmt_maintenance")

@@ -215,10 +215,10 @@ def cmt_maintenance_confirm(request):
             return redirect("ai_production:cmt_maintenance")
         selected.append(float(item["options"][int(choice)]["cmt"]))
 
-    overwrite = request.POST.get("overwrite_existing") == "on"
     created = updated = unchanged = 0
     with transaction.atomic():
-        for item, selected_cmt in zip(rows, selected):
+        for index, (item, selected_cmt) in enumerate(zip(rows, selected)):
+            overwrite = request.POST.get(f"overwrite_{index}") == "on"
             record = CMTMaintenance.objects.select_for_update().filter(
                 season_text=item["season_text"],
                 factory_style=item["factory_style"],

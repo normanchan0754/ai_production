@@ -117,6 +117,54 @@ def summarize(rows, dimensions):
     return output
 
 
+def build_high_cmt_report(detail, threshold):
+    # One row per SEASON + FACTORY_STYLE. Group/customer repetitions are combined.
+    buckets = defaultdict(list)
+    for row in detail:
+        if row.get("CMT") is not None and row["CMT"] > threshold:
+            buckets[(row["SEASON"], row["FACTORY_STYLE"])].append(row)
+
+    output = []
+    for (season, factory_style), items in buckets.items():
+        def joined(field):
+            values = sorted({clean(item.get(field)) for item in items if clean(item.get(field))})
+            return " | ".join(values)
+
+        ie_qty_hours = sum(item.get("IE_QTY_HOURS") or 0 for item in items)
+        ie_qty = sum(item.get("IE_QTY") or 0 for item in items)
+        eff_ie_qty_hours = sum(item.get("EFF_VALID_IE_QTY_HOURS") or 0 for item in items)
+        eff_labor_hours = sum(item.get("EFF_VALID_LABOR_HOURS") or 0 for item in items)
+        ie_hours_per_piece = weighted_average(ie_qty_hours, ie_qty)
+        sewing_ie_seconds = ie_hours_per_piece * 3600 if ie_hours_per_piece is not None else None
+        sewing_efficiency = (
+            eff_ie_qty_hours / eff_labor_hours * 100 if eff_labor_hours > 0 else None
+        )
+        cmt_values = [item["CMT"] for item in items if item.get("CMT") is not None]
+        output.append({
+            "SEASON": season,
+            "FACTORY_STYLE": factory_style,
+            "CMT": max(cmt_values) if cmt_values else None,
+            "CUSTOMERS": joined("CUSTOMER"),
+            "FACTORIES": joined("FACTORY"),
+            "GROUPS": joined("GROUP"),
+            "RAW_STYLES": joined("RAW_STYLES"),
+            "STYLE_FTY_TYPE": joined("STYLE_FTY_TYPE"),
+            "STYLE_FTY_ERP_TYPE": joined("STYLE_FTY_ERP_TYPE"),
+            "UPH": next((item["UPH"] for item in items if item.get("UPH") is not None), None),
+            "SEWING_IE_SECONDS": round(sewing_ie_seconds, 2) if sewing_ie_seconds is not None else None,
+            "SEWING_EFFICIENCY": round(sewing_efficiency, 2) if sewing_efficiency is not None else None,
+            "QTY": round(sum(item["QTY"] for item in items), 2),
+            "PRODUCTION_RECORDS": sum(item["PRODUCTION_RECORDS"] for item in items),
+            "CUSTOMER_COUNT": len({item["CUSTOMER"] for item in items if item["CUSTOMER"]}),
+            "FACTORY_COUNT": len({item["FACTORY"] for item in items if item["FACTORY"]}),
+            "GROUP_COUNT": len({item["GROUP"] for item in items if item["GROUP"]}),
+            "DETAIL_GROUP_ROWS": len(items),
+        })
+
+    output.sort(key=lambda row: (-row["CMT"], row["SEASON"], row["FACTORY_STYLE"]))
+    return output
+
+
 class Command(BaseCommand):
     help = (
         "Analyze CMT and all-process UPH against historical sewing IE. "
@@ -127,6 +175,10 @@ class Command(BaseCommand):
         parser.add_argument(
             "--output-dir", default=str(REPORT_DIR),
             help="Output directory for CSV reports (default: BASE_DIR/reports)."
+        )
+        parser.add_argument(
+            "--high-cmt-threshold", type=float, default=150,
+            help="Export styles with CMT strictly greater than this value (default: 150)."
         )
 
     def handle(self, *args, **options):
@@ -287,6 +339,21 @@ class Command(BaseCommand):
             "PRODUCTION_RECORDS", "CMT_PRESENT", "UPH_PRESENT",
         ]
         write_csv(output_dir / "CMT_UPH_Sewing_IE_Detail.csv", detail, detail_fields)
+
+        # High-CMT investigation: one row per season + factory style.
+        high_cmt_rows = build_high_cmt_report(detail, options["high_cmt_threshold"])
+        high_cmt_fields = [
+            "SEASON", "FACTORY_STYLE", "CMT", "CUSTOMERS", "FACTORIES", "GROUPS",
+            "RAW_STYLES", "STYLE_FTY_TYPE", "STYLE_FTY_ERP_TYPE", "UPH",
+            "SEWING_IE_SECONDS", "SEWING_EFFICIENCY", "QTY", "PRODUCTION_RECORDS",
+            "CUSTOMER_COUNT", "FACTORY_COUNT", "GROUP_COUNT", "DETAIL_GROUP_ROWS",
+        ]
+        high_cmt_path = output_dir / "CMT_High_Value_Investigation.csv"
+        write_csv(high_cmt_path, high_cmt_rows, high_cmt_fields)
+        self.stdout.write(
+            f"High-CMT investigation: {len(high_cmt_rows):,} unique season/style rows "
+            f"(CMT > {options['high_cmt_threshold']:g})."
+        )
 
         summary_specs = [
             ("CMT_UPH_Summary_Customer_Season.csv", ["CUSTOMER", "SEASON"]),

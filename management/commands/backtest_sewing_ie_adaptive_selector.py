@@ -187,6 +187,10 @@ class Command(BaseCommand):
                 "STYLE_FTY_TYPE": case["STYLE_FTY_TYPE"],
                 "STYLE_FTY_ERP_TYPE": case["STYLE_FTY_ERP_TYPE"],
                 "ACTUAL_IE_SECONDS": round(case["ACTUAL"], 2),
+                "RF_PREDICTION_SECONDS": round(case["PREDICTIONS"][FALLBACK_METHOD], 2),
+                "RF_ABS_ERROR_PERCENT": round(
+                    abs(case["PREDICTIONS"][FALLBACK_METHOD] - case["ACTUAL"]) / case["ACTUAL"] * 100, 2
+                ),
                 "SELECTED_METHOD": chosen,
                 "SELECTION_SCOPE": chosen_scope,
                 "CALIBRATION_N": chosen_n,
@@ -208,17 +212,23 @@ class Command(BaseCommand):
 
         summary = []
         def add_summary(label, value, rows):
-            pairs = [(r["ACTUAL_IE_SECONDS"], r["PREDICTED_IE_SECONDS"]) for r in rows]
-            stats = error_stats(pairs)
-            if stats:
-                summary.append({
-                    "GROUP_BY": label,
-                    "GROUP_VALUE": value,
-                    "N": stats["n"],
-                    "MAE_SECONDS": round(stats["mae"], 2),
-                    "WITHIN_15_PERCENT": round(stats["within15"], 2),
-                    "METHODS": " | ".join(sorted({r["SELECTED_METHOD"] for r in rows})),
-                })
+            adaptive_pairs = [(r["ACTUAL_IE_SECONDS"], r["PREDICTED_IE_SECONDS"]) for r in rows]
+            rf_pairs = [(r["ACTUAL_IE_SECONDS"], r["RF_PREDICTION_SECONDS"]) for r in rows]
+            for method, pairs in (("ADAPTIVE", adaptive_pairs), ("RANDOM_FOREST", rf_pairs)):
+                stats = error_stats(pairs)
+                if stats:
+                    summary.append({
+                        "METHOD": method,
+                        "GROUP_BY": label,
+                        "GROUP_VALUE": value,
+                        "N": stats["n"],
+                        "MAE_SECONDS": round(stats["mae"], 2),
+                        "WITHIN_15_PERCENT": round(stats["within15"], 2),
+                        "METHODS": (
+                            " | ".join(sorted({r["SELECTED_METHOD"] for r in rows}))
+                            if method == "ADAPTIVE" else FALLBACK_METHOD
+                        ),
+                    })
 
         add_summary("OVERALL", "ALL", output)
         for field, label in (("SCENARIO", "SCENARIO"), ("CUSTOMER", "CUSTOMER"),
@@ -232,7 +242,7 @@ class Command(BaseCommand):
 
         write_csv(report_dir / "Sewing_IE_Adaptive_Prediction_Detail.csv", list(output[0]), output)
         write_csv(report_dir / "Sewing_IE_Adaptive_Prediction_Summary.csv",
-                  ["GROUP_BY", "GROUP_VALUE", "N", "MAE_SECONDS", "WITHIN_15_PERCENT", "METHODS"], summary)
+                  ["METHOD", "GROUP_BY", "GROUP_VALUE", "N", "MAE_SECONDS", "WITHIN_15_PERCENT", "METHODS"], summary)
         write_csv(report_dir / "Sewing_IE_Adaptive_Prediction_Selection_Audit.csv",
                   list(selection_audit[0]), selection_audit)
 

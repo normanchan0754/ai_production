@@ -3,7 +3,6 @@ import math
 import re
 from pathlib import Path
 
-import numpy as np
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -90,6 +89,8 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         try:
+            import numpy as np
+            import pandas as pd
             from sklearn.compose import ColumnTransformer
             from sklearn.ensemble import ExtraTreesRegressor, RandomForestRegressor
             from sklearn.impute import SimpleImputer
@@ -126,7 +127,7 @@ class Command(BaseCommand):
             season = parse_season(raw.get("SEASON"))
             target = number(raw.get("TARGET_IE_SECONDS"))
             style = clean(raw.get("FACTORY_STYLE")).upper()
-            row_customer = clean(raw.get("CUSTOMER")).upper()
+            row_customer = clean(raw.get("CUSTOMER")).upper() or "UNKNOWN"
             metric = number(raw.get(route))
             if not season or season >= target_season or target is None or target <= 0:
                 continue

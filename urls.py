@@ -12,5 +12,6 @@ urlpatterns = [
     path("production-analysis/", views.production_analysis_page, name="production_analysis"),
     path("production-analysis/api/options/", views.production_analysis_options, name="production_analysis_options"),
     path("production-analysis/api/report/", views.production_analysis_report, name="production_analysis_report"),
+    path("production-analysis/api/export/", views.production_analysis_export, name="production_analysis_export"),
     path("production-analysis/api/active-learning-matrix/", views.active_learning_matrix, name="active_learning_matrix"),
 ]

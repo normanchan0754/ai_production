@@ -1,0 +1,56 @@
+{% extends "ai_production/base.html" %}
+{% block title %}AI PRODUCTION | CMT維護{% endblock %}
+{% block breadcrumb %}維護 / CMT維護{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end mb-4 gap-2">
+  <div><div class="text-uppercase small text-primary fw-bold mb-1">Maintenance</div><h3 class="fw-bold mb-1">CMT維護</h3><div class="text-secondary">透過 Excel 更新各季別工廠款號的 CMT</div></div>
+</div>
+
+{% if messages %}
+  {% for message in messages %}
+    <div class="alert {% if message.tags == 'success' %}alert-success{% else %}alert-warning{% endif %} py-2">{{ message }}</div>
+  {% endfor %}
+{% endif %}
+
+<div class="ap-card p-4 mb-4">
+  <h6 class="fw-bold mb-3">1. 上傳 Excel</h6>
+  <p class="small text-secondary mb-3">第一個工作表必須包含欄位：季別、STYLE、CMT。只接受 .xlsx，最大 10 MB。</p>
+  <form method="post" enctype="multipart/form-data" action="{% url 'ai_production:cmt_maintenance_upload' %}" class="d-flex flex-wrap align-items-end gap-3">
+    {% csrf_token %}
+    <div class="flex-grow-1"><label class="form-label">Excel 檔案</label><input class="form-control" type="file" name="excel_file" accept=".xlsx" required></div>
+    <button class="btn btn-primary px-4" type="submit">上傳並預覽</button>
+  </form>
+</div>
+
+{% if preview %}
+<div class="ap-card p-4 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div><h6 class="fw-bold mb-1">2. 更新預覽</h6><div class="small text-secondary">同一季別 + 工廠款號只保留最高 CMT；確認後才會寫入新資料表。</div></div>
+    <span class="badge text-bg-primary">{{ preview|length }} 個工廠款號</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle">
+      <thead><tr><th>季別</th><th>工廠款號</th><th class="text-end">Excel 最高 CMT</th><th class="text-end">現有 CMT</th><th>處理方式</th><th class="text-end">對應原始列數</th></tr></thead>
+      <tbody>
+      {% for row in preview %}
+        <tr><td>{{ row.season_text }}</td><td class="fw-semibold">{{ row.factory_style }}</td><td class="text-end">{{ row.cmt_float|floatformat:2 }}</td><td class="text-end">{% if row.old_cmt != None %}{{ row.old_cmt|floatformat:2 }}{% else %}—{% endif %}</td><td>{{ row.status }}</td><td class="text-end">{{ row.source_rows }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <form method="post" action="{% url 'ai_production:cmt_maintenance_confirm' %}" onsubmit="return confirm('確認將預覽資料更新到 AI PRODUCTION 的 CMT 資料表？');">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-success">確認更新</button>
+  </form>
+</div>
+{% endif %}
+
+{% if errors %}
+<div class="ap-card p-4">
+  <h6 class="fw-bold mb-3">未處理資料（{{ errors|length }} 筆）</h6>
+  <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Excel 列</th><th>原因</th></tr></thead><tbody>
+  {% for item in errors %}<tr><td>{{ item.line }}</td><td>{{ item.status }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endif %}
+{% endblock %}

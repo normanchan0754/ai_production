@@ -206,9 +206,19 @@ def cmt_maintenance_confirm(request):
     if not rows:
         messages.error(request, "沒有可確認的匯入資料，請先上傳 Excel。")
         return redirect("ai_production:cmt_maintenance")
+
+    selected = []
+    for index, item in enumerate(rows):
+        choice = request.POST.get(f"selected_{index}")
+        if choice is None or not choice.isdigit() or int(choice) >= len(item.get("options", [])):
+            messages.error(request, f"請選擇 {item['factory_style']} 的 CMT。")
+            return redirect("ai_production:cmt_maintenance")
+        selected.append(float(item["options"][int(choice)]["cmt"]))
+
+    overwrite = request.POST.get("overwrite_existing") == "on"
     created = updated = unchanged = 0
     with transaction.atomic():
-        for item in rows:
+        for item, selected_cmt in zip(rows, selected):
             record = CMTMaintenance.objects.select_for_update().filter(
                 season_text=item["season_text"],
                 factory_style=item["factory_style"],
@@ -217,17 +227,24 @@ def cmt_maintenance_confirm(request):
                 CMTMaintenance.objects.create(
                     season_text=item["season_text"],
                     factory_style=item["factory_style"],
-                    cmt_float=item["cmt_float"],
+                    cmt_float=selected_cmt,
                 )
                 created += 1
-            elif item["cmt_float"] > record.cmt_float:
-                record.cmt_float = item["cmt_float"]
-                record.save(update_fields=["cmt_float", "updated_at"])
-                updated += 1
+            elif overwrite:
+                if record.cmt_float != selected_cmt:
+                    record.cmt_float = selected_cmt
+                    record.save(update_fields=["cmt_float", "updated_at"])
+                    updated += 1
+                else:
+                    unchanged += 1
             else:
                 unchanged += 1
+
     request.session.pop("cmt_maintenance_preview", None)
     request.session.pop("cmt_maintenance_errors", None)
     request.session.pop("cmt_maintenance_stats", None)
-    messages.success(request, f"匯入完成：新增 {created} 筆、提高 CMT {updated} 筆、保留原值 {unchanged} 筆。")
+    messages.success(
+        request,
+        f"匯入完成：新增 {created} 筆、覆蓋更新 {updated} 筆、保留現有值 {unchanged} 筆。"
+    )
     return redirect("ai_production:cmt_maintenance")

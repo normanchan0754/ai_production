@@ -90,7 +90,7 @@
   function selectedValues(id) { return checkedValues(id); }
   function selectLatestSeason() {
     const options=el("seasonOptions").querySelectorAll("input");
-    if(options.length) options[options.length-1].checked=true;
+    if(options.length) options[0].checked=true;
     updateMultiLabel("season");
   }
   function params() {

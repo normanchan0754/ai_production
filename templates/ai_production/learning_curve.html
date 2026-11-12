@@ -79,7 +79,8 @@
       const wrapper=document.createElement("div");
       wrapper.className="form-check";
       const input=document.createElement("input");
-      input.className="form-check-input"; input.type="checkbox"; input.value=value; input.id=id+"_opt_"+index;
+      input.className="form-check-input"; input.type=(id==="season"?"radio":"checkbox"); input.value=value; input.id=id+"_opt_"+index;
+      if(id==="season") input.name="season_single_choice";
       input.addEventListener("change",()=>{
         updateMultiLabel(id);
         if(id==="season") validateSeason();

@@ -67,6 +67,7 @@ def get_filter_options():
     Customer = apps.get_model("pki", "Customer")
     Season = apps.get_model("pki", "Season")
     Styletype = apps.get_model("pki", "Styletype")
+    DialyFob = apps.get_model("pki", "DialyFob")
 
     return {
         "factories": list(Factory.objects.filter(used_bool=True).order_by("name")
@@ -77,6 +78,11 @@ def get_filter_options():
             [name for name in Season.objects.filter(used_bool=True)
              .values_list("name", flat=True) if _is_report_season(name)],
             key=_season_sort_key, reverse=True,
+        ),
+        "style_numbers": list(
+            DialyFob.objects.exclude(ftystyle_text__isnull=True)
+            .exclude(ftystyle_text="").order_by("ftystyle_text")
+            .values_list("ftystyle_text", flat=True).distinct()
         ),
         "ie_bands": list(IE_BANDS),
         "style_types": list(Styletype.objects.order_by("name")
@@ -94,6 +100,7 @@ def build_learning_curve(params):
     seasons = params.getlist("season")
     ie_bands = params.getlist("ie_band")
     style_types = params.getlist("style_type")
+    style_numbers = params.getlist("style_number")
     learning_days = params.getlist("learning_day")
     search = _clean(params.get("search")).casefold()
     group_by = [x for x in params.getlist("group_by") if x in GROUP_BY_FIELDS]
@@ -206,6 +213,8 @@ def build_learning_curve(params):
         if ie_bands and band not in ie_bands:
             continue
         if style_types and style_type not in style_types:
+            continue
+        if style_numbers and ftystyle not in [x.upper() for x in style_numbers]:
             continue
         if search:
             haystack = " ".join((factory, group, style, ftystyle, customer, style_type)).casefold()

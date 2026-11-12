@@ -5,7 +5,7 @@ from django.apps import apps
 from django.db.models import Q
 
 
-REPORT_SEASONS = ("SP26", "SU26", "FA26", "HO26")
+SEASON_ORDER = {"HO": 0, "FA": 1, "SU": 2, "SP": 3}
 LEARNING_STAGES = (
     ("D01", 1, 1),
     ("D02", 2, 2),
@@ -29,6 +29,18 @@ GROUP_BY_FIELDS = {
 
 def _clean(value):
     return str(value or "").strip()
+
+
+def _season_sort_key(value):
+    """Newest year first; within a year HO, FA, SU, SP."""
+    season = _clean(value).upper()
+    prefix, year = season[:2], season[2:]
+    return (int(year), -SEASON_ORDER[prefix])
+
+
+def _is_report_season(value):
+    season = _clean(value).upper()
+    return len(season) == 4 and season[:2] in SEASON_ORDER and season[2:].isdigit()
 
 
 def _ie_band(seconds):
@@ -61,8 +73,11 @@ def get_filter_options():
                           .values_list("name", flat=True)),
         "customers": list(Customer.objects.filter(used_bool=True).order_by("name")
                           .values_list("name", flat=True)),
-        "seasons": [name for name in Season.objects.filter(used_bool=True).order_by("name")
-                    .values_list("name", flat=True) if name.upper() in REPORT_SEASONS],
+        "seasons": sorted(
+            [name for name in Season.objects.filter(used_bool=True)
+             .values_list("name", flat=True) if _is_report_season(name)],
+            key=_season_sort_key, reverse=True,
+        ),
         "ie_bands": list(IE_BANDS),
         "style_types": list(Styletype.objects.order_by("name")
                             .values_list("name", flat=True)) + ["未分類", "MULTIPLE"],
@@ -142,7 +157,7 @@ def build_learning_curve(params):
         if wkie > 0:
             identity_ie_values[identity].append(wkie * 3600)
 
-        if season not in REPORT_SEASONS or not style:
+        if not _is_report_season(season) or not style:
             continue
 
         style_type = resolve_style_type(season, factory, style)

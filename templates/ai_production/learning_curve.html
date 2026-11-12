@@ -11,7 +11,7 @@
   <div class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-2 align-items-end filter-compact">
     <div class="col"><label class="form-label small mb-1" for="factory">Factory</label><select id="factory" class="form-select form-select-sm"><option value="">All Factories</option></select></div>
     <div class="col"><label class="form-label small mb-1">Customer</label><div class="dropdown multi-filter" id="customerDropdown"><button class="btn btn-sm btn-outline-secondary dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><span id="customerLabel">All Customers</span></button><div class="dropdown-menu p-2 w-100 shadow"><div class="d-flex gap-2 border-bottom pb-2 mb-2"><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none select-all">Select all</button><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none clear-all">Clear</button></div><div class="multi-options" id="customerOptions"></div></div></div></div>
-    <div class="col"><label class="form-label small mb-1">Quarter / Season</label><div class="dropdown multi-filter" id="seasonDropdown"><button class="btn btn-sm btn-outline-secondary dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><span id="seasonLabel">All Seasons</span></button><div class="dropdown-menu p-2 w-100 shadow"><div class="d-flex gap-2 border-bottom pb-2 mb-2"><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none clear-all">Clear</button></div><div class="multi-options" id="seasonOptions"></div></div></div></div>
+    <div class="col"><label class="form-label small mb-1">Quarter / Season <span class="text-danger">*</span><span class="text-danger ms-1" id="seasonRequiredHint" style="display:none;">(Required)</span></label><div class="dropdown multi-filter" id="seasonDropdown"><button class="btn btn-sm btn-outline-secondary dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><span id="seasonLabel">All Seasons</span></button><div class="dropdown-menu p-2 w-100 shadow"><div class="d-flex gap-2 border-bottom pb-2 mb-2"><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none clear-all">Clear</button></div><div class="multi-options" id="seasonOptions"></div></div></div></div>
     <div class="col"><label class="form-label small mb-1">IE BAND</label><div class="dropdown multi-filter" id="ie_bandDropdown"><button class="btn btn-sm btn-outline-secondary dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><span id="ie_bandLabel">All IE Bands</span></button><div class="dropdown-menu p-2 w-100 shadow"><div class="d-flex gap-2 border-bottom pb-2 mb-2"><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none select-all">Select all</button><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none clear-all">Clear</button></div><div class="multi-options" id="ie_bandOptions"></div></div></div></div>
     <div class="col"><label class="form-label small mb-1">Style Type</label><div class="dropdown multi-filter" id="style_typeDropdown"><button class="btn btn-sm btn-outline-secondary dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><span id="style_typeLabel">All Style Types</span></button><div class="dropdown-menu p-2 w-100 shadow"><div class="d-flex gap-2 border-bottom pb-2 mb-2"><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none select-all">Select all</button><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none clear-all">Clear</button></div><div class="multi-options" id="style_typeOptions"></div></div></div></div>
     <div class="col"><label class="form-label small mb-1">Learning Day</label><div class="dropdown multi-filter" id="learning_dayDropdown"><button class="btn btn-sm btn-outline-secondary dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><span id="learning_dayLabel">All Learning Days</span></button><div class="dropdown-menu p-2 w-100 shadow"><div class="d-flex gap-2 border-bottom pb-2 mb-2"><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none select-all">Select all</button><button type="button" class="btn btn-sm btn-link p-0 text-decoration-none clear-all">Clear</button></div><div class="multi-options" id="learning_dayOptions"></div></div></div></div>
@@ -80,7 +80,10 @@
       wrapper.className="form-check";
       const input=document.createElement("input");
       input.className="form-check-input"; input.type="checkbox"; input.value=value; input.id=id+"_opt_"+index;
-      input.addEventListener("change",()=>updateMultiLabel(id));
+      input.addEventListener("change",()=>{
+        updateMultiLabel(id);
+        if(id==="season") validateSeason();
+      });
       const label=document.createElement("label");
       label.className="form-check-label w-100"; label.htmlFor=input.id; label.textContent=(id==="learning_day" && value==="D21+")?"20+":value;
       wrapper.append(input,label); container.appendChild(wrapper);
@@ -95,6 +98,16 @@
     const latest=options.find(input=>input.value.trim().toUpperCase()==="HO26") || options[0];
     if(latest) latest.checked=true;
     updateMultiLabel("season");
+  }
+  function validateSeason() {
+    const selected=selectedValues("season");
+    const valid=selected.length>0;
+    el("seasonRequiredHint").style.display=valid?"none":"inline";
+    if(!valid) {
+      el("status").textContent="Please select at least one Quarter / Season.";
+      el("seasonDropdown").querySelector(".dropdown-toggle").focus();
+    }
+    return valid;
   }
   function params() {
     const p = new URLSearchParams();
@@ -143,6 +156,7 @@
     if(!displayRows.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=Math.max(columns.length,1);td.className="text-center text-secondary py-4";td.textContent="No data found";tr.appendChild(td);tbody.appendChild(tr);}
   }
   async function loadReport() {
+    if(!validateSeason()) return;
     el("status").textContent="Loading...";
     el("searchBtn").disabled=true;
     try {
@@ -183,12 +197,16 @@
       } else {
         root.querySelectorAll(".multi-options input").forEach(input=>input.checked=false);
         updateMultiLabel(id);
+        if(id==="season") validateSeason();
       }
     });
   });
   el("searchBtn").addEventListener("click",loadReport);
   el("search").addEventListener("keydown",e=>{if(e.key==="Enter")loadReport();});
-  el("exportBtn").addEventListener("click",()=>{window.location.href=exportUrl+"?"+params().toString();});
+  el("exportBtn").addEventListener("click",()=>{
+    if(!validateSeason()) return;
+    window.location.href=exportUrl+"?"+params().toString();
+  });
   el("resetBtn").addEventListener("click",()=>{
     el("factory").value="";
     multiIds.forEach(id=>{el(id+"Options").querySelectorAll("input").forEach(input=>input.checked=false);});

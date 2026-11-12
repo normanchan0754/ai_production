@@ -89,8 +89,11 @@
   }
   function selectedValues(id) { return checkedValues(id); }
   function selectLatestSeason() {
-    const options=el("seasonOptions").querySelectorAll("input");
-    if(options.length) options[0].checked=true;
+    const options=Array.from(el("seasonOptions").querySelectorAll("input"));
+    options.forEach(input=>input.checked=false);
+    // HO26 is the latest season in the current season cycle.
+    const latest=options.find(input=>input.value.trim().toUpperCase()==="HO26") || options[0];
+    if(latest) latest.checked=true;
     updateMultiLabel("season");
   }
   function params() {
@@ -175,7 +178,12 @@
       root.querySelectorAll(".multi-options input").forEach(input=>input.checked=true);updateMultiLabel(id);
     });
     root.querySelector(".clear-all").addEventListener("click",()=>{
-      root.querySelectorAll(".multi-options input").forEach(input=>input.checked=false);updateMultiLabel(id);
+      if(id==="season") {
+        selectLatestSeason();
+      } else {
+        root.querySelectorAll(".multi-options input").forEach(input=>input.checked=false);
+        updateMultiLabel(id);
+      }
     });
   });
   el("searchBtn").addEventListener("click",loadReport);

@@ -39,7 +39,7 @@
           {% for error in form.season_text.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
         </div>
       </div>
-      <div class="col-12">{% include "ai_production/_aps_field.html" with field=form.F_file %}</div>
+      {# 隱藏文件選擇欄位；保留資料庫中已上傳的 F_file，不影響既有文件。 #}
 
       <div class="col-12">{% include "ai_production/_aps_field.html" with field=form.memo_text %}</div>
     </div>

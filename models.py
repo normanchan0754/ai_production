@@ -99,7 +99,7 @@ class ProductionLineStyle(models.Model):
         verbose_name="IE Rate (%)",
         help_text="以百分比數值儲存，例如 85.50 代表 85.50%。",
     )
-    switch_time = models.IntegerField(default=0, verbose_name="轉款時間")
+    switch_time = models.IntegerField(default=350, verbose_name="轉款系數")
     LINE_PRIORITY = models.IntegerField(default=0, verbose_name="生產優先級")
     optimize = models.BooleanField(default=False, verbose_name="是否參與優化")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="建立時間")

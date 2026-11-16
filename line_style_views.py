@@ -19,9 +19,12 @@ def line_style_page(request):
     seasons = list(orders.exclude(season_text="").values_list("season_text", flat=True).distinct().order_by("season_text"))
     crd_dates = list(orders.exclude(pocrd_date__isnull=True).values_list("pocrd_date", flat=True).distinct().order_by("pocrd_date"))
     buy_dates = list(orders.exclude(buy_date__isnull=True).values_list("buy_date", flat=True).distinct().order_by("buy_date"))
+    customers = list(orders.exclude(customer_text="").values_list("customer_text", flat=True).distinct().order_by("customer_text"))
+    aps_file_id = request.GET.get("aps_file_id", "").strip()
     return render(request, "ai_production/line_style.html", {
         "factory_text": factory, "seasons": seasons,
         "crd_dates": crd_dates, "buy_dates": buy_dates,
+        "customers": customers, "aps_file_id": aps_file_id,
     })
 
 
@@ -78,10 +81,12 @@ def line_style_styles_api(request):
     if not factory:
         return JsonResponse({"rows": []}, json_dumps_params={"ensure_ascii": False})
     season = (request.GET.get("season_text") or "").strip()
+    customer = (request.GET.get("customer_text") or "").strip()
     crd = (request.GET.get("pocrd_date") or "").strip()
     buy = (request.GET.get("buy_date") or "").strip()
-    if factory:
-        qs = qs.filter(fty_text=factory)
+    qs = qs.filter(fty_text=factory)
+    if customer:
+        qs = qs.filter(customer_text=customer)
     if season:
         qs = qs.filter(season_text=season)
     if crd:

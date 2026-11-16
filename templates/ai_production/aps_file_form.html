@@ -191,6 +191,13 @@
       <div class="d-flex gap-2">
         <button id="toggleLineStyleList" class="btn btn-outline-secondary" type="button" title="列表／收起" aria-label="列表／收起"
                 aria-expanded="false" aria-controls="lineStyleListGrid"><span class="visually-hidden">列表／收起</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5 3h9M5 8h9M5 13h9M2 3h.01M2 8h.01M2 13h.01"/></svg></button>
+        <button id="updateCapacitiesButton" class="btn btn-outline-success" type="button"
+                title="UPDATE capacities" aria-label="UPDATE capacities">
+          <span class="visually-hidden">UPDATE capacities</span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 10V2m-3 3 3-3 3 3"/><path d="M2.5 9.5v3A1.5 1.5 0 0 0 4 14h8a1.5 1.5 0 0 0 1.5-1.5v-3"/>
+          </svg>
+        </button>
         <a class="btn btn-outline-primary" title="開啟 LINE_STYLE" aria-label="開啟 LINE_STYLE" href="{% url 'ai_production:line_style' %}?fty_text={{ record.fty_text|urlencode }}&aps_file_id={{ record.pk }}"><span class="visually-hidden">開啟 LINE_STYLE</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2h5v5M14 2 7 9"/><path d="M12 9v4H2V3h4"/></svg></a>
       </div>
     </div>
@@ -285,6 +292,26 @@
 
   const lineStyleToggle = document.getElementById("toggleLineStyleList");
   const lineStyleGrid = document.getElementById("lineStyleListGrid");
+  const updateCapacitiesButton = document.getElementById("updateCapacitiesButton");
+  updateCapacitiesButton.addEventListener("click", async function () {
+    if (!window.confirm("確定更新目前 APS FILE 的 capacities SHEET？\\n第二行欄位名稱會保留，第三行起所有舊資料將被清除並改寫為目前工廠的 LINE_STYLE MODEL 資料。")) return;
+    const button = this;
+    button.disabled = true;
+    try {
+      const response = await fetch("{% url 'ai_production:aps_file_update_capacities' record.pk %}", {
+        method: "POST",
+        headers: {"X-CSRFToken": csrfToken}
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "更新失敗");
+      window.alert(result.message);
+    } catch (error) {
+      window.alert(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   lineStyleToggle.addEventListener("click", function () {
     const expanded = this.getAttribute("aria-expanded") === "true";
     this.setAttribute("aria-expanded", String(!expanded));

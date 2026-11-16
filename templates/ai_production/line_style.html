@@ -82,7 +82,7 @@
       </div></div></div>
   </div>
   <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="lineTable">
-    <thead><tr><th>GROUP / 生產線</th><th>工人人數</th><th>可生產日期</th><th>每小時產能</th><th>每日產能</th><th>加班每日產能</th><th>IE Rate (%)</th><th>轉款時間</th><th>LINE_PRIORITY</th><th>Optimize</th><th>操作</th></tr></thead>
+    <thead><tr><th>GROUP / 生產線</th><th>工人人數</th><th>可生產日期</th><th>每小時產能</th><th>每日產能</th><th>加班每日產能</th><th>IE Rate (%)</th><th>轉款系數</th><th>LINE_PRIORITY</th><th>Optimize</th><th>操作</th></tr></thead>
     <tbody id="lineTbody"><tr><td colspan="11" class="text-center text-secondary py-4">請先選擇上方同款</td></tr></tbody>
   </table></div>
 </section>
@@ -216,7 +216,7 @@
       grace_period:tr.querySelector(".style-grace").value
     }));
     const lineRows=Array.from($("lineTbody").querySelectorAll("tr[data-id]")).map(tr=>({
-      id:Number(tr.dataset.id),line_name:tr.querySelector(".line-name").value,
+      id:Number(tr.dataset.id),line_name:tr.querySelector(".line-name").textContent.trim(),
       workers:tr.querySelector(".line-workers").value,style_available_date:tr.querySelector(".line-date").value,
       capacity_per_hour:tr.querySelector(".line-capacity").value,ie_rate:tr.querySelector(".line-ie").value,
       switch_time:tr.querySelector(".line-switch").value,LINE_PRIORITY:tr.querySelector(".line-priority").value,
@@ -243,18 +243,23 @@
     const q=$("lineSearch").value.trim().toLowerCase(),rows=lines.filter(r=>r.line_name.toLowerCase().includes(q));
     $("lineTbody").innerHTML=rows.map(r=>`
       <tr data-id="${r.id}" class="${(lineReorderEnabled()?"ls-drag ":"")+(newlyAddedLines.has(r.line_name)?"ls-new-line":"")}" draggable="${lineReorderEnabled()?"true":"false"}">
-        <td><span class="me-1 text-secondary">⠿</span><input class="form-control form-control-sm line-name" type="text" maxlength="20" value="${esc(r.line_name)}"></td>
+        <td><div class="d-flex align-items-center gap-2"><span class="line-drag-handle text-secondary" title="拖曳排序">⠿</span><span class="line-name">${esc(r.line_name)}</span></div></td>
         <td><input class="form-control form-control-sm line-workers" type="number" min="0" value="${r.workers}"></td>
-        <td><input class="form-control form-control-sm line-date" type="date" value="${esc(r.style_available_date)}"></td>
-        <td><input class="form-control form-control-sm line-capacity" type="number" min="0" value="${r.capacity_per_hour}"></td>
+        <td><input class="form-control form-control-sm line-date" type="date" value="${esc(r.style_available_date||new Date().toISOString().slice(0,10))}"></td>
+        <td><input class="form-control form-control-sm line-capacity" type="number" min="0" step="0.1" value="${r.capacity_per_hour??"9.9"}"></td>
         <td class="text-end">${r.capacity_per_day}</td><td class="text-end">${r.capacity_per_dayOT}</td>
         <td><input class="form-control form-control-sm line-ie" type="number" min="0" step="0.01" value="${esc(r.ie_rate)}"></td>
-        <td><input class="form-control form-control-sm line-switch" type="number" min="0" value="${r.switch_time}"></td>
+        <td><input class="form-control form-control-sm line-switch" type="number" min="0" value="${r.switch_time??350}"></td>
         <td><input class="form-control form-control-sm line-priority" type="number" min="0" value="${r.LINE_PRIORITY}"></td>
         <td class="text-center"><input class="form-check-input line-optimize" type="checkbox" ${r.optimize?"checked":""}></td>
         <td><button class="btn btn-outline-danger btn-sm delete-line" data-id="${r.id}">刪除</button></td>
       </tr>`).join("")||'<tr><td colspan="11" class="text-center text-secondary py-4">此同款尚未設定產線</td></tr>';
     $("lineTbody").querySelectorAll(".delete-line").forEach(b=>b.addEventListener("click",()=>deleteLine(Number(b.dataset.id))));
+    $("lineTbody").querySelectorAll("input.form-control").forEach(input=>{
+      const selectAll=()=>{try{input.select();}catch(e){}};
+      input.addEventListener("mouseenter",selectAll);
+      input.addEventListener("focus",selectAll);
+    });
     bindLineDrag();
   }
   function bindLineDrag(){

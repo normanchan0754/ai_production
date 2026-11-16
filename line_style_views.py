@@ -316,7 +316,21 @@ def line_style_groups_api(request):
         .values_list("group_text_id", flat=True)
         .distinct().order_by("group_text_id")
     )
-    return JsonResponse({"groups": groups}, json_dumps_params={"ensure_ascii": False})
+    similar = (request.GET.get("Similar_text") or "").strip()
+    PlanERP = apps.get_model("pki", "Plan_erp")
+    old_groups = set(
+        PlanERP.objects.filter(ftyname_text=factory, Similar_text=similar)
+        .exclude(group_text__isnull=True).exclude(group_text="")
+        .values_list("group_text", flat=True).distinct()
+    ) if similar else set()
+    existing_groups = set(
+        _line_queryset(similar).values_list("line_name", flat=True)
+    ) if similar else set()
+    available = [
+        {"name": group, "is_old": group in old_groups}
+        for group in groups if group not in existing_groups
+    ]
+    return JsonResponse({"groups": available}, json_dumps_params={"ensure_ascii": False})
 
 
 @require_POST

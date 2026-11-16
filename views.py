@@ -294,6 +294,8 @@ from .line_style_views import (
     line_style_page,
     line_style_styles_api,
     line_style_save_style_api,
+    line_style_new_styles_api,
+    line_style_add_new_styles_api,
     line_style_lines_api,
     line_style_save_line_api,
     line_style_delete_line_api,

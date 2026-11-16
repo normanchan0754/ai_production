@@ -214,9 +214,9 @@
           window.alert(factory + "：PO_UNPLAN 沒有尚未加入 STYLE 設定的款號。");
           return;
         }
-        const message = factory + " 工廠以下款號尚未加入 STYLE 設定：\\n\\n" +
-          candidates.map((style, index) => (index + 1) + ". " + style).join("\\n") +
-          "\\n\\n是否新增以上全部 " + candidates.length + " 個款號？";
+        const message = factory + " 工廠以下款號尚未加入 STYLE 設定：\n\n" +
+          candidates.map((style, index) => (index + 1) + ". " + style).join("\n") +
+          "\n\n是否新增以上全部 " + candidates.length + " 個款號？";
         if (!window.confirm(message)) return;
         const csrfCookie = document.cookie.split("; ").find(item => item.startsWith("csrftoken="));
         const csrfToken = csrfCookie ? decodeURIComponent(csrfCookie.split("=")[1]) : "";

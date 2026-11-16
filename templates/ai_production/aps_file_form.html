@@ -68,13 +68,9 @@
 工廠：{{ record.fty_text|default:'未設定' }}
 季節：{{ record.season_text|default:'未設定' }}
 排程開始日：{{ record.planstart_date|date:'Y-m-d'|default:'未設定' }}
-
-資料範圍：
-1. PO_erp：只取上述工廠及季節。
-2. PO_erp：同一 MPO 的最新交期必須晚於伺服器今天日期。
-3. Plan_erp：只取排程開始日前的資料，供排程已安排數量計算。
-4. FCS 訂單：依上述季節讀取 Polist 的 FCS 資料。
-5. 物料及款式資料：依上述季節讀取 Material_set、Style_fty_ERP；FOB/IE 資料讀取全部 Style_FOBIE。
+訂單最小量：{{ record.minqty_int|default:'未設定' }}
+訂單最晚貨期：{{ record.pocrd_last_date|date:'Y-m-d'|default:'未設定' }}
+最晚下單日期：{{ record.buydate_last_date|date:'Y-m-d'|default:'未設定' }}
 
 執行方式：重新計算後，先刪除本工廠 POUNPLAN 全部舊資料，再寫入新結果；不會執行 APS，也不會修改 APS Excel。
 

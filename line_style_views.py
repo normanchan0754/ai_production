@@ -114,7 +114,7 @@ def line_style_styles_api(request):
         if buy_month:
             month_start = date.fromisoformat(buy_month + "-01")
             next_month = date(month_start.year + (month_start.month == 12), 1 if month_start.month == 12 else month_start.month + 1, 1)
-            qs = qs.filter(buy_date__gte=month_start, buy_date__lt=next_month)
+            qs = qs.filter(buy_date__lt=next_month)
     except ValueError:
         return JsonResponse({"error": "下單月份格式錯誤"}, status=400)
     aggregates = qs.values("Similar_text").annotate(

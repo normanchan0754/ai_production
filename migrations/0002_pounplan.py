@@ -5,7 +5,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("ai_production", "0001_initial"),
+        ("ai_production", "0003_productionlinestyle"),
     ]
 
     operations = [

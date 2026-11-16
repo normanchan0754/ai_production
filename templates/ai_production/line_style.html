@@ -207,7 +207,7 @@
   }
   async function loadLines(){
     if(!selectedStyle)return;
-    const data=await api(urls.lines+"?Similar_text="+encodeURIComponent(selectedStyle));lines=data.rows||[];renderLines();
+    const data=await api(urls.lines+"?fty_text="+encodeURIComponent($("filterFactory").value)+"&Similar_text="+encodeURIComponent(selectedStyle));lines=data.rows||[];renderLines();
   }
   async function saveAllStyles(){
     const styleRows=Array.from($("styleTbody").querySelectorAll("tr[data-style]")).map(tr=>({
@@ -226,7 +226,7 @@
     }));
     try{
       if(styleRows.length) await api(urls.saveStyle,{method:"POST",body:JSON.stringify({fty_text:$("filterFactory").value,rows:styleRows})});
-      if(lineRows.length) await api(urls.saveLine,{method:"POST",body:JSON.stringify({Similar_text:selectedStyle,rows:lineRows})});
+      if(lineRows.length) await api(urls.saveLine,{method:"POST",body:JSON.stringify({fty_text:$("filterFactory").value,Similar_text:selectedStyle,rows:lineRows})});
       await Promise.all([loadStyles(),loadLines()]);
       hasUnsavedChanges=false;
       alertBox("STYLE 及 LINE 設定已儲存");
@@ -249,13 +249,21 @@
         <td><input class="form-control form-control-sm line-workers" type="number" min="0" value="${r.workers}"></td>
         <td><input class="form-control form-control-sm line-date" type="date" value="${esc(r.style_available_date||new Date().toISOString().slice(0,10))}"></td>
         <td><input class="form-control form-control-sm line-capacity" type="number" min="0" step="0.1" value="${r.capacity_per_hour??"9.9"}"></td>
-        <td class="text-end">${r.capacity_per_day}</td><td class="text-end">${r.capacity_per_dayOT}</td>
+        <td class="text-end line-capacity-day">${r.capacity_per_day}</td><td class="text-end line-capacity-ot">${r.capacity_per_dayOT}</td>
         <td><input class="form-control form-control-sm line-ie" type="number" min="0" step="0.01" value="${esc(r.ie_rate)}"></td>
         <td><input class="form-control form-control-sm line-switch" type="number" min="0" value="${r.switch_time??350}"></td>
           <td class="text-center"><input class="form-check-input line-optimize" type="checkbox" ${r.optimize?"checked":""}></td>
         <td><button class="btn btn-outline-danger btn-sm delete-line" data-id="${r.id}">刪除</button></td>
       </tr>`).join("")||'<tr><td colspan="10" class="text-center text-secondary py-4">此同款尚未設定產線</td></tr>';
     $("lineTbody").querySelectorAll(".delete-line").forEach(b=>b.addEventListener("click",()=>deleteLine(Number(b.dataset.id))));
+    $("lineTbody").querySelectorAll(".line-capacity").forEach(input=>input.addEventListener("blur",()=>{
+      const hourly=Number(input.value);
+      if(!Number.isFinite(hourly)||hourly<0)return;
+      const row=input.closest("tr");
+      row.querySelector(".line-capacity-day").textContent=Math.floor(hourly*8+0.5+1e-9);
+      row.querySelector(".line-capacity-ot").textContent=Math.floor(hourly*9.5+0.5+1e-9);
+      hasUnsavedChanges=true;
+    })));
     $("lineTbody").querySelectorAll("input.form-control").forEach(input=>{
       const selectAll=()=>{try{input.select();}catch(e){}};
       input.addEventListener("mouseenter",selectAll);
@@ -267,7 +275,7 @@
     $("lineTbody").querySelectorAll("tr[data-id]").forEach(tr=>{
       tr.addEventListener("dragstart",e=>{if(!lineReorderEnabled()){e.preventDefault();return;}draggedLine=tr;tr.classList.add("ls-dragging");e.dataTransfer.effectAllowed="move";});
       tr.addEventListener("dragover",e=>{if(!draggedLine||draggedLine===tr)return;e.preventDefault();const rect=tr.getBoundingClientRect();tr.parentNode.insertBefore(draggedLine,e.clientY<rect.top+rect.height/2?tr:tr.nextSibling);});
-      tr.addEventListener("dragend",async()=>{if(!draggedLine)return;draggedLine.classList.remove("ls-dragging");draggedLine=null;const ids=Array.from($("lineTbody").querySelectorAll("tr[data-id]")).map(x=>Number(x.dataset.id));try{await api(urls.reorderLines,{method:"POST",body:JSON.stringify({Similar_text:selectedStyle,ids})});await loadLines();}catch(e){alertBox(e.message,"danger");await loadLines();}});
+      tr.addEventListener("dragend",async()=>{if(!draggedLine)return;draggedLine.classList.remove("ls-dragging");draggedLine=null;const ids=Array.from($("lineTbody").querySelectorAll("tr[data-id]")).map(x=>Number(x.dataset.id));try{await api(urls.reorderLines,{method:"POST",body:JSON.stringify({fty_text:$("filterFactory").value,Similar_text:selectedStyle,ids})});await loadLines();}catch(e){alertBox(e.message,"danger");await loadLines();}});
     });
   }
   function hideGroupPanel(){ $("groupList").innerHTML=""; if(window.bootstrap) bootstrap.Dropdown.getOrCreateInstance($("addLineBtn")).hide(); }
@@ -294,7 +302,7 @@
 
   async function deleteLine(id){
     if(!window.confirm("確定刪除此產線設定？"))return;
-    try{await api(urls.deleteLine,{method:"POST",body:JSON.stringify({id,Similar_text:selectedStyle})});await loadLines();alertBox("產線設定已刪除");}
+    try{await api(urls.deleteLine,{method:"POST",body:JSON.stringify({id,fty_text:$("filterFactory").value,Similar_text:selectedStyle})});await loadLines();alertBox("產線設定已刪除");}
     catch(e){alertBox(e.message,"danger");}
   }
   function syncSeasonFilter(){

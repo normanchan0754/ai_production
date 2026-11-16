@@ -63,8 +63,11 @@ def line_style_save_style_api(request):
     style_text = str(data.get("style_text") or "").strip()
     if not style_text:
         return JsonResponse({"error": "款號不可空白"}, status=400)
-    if not _style_model().objects.filter(style_text=style_text).exists():
-        return JsonResponse({"error": "找不到此款號"}, status=404)
+    if (
+        not _style_model().objects.filter(style_text=style_text).exists()
+        and not StyleSchedulingSetting.objects.filter(style_text=style_text).exists()
+    ):
+        return JsonResponse({"error": "找不到此款號，請先從 PO_UNPLAN 的 NEW 功能新增"}, status=404)
     try:
         ie_value = data.get("IE")
         ie_value = None if ie_value in (None, "") else Decimal(str(ie_value))

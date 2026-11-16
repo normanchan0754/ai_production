@@ -118,8 +118,8 @@
     $("styleTbody").innerHTML=rows.map(r=>`
       <tr data-style="${esc(r.Similar_text)}" class="${selectedStyle===r.Similar_text?"ls-selected":""} ${!r.exists?"ls-new-style":""} ${styleReorderEnabled()?"ls-drag":""}" draggable="${styleReorderEnabled()?"true":"false"}">
         <td>${r.photo_url?'<img class="ls-photo" src="'+esc(r.photo_url)+'" alt="'+esc(r.Similar_text)+'" title="圖片季度：'+esc(r.photo_season)+'">':''}</td>
-        <td><span class="me-1 text-secondary">⠿</span><button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold choose-style">${esc(r.Similar_text)}</button></td>
-
+        <td class="${r.has_line?"ls-style-configured":""}"><span class="me-1 text-secondary">⠿</span><button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold choose-style">${esc(r.Similar_text)}</button></td>
+        <td class="text-center fw-semibold">${Number(r.STYLE_IMPORTANCE||0)}</td>
         <td>${esc((r.old_groups||[]).join(", "))}</td>
         <td>${esc((r.new_groups||[]).join(", "))}</td>
         <td class="text-end">${Number(r.unplan_qty||0).toLocaleString()}</td>

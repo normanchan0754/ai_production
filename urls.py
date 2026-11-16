@@ -5,6 +5,12 @@ app_name = "ai_production"
 
 urlpatterns = [
     path("", views.index, name="index"),
+    path("line-style/", views.line_style_page, name="line_style"),
+    path("line-style/api/styles/", views.line_style_styles_api, name="line_style_styles_api"),
+    path("line-style/api/styles/save/", views.line_style_save_style_api, name="line_style_save_style_api"),
+    path("line-style/api/lines/", views.line_style_lines_api, name="line_style_lines_api"),
+    path("line-style/api/lines/save/", views.line_style_save_line_api, name="line_style_save_line_api"),
+    path("line-style/api/lines/delete/", views.line_style_delete_line_api, name="line_style_delete_line_api"),
     path("aps-files/", views.aps_file_list, name="aps_file_list"),
     path("aps-files/new/", views.aps_file_create, name="aps_file_create"),
     path("aps-files/<int:pk>/", views.aps_file_edit, name="aps_file_edit"),

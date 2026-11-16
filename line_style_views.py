@@ -15,9 +15,6 @@ from .models import POUNPLAN, ProductionLineStyle, StyleSchedulingSetting
 
 def line_style_page(request):
     factory = (request.GET.get("fty_text") or "").strip()
-    orders = POUNPLAN.objects.filter(fty_text=factory) if factory else POUNPLAN.objects.none()
-    seasons = list(orders.exclude(season_text="").values_list("season_text", flat=True).distinct().order_by("season_text"))
-    customers = list(orders.exclude(customer_text="").values_list("customer_text", flat=True).distinct().order_by("customer_text"))
     aps_file_id = request.GET.get("aps_file_id", "").strip()
     crd_month_from = ""
     crd_month_to = ""
@@ -26,11 +23,17 @@ def line_style_page(request):
         try:
             APSFile = apps.get_model("pki", "APS_File")
             aps_record = APSFile.objects.get(pk=int(aps_file_id))
+            # APS FILE 是工廠及預設篩選條件的權威來源，避免重新整理時
+            # URL 參數遺失或不一致，令 01 STYLE API 收到空工廠。
+            factory = (aps_record.fty_text or "").strip()
             crd_month_from = aps_record.planstart_date.strftime("%Y-%m") if aps_record.planstart_date else ""
             crd_month_to = aps_record.pocrd_last_date.strftime("%Y-%m") if aps_record.pocrd_last_date else ""
             buy_month = aps_record.buydate_last_date.strftime("%Y-%m") if aps_record.buydate_last_date else ""
         except (APSFile.DoesNotExist, TypeError, ValueError):
             pass
+    orders = POUNPLAN.objects.filter(fty_text=factory) if factory else POUNPLAN.objects.none()
+    seasons = list(orders.exclude(season_text="").values_list("season_text", flat=True).distinct().order_by("season_text"))
+    customers = list(orders.exclude(customer_text="").values_list("customer_text", flat=True).distinct().order_by("customer_text"))
     return render(request, "ai_production/line_style.html", {
         "factory_text": factory, "seasons": seasons,
         "customers": customers, "aps_file_id": aps_file_id,

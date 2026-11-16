@@ -1,5 +1,7 @@
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
+from django.db.models import Sum
+from django.apps import apps
 from django.views.decorators.http import require_POST
 
 from .forms import APSFileForm, APSFile
@@ -39,9 +41,15 @@ def aps_file_edit(request, pk):
     else:
         form = APSFileForm(instance=record)
 
+    POUNPLAN = apps.get_model("ai_production", "POUNPLAN")
+    unplan_total = POUNPLAN.objects.filter(fty_text=record.fty_text).aggregate(
+        total=Sum("unplanqty_int")
+    )["total"] or 0
+
     return render(request, "ai_production/aps_file_form.html", {
         "form": form,
         "record": record,
+        "unplan_total": unplan_total,
         "is_create": False,
     })
 

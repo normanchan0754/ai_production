@@ -129,7 +129,7 @@ class ProductionLineStyle(models.Model):
         ordering = ["LINE_PRIORITY", "line_name", "id"]
 
     def __str__(self):
-        return f"{self.line_name} - {self.style.style_text}"
+        return f"{self.line_name} - {self.Similar_text or (self.style.style_text if self.style_id else '')}"
 
 class POUNPLAN(models.Model):
     style_text = models.CharField(max_length=30, verbose_name="款號")

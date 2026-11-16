@@ -14,4 +14,9 @@ class Migration(migrations.Migration):
             name='capacity_per_hour',
             field=models.DecimalField(decimal_places=1, default=Decimal('9.9'), max_digits=6, verbose_name='每小時產能'),
         ),
+        migrations.AlterField(
+            model_name='productionlinestyle',
+            name='switch_time',
+            field=models.IntegerField(default=350, verbose_name='轉款系數'),
+        ),
     ]

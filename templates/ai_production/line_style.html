@@ -146,6 +146,7 @@
       </tr>`).join("")||'<tr><td colspan="11" class="text-center text-secondary py-4">沒有符合的 Similar_text</td></tr>';
     $("styleTbody").querySelectorAll(".choose-style").forEach(b=>{
       b.addEventListener("click",()=>selectStyle(b.closest("tr").dataset.style));
+      b.addEventListener("dblclick",()=>{$("lineTable").scrollIntoView({behavior:"smooth",block:"start"});});
       b.addEventListener("contextmenu",e=>{e.preventDefault();showStyleContextMenu(e,b.closest("tr").dataset.style);});
     });
     $("styleTbody").querySelectorAll(".delete-style").forEach(b=>b.addEventListener("click",deleteStyle));

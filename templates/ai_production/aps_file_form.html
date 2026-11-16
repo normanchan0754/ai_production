@@ -261,12 +261,13 @@
   });
 
   const lineStyleDeleteUrl = "{% url 'ai_production:line_style_delete_line_api' %}";
+  const lineStyleFactory = "{{ record.fty_text|escapejs }}";
   const csrfToken = document.querySelector('[name="csrfmiddlewaretoken"]').value;
   lineStyleGrid.querySelectorAll(".delete-line-style").forEach(button => {
     button.addEventListener("click", async function () {
       const row = this.closest("tr");
       const similar = this.dataset.similar || "";
-      if (!window.confirm("確定刪除 LINE_STYLE 記錄？\\n工廠："+{{ record.fty_text|escapejs|json_script:"unused" }}+"\\n同款："+similar+"\\n此操作只刪除這一筆 02 GRID 記錄，不會刪除 POUNPLAN 訂單或 STYLE 設定。")) return;
+      if (!window.confirm("確定刪除 LINE_STYLE 記錄？\\n工廠："+lineStyleFactory+"\\n同款："+similar+"\\n此操作只刪除這一筆 02 GRID 記錄，不會刪除 POUNPLAN 訂單或 STYLE 設定。")) return;
       this.disabled = true;
       try {
         const response = await fetch(lineStyleDeleteUrl, {

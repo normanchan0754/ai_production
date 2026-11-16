@@ -38,7 +38,7 @@
   <div class="row g-2 mb-3">
     <input type="hidden" id="filterFactory" value="{{ factory_text|escape }}">
     <div class="col-6 col-md-2"><label class="form-label small mb-1">客戶</label><select id="filterCustomer" class="form-select form-select-sm"><option value="">全部</option>{% for value in customers %}<option value="{{ value|escape }}">{{ value }}</option>{% endfor %}</select></div>
-    <div class="col-6 col-md-2"><label class="form-label small mb-1">季度</label><select id="filterSeason" class="form-select form-select-sm"><option value="">全部</option>{% for value in seasons %}<option value="{{ value|escape }}">{{ value }}</option>{% endfor %}</select></div>
+    <div class="col-6 col-md-2"><label class="form-label small mb-1">季度</label><select id="filterSeason" class="form-select form-select-sm" multiple size="3" aria-label="季度（可多選）">{% for value in seasons %}<option value="{{ value|escape }}">{{ value }}</option>{% endfor %}</select><div class="form-text small">可按住 Ctrl 多選季度</div></div>
     <div class="col-6 col-md-3"><label class="form-label small mb-1">訂單最晚貨期</label><select id="filterCrd" class="form-select form-select-sm"><option value="">全部</option>{% for value in crd_dates %}<option value='{{ value|date:"Y-m-d" }}'>{{ value|date:"Y-m-d" }}</option>{% endfor %}</select></div>
     <div class="col-6 col-md-3"><label class="form-label small mb-1">最晚下單日期</label><select id="filterBuyDate" class="form-select form-select-sm"><option value="">全部</option>{% for value in buy_dates %}<option value='{{ value|date:"Y-m-d" }}'>{{ value|date:"Y-m-d" }}</option>{% endfor %}</select></div>
     <div class="col-12 col-md-1 d-flex align-items-end"><button id="resetFilters" class="btn btn-sm btn-outline-secondary w-100">重設</button></div>
@@ -97,7 +97,7 @@
   }
   function esc(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
   function styleReorderEnabled(){
-    return !$("styleSearch").value.trim()&&!$("filterCustomer").value&&!$("filterSeason").value&&!$("filterCrd").value&&!$("filterBuyDate").value;
+    return !$("styleSearch").value.trim()&&!$("filterCustomer").value&&!$("filterSeason").selectedOptions.length&&!$("filterCrd").value&&!$("filterBuyDate").value;
   }
   function renderStyles(){
     const q=$("styleSearch").value.trim().toLowerCase();
@@ -127,7 +127,7 @@
     });
   }
   async function loadStyles(){
-    const params=new URLSearchParams({fty_text:$("filterFactory").value,customer_text:$("filterCustomer").value,season_text:$("filterSeason").value,pocrd_date:$("filterCrd").value,buy_date:$("filterBuyDate").value});
+    const params=new URLSearchParams({fty_text:$("filterFactory").value,customer_text:$("filterCustomer").value,pocrd_date:$("filterCrd").value,buy_date:$("filterBuyDate").value});\n    Array.from($("filterSeason").selectedOptions).forEach(option=>params.append("season_text",option.value));
     const data=await api(urls.styles+"?"+params.toString());styles=data.rows||[];renderStyles();
   }
   async function selectStyle(style){
@@ -222,7 +222,7 @@
   }
   $("styleSearch").addEventListener("input",renderStyles);
   ["filterCustomer","filterSeason","filterCrd","filterBuyDate"].forEach(id=>$(id).addEventListener("change",()=>loadStyles().catch(e=>alertBox(e.message,"danger"))));
-  $("resetFilters").addEventListener("click",()=>{["filterCustomer","filterSeason","filterCrd","filterBuyDate"].forEach(id=>$(id).value="");loadStyles().catch(e=>alertBox(e.message,"danger"));});
+  $("resetFilters").addEventListener("click",()=>{["filterCustomer","filterCrd","filterBuyDate"].forEach(id=>$(id).value="");Array.from($("filterSeason").options).forEach(option=>option.selected=false);loadStyles().catch(e=>alertBox(e.message,"danger"));});
   $("saveAllStylesBtn").addEventListener("click",saveAllStyles);
   $("lineSearch").addEventListener("input",renderLines);
   $("addLineBtn").addEventListener("click",showGroups);

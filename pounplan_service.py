@@ -131,9 +131,11 @@ def update_pounplan_from_aps_file(aps_file):
         )
 
     erp_groups = _group_map(
-        Plan_erp.objects.filter(plandate_date__lt=aps_file.planstart_date)
-        .values("mpo_text", "ftytext_text", "group_text"),
-        "ftytext_text",
+        Plan_erp.objects.filter(
+            plandate_date__lt=aps_file.planstart_date,
+            ftyname_text=factory,
+        ).values("mpo_text", "ftyname_text", "group_text"),
+        "ftyname_text",
     )
     fcs_groups = _group_map(
         Fcs_Dialy.objects.filter(

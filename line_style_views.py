@@ -57,7 +57,8 @@ def _latest_photo(similar):
     )
     for item in sorted(candidates, key=_season_sort_key, reverse=True):
         try:
-            if item.photo and item.photo.name and item.photo.storage.exists(item.photo.name):
+            if (item.photo and item.photo.name and item.photo.name.lower() != "user.jpg"
+                    and item.photo.storage.exists(item.photo.name)):
                 return item.photo.url, (item.season_text_id or "")
         except (OSError, ValueError):
             continue

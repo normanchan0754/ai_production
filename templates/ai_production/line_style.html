@@ -68,7 +68,8 @@
     deleteLine:"{% url 'ai_production:line_style_delete_line_api' %}"
   };
   let styles=[], lines=[], seasons=[], selectedStyle="";
-  let styleSort={key:"style_text",dir:1}, lineSort={key:"line_name",dir:1};\n  function sortedRows(rows,sort){return [...rows].sort((a,b)=>{let x=a[sort.key]??"",y=b[sort.key]??"";if(typeof x==="boolean"||typeof y==="boolean"){x=Number(x);y=Number(y);}else if(x!==""&&y!==""&&!Number.isNaN(Number(x))&&!Number.isNaN(Number(y))){x=Number(x);y=Number(y);}else{x=String(x).toLowerCase();y=String(y).toLowerCase();}return (x<y?-1:x>y?1:0)*sort.dir;});}
+  let styleSort={key:"style_text",dir:1}, lineSort={key:"line_name",dir:1};
+  function sortedRows(rows,sort){return [...rows].sort((a,b)=>{let x=a[sort.key]??"",y=b[sort.key]??"";if(typeof x==="boolean"||typeof y==="boolean"){x=Number(x);y=Number(y);}else if(x!==""&&y!==""&&!Number.isNaN(Number(x))&&!Number.isNaN(Number(y))){x=Number(x);y=Number(y);}else{x=String(x).toLowerCase();y=String(y).toLowerCase();}return (x<y?-1:x>y?1:0)*sort.dir;});}
   const $=id=>document.getElementById(id);
   function alertBox(message,kind="success"){
     const el=$("lsAlert");el.className="alert alert-"+kind+" py-2";el.textContent=message;
@@ -179,7 +180,8 @@
   }
 
   $("styleSearch").addEventListener("input",renderStyles);
-  $("styleTable").querySelectorAll("th[data-sort]").forEach(th=>th.addEventListener("click",()=>{const key=th.dataset.sort;styleSort={key,dir:styleSort.key===key?-styleSort.dir:1};renderStyles();}));\n  $("lineTable").querySelectorAll("th[data-sort]").forEach(th=>th.addEventListener("click",()=>{const key=th.dataset.sort;lineSort={key,dir:lineSort.key===key?-lineSort.dir:1};renderLines();}));
+  $("styleTable").querySelectorAll("th[data-sort]").forEach(th=>th.addEventListener("click",()=>{const key=th.dataset.sort;styleSort={key,dir:styleSort.key===key?-styleSort.dir:1};renderStyles();}));
+  $("lineTable").querySelectorAll("th[data-sort]").forEach(th=>th.addEventListener("click",()=>{const key=th.dataset.sort;lineSort={key,dir:lineSort.key===key?-lineSort.dir:1};renderLines();}));
   $("lineSearch").addEventListener("input",renderLines);
   $("addLineBtn").addEventListener("click",addLine);
   $("cancelLineBtn").addEventListener("click",hideEditor);

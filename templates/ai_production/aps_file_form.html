@@ -46,9 +46,22 @@
     <h6 class="fw-bold mb-3">02　訂單範圍</h6>
     <div class="row g-3 align-items-center">
       <div class="col-md-4">
-        <div class="form-check form-switch pt-2">
-          {{ form.updatepo_bool }}
-          <label class="form-check-label fw-semibold" for="{{ form.updatepo_bool.id_for_label }}">{{ form.updatepo_bool.label }}</label>
+        <div class="d-flex align-items-center gap-3 pt-2 flex-wrap">
+          <div class="form-check form-switch mb-0">
+            {{ form.updatepo_bool }}
+            <label class="form-check-label fw-semibold" for="{{ form.updatepo_bool.id_for_label }}">{{ form.updatepo_bool.label }}</label>
+          </div>
+          {% if not is_create %}
+            <button
+              class="btn btn-outline-primary btn-sm"
+              type="submit"
+              formmethod="post"
+              formaction="{% url 'ai_production:aps_file_update_pounplan' record.pk %}"
+              formnovalidate
+              onclick="return confirm('按目前已儲存的 APS FILE 參數，重新建立此工廠全部 POUNPLAN 資料？');">
+              更新訂單
+            </button>
+          {% endif %}
         </div>
         {% for error in form.updatepo_bool.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
       </div>

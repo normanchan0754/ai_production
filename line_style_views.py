@@ -12,7 +12,8 @@ from .models import POUNPLAN, ProductionLineStyle, StyleSchedulingSetting
 
 
 def line_style_page(request):
-    return render(request, "ai_production/line_style.html")
+    factory_text = (request.GET.get("fty_text") or "").strip()
+    return render(request, "ai_production/line_style.html", {"factory_text": factory_text})
 
 
 def _json_body(request):
@@ -28,20 +29,23 @@ def _style_model():
 
 @require_GET
 def line_style_styles_api(request):
-    StyleFty = _style_model()
+    factory_text = (request.GET.get("fty_text") or "").strip()
+    if not factory_text:
+        return JsonResponse({"error": "缺少工廠條件，請從 APS Configuration 進入 LINE_STYLE"}, status=400)
+
     source_styles = set(
-        StyleFty.objects.exclude(style_text__isnull=True)
+        POUNPLAN.objects.filter(fty_text=factory_text)
+        .exclude(style_text__isnull=True)
         .exclude(style_text="")
         .values_list("style_text", flat=True)
         .distinct()
     )
     settings_map = {
         row.style_text: row
-        for row in StyleSchedulingSetting.objects.all()
+        for row in StyleSchedulingSetting.objects.filter(style_text__in=source_styles)
     }
-    all_style_texts = sorted(source_styles | set(settings_map))
     rows = []
-    for style_text in all_style_texts:
+    for style_text in sorted(source_styles):
         setting = settings_map.get(style_text)
         rows.append({
             "style_text": style_text,
@@ -52,22 +56,21 @@ def line_style_styles_api(request):
             "grace_period": setting.grace_period if setting else 0,
             "exists": setting is not None,
         })
-    return JsonResponse({"rows": rows}, json_dumps_params={"ensure_ascii": False})
-
+    return JsonResponse({"factory": factory_text, "rows": rows}, json_dumps_params={"ensure_ascii": False})
 
 @require_POST
 def line_style_save_style_api(request):
     data = _json_body(request)
     if data is None:
         return JsonResponse({"error": "JSON 格式錯誤"}, status=400)
+    factory_text = str(data.get("fty_text") or "").strip()
     style_text = str(data.get("style_text") or "").strip()
+    if not factory_text:
+        return JsonResponse({"error": "缺少工廠條件"}, status=400)
     if not style_text:
         return JsonResponse({"error": "款號不可空白"}, status=400)
-    if (
-        not _style_model().objects.filter(style_text=style_text).exists()
-        and not StyleSchedulingSetting.objects.filter(style_text=style_text).exists()
-    ):
-        return JsonResponse({"error": "找不到此款號，請先從 PO_UNPLAN 的 NEW 功能新增"}, status=404)
+    if not POUNPLAN.objects.filter(fty_text=factory_text, style_text=style_text).exists():
+        return JsonResponse({"error": "此款號不屬於目前工廠的 POUNPLAN"}, status=404)
     try:
         ie_value = data.get("IE")
         ie_value = None if ie_value in (None, "") else Decimal(str(ie_value))

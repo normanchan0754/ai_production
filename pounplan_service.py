@@ -23,6 +23,17 @@ def _safe_value(value, default=None):
     return value
 
 
+def _safe_date(value):
+    """Return a valid Python date; treat placeholders such as NFL as NULL."""
+    value = _safe_value(value)
+    if value is None:
+        return None
+    parsed = pd.to_datetime(value, errors="coerce")
+    if pd.isna(parsed):
+        return None
+    return parsed.date()
+
+
 def _group_map(queryset, factory_field):
     result = {}
     for row in queryset:
@@ -180,7 +191,7 @@ def update_pounplan_from_aps_file(aps_file):
             customer_text=str(_safe_value(row.get("客戶"), "") or "")[:8],
             season_text=str(_safe_value(row.get("季別"), "") or "")[:12],
             crdmon_text=str(_safe_value(row.get("交期年月"), "") or "")[:8],
-            pocrd_date=_safe_value(row.get("最新交期")),
+            pocrd_date=_safe_date(row.get("最新交期")),
             unplanqty_int=int(_safe_value(row.get("未排件数"), 0) or 0),
             dailyqty_int=int(_safe_value(row.get("目標數"), 0) or 0),
             lt_text=str(_safe_value(row.get("天數"), "") or "")[:100],
@@ -190,12 +201,12 @@ def update_pounplan_from_aps_file(aps_file):
             fty_text=row_factory[:20],
             mpo_text=mpo[:20],
             Similar_text=str(_safe_value(row.get("同款"), "") or "")[:50],
-            Material_date=_safe_value(row.get("標准到廠期")),
-            MaterialPO_date=_safe_value(row.get("預計到廠期")),
+            Material_date=_safe_date(row.get("標准到廠期")),
+            MaterialPO_date=_safe_date(row.get("預計到廠期")),
             upplanamt_float=float(_safe_value(row.get("未排FOB"), 0) or 0),
             fobamt_float=float(_safe_value(row.get("訂單FOB"), 0) or 0),
             fob_float=float(_safe_value(row.get("FOBUNIT"), 0) or 0),
-            buy_date=_safe_value(row.get("下單日")),
+            buy_date=_safe_date(row.get("下單日")),
             group_text=erp_groups.get(key, "")[:100],
             fcs_planqty_int=fcs_planned.get(key, 0),
             fcs_unplanqty_int=fcs_original.get(key, 0) - fcs_planned.get(key, 0),

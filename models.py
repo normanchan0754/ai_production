@@ -42,6 +42,7 @@ class StyleSchedulingSetting(models.Model):
         verbose_name="是否正序排產",
     )
     grace_period = models.IntegerField(default=0, verbose_name="寬限期")
+    sort_order = models.PositiveIntegerField(default=0, db_index=True, verbose_name="顯示順序")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="建立時間")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="更新時間")
 
@@ -49,7 +50,7 @@ class StyleSchedulingSetting(models.Model):
         db_table = "ai_production_style_scheduling_setting"
         verbose_name = "款號排程設定"
         verbose_name_plural = verbose_name
-        ordering = ["Similar_text"]
+        ordering = ["sort_order", "Similar_text"]
 
     def __str__(self):
         return self.Similar_text
@@ -65,8 +66,11 @@ class ProductionLineStyle(models.Model):
         "pki.Style_fty",
         on_delete=models.PROTECT,
         related_name="production_line_styles",
+        null=True,
+        blank=True,
         verbose_name="款號",
     )
+    Similar_text = models.CharField(max_length=50, blank=True, default="", db_index=True, verbose_name="同款")
     style_available_date = models.DateField(
         null=True,
         blank=True,
@@ -122,7 +126,7 @@ class ProductionLineStyle(models.Model):
         db_table = "ai_production_line_style"
         verbose_name = "生產線款式產能設定"
         verbose_name_plural = verbose_name
-        ordering = ["line_name", "style__style_text"]
+        ordering = ["LINE_PRIORITY", "line_name", "id"]
 
     def __str__(self):
         return f"{self.line_name} - {self.style.style_text}"

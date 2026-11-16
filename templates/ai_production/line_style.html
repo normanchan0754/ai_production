@@ -341,7 +341,20 @@
   $("cancelGroupBtn").addEventListener("click",hideGroupPanel);
   $("bulkAddBtn").addEventListener("click",bulkAdd);
   syncSeasonFilter();
-  loadStyles().catch(e=>alertBox(e.message,"danger"));
+  loadStyles().then(async()=>{
+    const focusSimilar = new URLSearchParams(window.location.search).get("focus_similar") || "";
+    if (!focusSimilar) return;
+    const target = styles.find(row => row.Similar_text === focusSimilar);
+    if (target) {
+      $("styleSearch").value = focusSimilar;
+      renderStyles();
+      await selectStyle(focusSimilar);
+      const targetRow = $("styleTbody").querySelector('tr[data-style="'+CSS.escape(focusSimilar)+'"]');
+      if (targetRow) targetRow.scrollIntoView({behavior:"smooth",block:"center"});
+    } else {
+      alertBox("找不到指定的款式："+focusSimilar+"；請確認該款仍在目前工廠訂單範圍。","warning");
+    }
+  }).catch(e=>alertBox(e.message,"danger"));
 })();
 </script>
 {% endblock %}

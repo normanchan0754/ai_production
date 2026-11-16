@@ -12,8 +12,9 @@
   .ls-grid-wrap{max-height:65vh;overflow:auto}
   .ls-grid th{position:sticky;top:0;z-index:2;background:#edf2f7;white-space:nowrap}
   .ls-grid td{vertical-align:middle;white-space:nowrap}
-  #styleTable th:nth-child(3),#styleTable th:nth-child(4){width:105px;min-width:105px;max-width:105px}
-  #styleTable td:nth-child(3),#styleTable td:nth-child(4){width:105px;min-width:105px;max-width:105px;white-space:normal;overflow-wrap:anywhere;line-height:1.25;font-size:11px}
+  #styleTable th:nth-child(4),#styleTable th:nth-child(5){width:105px;min-width:105px;max-width:105px}
+  #styleTable td:nth-child(4),#styleTable td:nth-child(5){width:105px;min-width:105px;max-width:105px;white-space:normal;overflow-wrap:anywhere;line-height:1.25;font-size:11px}
+  .ls-style-configured{background:#d1e7dd!important}
   .ls-grid input.form-control{min-width:76px}
   .ls-grid .form-check-input{width:2.2em;height:1.15em}
   .ls-selected{background:#eaf2fb!important}
@@ -37,7 +38,7 @@
 </div>
 <div id="lsAlert" class="alert d-none py-2" role="alert"></div>
 <section class="ap-card p-3 mb-4">
-  <div class="mb-3"><h6 class="fw-bold mb-1">01　STYLE 設定</h6><div class="small text-secondary">工廠：<strong class="text-primary">{{ factory_text|default:"未指定" }}</strong>；同款以 Similar_text 合併；拖曳款號可調整顯示順序。</div></div>
+  <div class="mb-3"><h6 class="fw-bold mb-1">01　STYLE 設定</h6><div class="small text-secondary">工廠：<strong class="text-primary">{{ factory_text|default:"未指定" }}</strong>；同款以 Similar_text 合併；拖曳款號可互換 IMPORTANCE 值。</div></div>
   <div class="row g-2 mb-3 align-items-end">
     <input type="hidden" id="filterFactory" value="{{ factory_text|escape }}">
     <div class="col-6 col-md-2"><label class="form-label small mb-1">客戶</label><select id="filterCustomer" class="form-select form-select-sm"><option value="">全部</option>{% for value in customers %}<option value="{{ value|escape }}">{{ value }}</option>{% endfor %}</select></div>
@@ -52,10 +53,10 @@
     <div class="col-6 col-md-2"><label class="form-label small mb-1">最晚下單月份</label><input id="filterBuyMonth" type="month" class="form-control form-control-sm" value="{{ buy_month }}"></div>
     <div class="col-6 col-md-2"><button id="resetFilters" class="btn btn-sm btn-outline-secondary w-100">重設</button></div>
   </div>
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><div class="ls-toolbar"><input id="styleSearch" class="form-control form-control-sm" placeholder="搜尋 Similar_text"><span id="styleCount" class="small text-secondary"></span></div><span class="small text-secondary">拖曳排序只在未套用篩選時啟用</span></div>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><div class="ls-toolbar"><input id="styleSearch" class="form-control form-control-sm" placeholder="搜尋 Similar_text"><span id="styleCount" class="small text-secondary"></span></div><span class="small text-secondary">拖曳款號可互換 IMP 值（篩選時只互換畫面內款號）</span></div>
   <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="styleTable">
-    <thead><tr><th>pic</th><th>STYLE ↕</th><th>Old Group</th><th>FCS GROUP</th><th class="text-end">QTY</th><th>IE</th><th>IMPORTANCE</th><th>IS_CAPACITY</th><th>IS_ASC</th><th>DELAY</th><th></th></tr></thead>
-    <tbody id="styleTbody"><tr><td colspan="11" class="text-center text-secondary py-4">載入中…</td></tr></tbody>
+    <thead><tr><th>pic</th><th>STYLE ↕</th><th>IMP</th><th>Old Group</th><th>FCS GROUP</th><th class="text-end">QTY</th><th>IE</th><th>IMPORTANCE</th><th>IS_CAPACITY</th><th>IS_ASC</th><th>DELAY</th><th></th></tr></thead>
+    <tbody id="styleTbody"><tr><td colspan="12" class="text-center text-secondary py-4">載入中…</td></tr></tbody>
   </table></div>
 </section>
 <section class="ap-card p-3">
@@ -95,7 +96,7 @@
     groups:"{% url 'ai_production:line_style_groups_api' %}",
     bulkAdd:"{% url 'ai_production:line_style_bulk_add_lines_api' %}"
   };
-  let styles=[],lines=[],selectedStyle="",draggedStyle=null,draggedLine=null;
+  let styles=[],lines=[],selectedStyle="",draggedStyle=null,dropTargetStyle=null,draggedLine=null;
   let hasUnsavedChanges=false,allowLeave=false;
   const newlyAddedLines=new Set();
   const $=id=>document.getElementById(id);
@@ -109,9 +110,7 @@
     const data=await response.json();if(!response.ok)throw new Error(data.error||"操作失敗");return data;
   }
   function esc(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-  function styleReorderEnabled(){
-    return !$("styleSearch").value.trim()&&!$("filterCustomer").value&&!Array.from(document.querySelectorAll(".season-option:checked")).length&&!$("filterCrdFrom").value&&!$("filterCrdTo").value&&!$("filterBuyMonth").value;
-  }
+  function styleReorderEnabled(){return true;}
   function renderStyles(){
     const q=$("styleSearch").value.trim().toLowerCase();
     const rows=styles.filter(r=>r.Similar_text.toLowerCase().includes(q));
@@ -130,16 +129,33 @@
         <td class="text-center"><input class="form-check-input style-ascending" type="checkbox" ${r.IS_ASCENDING?"checked":""}></td>
         <td><input class="form-control form-control-sm style-grace" type="number" min="0" step="1" value="${r.grace_period}"></td>
         <td><button type="button" class="btn btn-outline-danger btn-sm delete-style">刪除</button></td>
-      </tr>`).join("")||'<tr><td colspan="11" class="text-center text-secondary py-4">沒有符合的 Similar_text</td></tr>';
+      </tr>`).join("")||'<tr><td colspan="12" class="text-center text-secondary py-4">沒有符合的 Similar_text</td></tr>';
     $("styleTbody").querySelectorAll(".choose-style").forEach(b=>b.addEventListener("click",()=>selectStyle(b.closest("tr").dataset.style)));
     $("styleTbody").querySelectorAll(".delete-style").forEach(b=>b.addEventListener("click",deleteStyle));
     bindStyleDrag();
   }
   function bindStyleDrag(){
     $("styleTbody").querySelectorAll("tr[data-style]").forEach(tr=>{
-      tr.addEventListener("dragstart",e=>{if(!styleReorderEnabled()){e.preventDefault();return;}draggedStyle=tr;tr.classList.add("ls-dragging");e.dataTransfer.effectAllowed="move";});
-      tr.addEventListener("dragover",e=>{if(!draggedStyle||draggedStyle===tr)return;e.preventDefault();const rect=tr.getBoundingClientRect();tr.parentNode.insertBefore(draggedStyle,e.clientY<rect.top+rect.height/2?tr:tr.nextSibling);});
-      tr.addEventListener("dragend",async()=>{if(!draggedStyle)return;draggedStyle.classList.remove("ls-dragging");draggedStyle=null;const items=Array.from($("styleTbody").querySelectorAll("tr[data-style]")).map(x=>x.dataset.style);try{await api(urls.reorderStyles,{method:"POST",body:JSON.stringify({items})});styles.sort((a,b)=>items.indexOf(a.Similar_text)-items.indexOf(b.Similar_text));}catch(e){alertBox(e.message,"danger");await loadStyles();}});
+      tr.addEventListener("dragstart",e=>{
+        draggedStyle=tr;dropTargetStyle=null;tr.classList.add("ls-dragging");e.dataTransfer.effectAllowed="move";
+      });
+      tr.addEventListener("dragover",e=>{
+        if(!draggedStyle||draggedStyle===tr)return;
+        e.preventDefault();dropTargetStyle=tr;tr.classList.add("ls-drop-target");
+      });
+      tr.addEventListener("dragleave",()=>tr.classList.remove("ls-drop-target"));
+      tr.addEventListener("drop",e=>{e.preventDefault();dropTargetStyle=tr;});
+      tr.addEventListener("dragend",async()=>{
+        if(!draggedStyle)return;
+        const dragged=draggedStyle.dataset.style,target=dropTargetStyle&&dropTargetStyle.dataset.style;
+        draggedStyle.classList.remove("ls-dragging");$("styleTbody").querySelectorAll(".ls-drop-target").forEach(x=>x.classList.remove("ls-drop-target"));
+        draggedStyle=null;dropTargetStyle=null;
+        if(!target||dragged===target)return;
+        try{
+          await api(urls.reorderStyles,{method:"POST",body:JSON.stringify({dragged,target,fty_text:$("filterFactory").value})});
+          await loadStyles();
+        }catch(e){alertBox(e.message,"danger");await loadStyles();}
+      });
     });
   }
   async function loadStyles(){

@@ -58,10 +58,15 @@
     <div class="col-6 col-md-2"><label class="form-label small mb-1">最晚貨期月份</label><input id="filterCrdTo" type="month" class="form-control form-control-sm" value="{{ crd_month_to }}"></div>
     <div class="col-6 col-md-2"><label class="form-label small mb-1">最晚下單月份</label><input id="filterBuyMonth" type="month" class="form-control form-control-sm" value="{{ buy_month }}"></div>
     <div class="col-6 col-md-2"><input id="styleSearch" class="form-control form-control-sm" placeholder="搜尋 STYLE"></div>
-    <div class="col-6 col-md-2"><div class="form-check form-switch mt-3"><input id="filterUnassigned" class="form-check-input" type="checkbox" role="switch"><label class="form-check-label small" for="filterUnassigned">未指定 02 GROUP</label></div></div>
   </div>
   <div class="d-flex justify-content-between align-items-center mb-2">
-    <span id="styleCount" class="small text-secondary"></span>
+    <div class="d-flex align-items-center flex-wrap gap-2">
+      <span id="styleCount" class="small text-secondary"></span>
+      <div class="form-check form-switch mb-0">
+        <input id="filterUnassigned" class="form-check-input" type="checkbox" role="switch">
+        <label class="form-check-label small" for="filterUnassigned">未指定 02 GROUP</label>
+      </div>
+    </div>
     <span class="small text-secondary text-end">拖曳款號可互換 IMP 值（篩選時只互換畫面內款號）</span>
   </div>
   <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="styleTable">

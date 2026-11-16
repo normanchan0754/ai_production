@@ -352,8 +352,15 @@ def line_style_delete_style_api(request):
     similar = str(data.get("Similar_text") or "").strip()
     if not similar:
         return JsonResponse({"error": "缺少 Similar_text"}, status=400)
-    deleted, _ = StyleSchedulingSetting.objects.filter(Similar_text=similar).delete()
-    return JsonResponse({"ok": True, "deleted": deleted, "message": f"{similar} 的 STYLE 設定已刪除；POUNPLAN 訂單資料保留"})
+    with transaction.atomic():
+        deleted_lines, _ = _line_queryset(similar).delete()
+        deleted_settings, _ = StyleSchedulingSetting.objects.filter(Similar_text=similar).delete()
+    return JsonResponse({
+        "ok": True,
+        "deleted_lines": deleted_lines,
+        "deleted_settings": deleted_settings,
+        "message": f"{similar} 的 STYLE 設定及 02 LINE 資料已刪除；POUNPLAN 訂單資料保留",
+    })
 
 
 @require_GET

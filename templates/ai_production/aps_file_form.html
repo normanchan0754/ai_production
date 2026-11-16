@@ -175,7 +175,7 @@
         <div class="fw-semibold">LINE_STYLE 設定</div>
         <div class="small text-secondary">維護款號層級排程參數及各季節生產線產能配置。</div>
       </div>
-      <a class="btn btn-outline-primary" href="{% url 'ai_production:line_style' %}">開啟 LINE_STYLE</a>
+      <a class="btn btn-outline-primary" href="{% url 'ai_production:line_style' %}?fty_text={{ record.fty_text|urlencode }}">開啟 LINE_STYLE</a>
     </div>
   </div>
   <div class="d-flex justify-content-between align-items-center gap-2">

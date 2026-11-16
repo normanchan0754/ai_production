@@ -189,9 +189,9 @@
         alertBox("PO_UNPLAN 沒有尚未加入 STYLE GRID 的款號。","info");
         return;
       }
-      const message="以下款號存在於 PO_UNPLAN，但尚未加入 STYLE GRID：\\n\\n"+
-        candidates.map((style,i)=>(i+1)+". "+style).join("\\n")+
-        "\\n\\n是否新增以上全部 "+candidates.length+" 個款號？";
+      const message="以下款號存在於 PO_UNPLAN，但尚未加入 STYLE GRID：\n\n"+
+        candidates.map((style,i)=>(i+1)+". "+style).join("\n")+
+        "\n\n是否新增以上全部 "+candidates.length+" 個款號？";
       if(!window.confirm(message))return;
       const result=await api(urls.addNewStyles,{method:"POST",body:JSON.stringify({styles:candidates})});
       await loadStyles();

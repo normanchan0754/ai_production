@@ -39,17 +39,17 @@
 <div id="line-style-page">
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
   <div><div class="small text-primary fw-bold text-uppercase mb-1">Configuration</div><h3 class="fw-bold mb-1">LINE_STYLE 維護</h3><div class="text-secondary">依工廠、客戶、季度、貨期月份及最晚下單日期篩選。</div></div>
-  <a id="returnApsConfig" class="btn btn-outline-secondary btn-sm" href="{% if aps_file_id %}{% url 'ai_production:aps_file_edit' aps_file_id %}{% else %}{% url 'ai_production:aps_file_list' %}{% endif %}">返回 APS Configuration</a>
+  <a id="returnApsConfig" class="btn btn-outline-secondary btn-sm" title="返回 APS Configuration" aria-label="返回 APS Configuration" href="{% if aps_file_id %}{% url 'ai_production:aps_file_edit' aps_file_id %}{% else %}{% url 'ai_production:aps_file_list' %}{% endif %}"><span class="visually-hidden">返回 APS Configuration</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5M5 8h9"/></svg></a>
 </div>
 <div id="lsAlert" class="alert d-none py-2" role="alert"></div>
-<div id="styleContextMenu" class="ls-style-menu d-none"><button type="button" data-action="top">MOVE TO TOP</button><button type="button" data-action="bottom">MOVE TO BOTTOM</button></div>
+<div id="styleContextMenu" class="ls-style-menu d-none"><button type="button" data-action="top" title="移至最前" aria-label="移至最前"><span class="visually-hidden">移至最前</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 5-5 5 5"/></svg></button><button type="button" data-action="bottom" title="移至最後" aria-label="移至最後"><span class="visually-hidden">移至最後</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 5 5 5-5"/></svg></button></div>
 <section class="ap-card p-3 mb-4">
   <div class="mb-3"><h6 class="fw-bold mb-1">01　STYLE 設定</h6><div class="small text-secondary">工廠：<strong class="text-primary">{{ factory_text|default:"未指定" }}</strong>；同款以 Similar_text 合併；拖曳款號可互換 IMPORTANCE 值。</div></div>
   <div class="row g-2 mb-3 align-items-end">
     <input type="hidden" id="filterFactory" value="{{ factory_text|escape }}">
     <div class="col-6 col-md-2"><label class="form-label small mb-1">客戶</label><select id="filterCustomer" class="form-select form-select-sm"><option value="">全部</option>{% for value in customers %}<option value="{{ value|escape }}">{{ value }}</option>{% endfor %}</select></div>
     <div class="col-6 col-md-2"><label class="form-label small mb-1">季度</label><div class="dropdown">
-      <button id="filterSeasonBtn" class="btn btn-sm btn-outline-secondary dropdown-toggle w-100 text-start" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside">全部季度</button>
+      <button id="filterSeasonBtn" class="btn btn-sm btn-outline-secondary dropdown-toggle w-100 text-start" type="button" title="篩選季度" aria-label="篩選季度" data-bs-toggle="dropdown" data-bs-auto-close="outside"><span class="visually-hidden">篩選季度</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h12L9 8v5l-2-1V8z"/></svg> <span class="filter-season-label">全部季度</span></button>
       <div class="dropdown-menu p-2 shadow" style="min-width:190px;max-height:260px;overflow-y:auto">
         <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="seasonSelectAll" checked><label class="form-check-label small" for="seasonSelectAll">全部季度</label></div><hr class="my-1">
         {% for value in seasons %}<div class="form-check"><input class="form-check-input season-option" type="checkbox" value="{{ value|escape }}" id="season_{{ forloop.counter }}"><label class="form-check-label small" for="season_{{ forloop.counter }}">{{ value }}</label></div>{% endfor %}
@@ -81,11 +81,11 @@
       <img id="selectedStylePhoto" class="ls-photo d-none" alt="選取款號相片">
     </div>
     <div class="ls-toolbar"><input id="lineSearch" class="form-control form-control-sm" placeholder="搜尋產線" disabled><div class="dropdown">
-      <button id="addLineBtn" class="btn btn-sm btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" disabled>＋ 新增產線</button>
+      <button id="addLineBtn" class="btn btn-sm btn-primary dropdown-toggle" type="button" title="新增產線" aria-label="新增產線" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" disabled><span class="visually-hidden">新增產線</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 2v12M2 8h12"/></svg></button>
       <div id="groupPanel" class="dropdown-menu dropdown-menu-end p-3 shadow" style="min-width:280px;max-height:55vh;overflow-y:auto">
         <div class="d-flex justify-content-between align-items-center gap-2 mb-2"><strong>選擇 GROUP</strong><span id="groupFactoryLabel" class="small text-secondary"></span></div>
         <div id="groupList" class="ls-group-list mb-3"></div>
-        <div class="d-flex justify-content-end gap-2"><button type="button" id="cancelGroupBtn" class="btn btn-sm btn-outline-secondary">取消</button><button type="button" id="bulkAddBtn" class="btn btn-sm btn-primary">批量新增</button></div>
+        <div class="d-flex justify-content-end gap-2"><button type="button" id="cancelGroupBtn" class="btn btn-sm btn-outline-secondary" title="取消" aria-label="取消"><span class="visually-hidden">取消</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m3 3 10 10M13 3 3 13"/></svg></button><button type="button" id="bulkAddBtn" class="btn btn-sm btn-primary" title="批量新增" aria-label="批量新增"><span class="visually-hidden">批量新增</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 2v12M2 8h12"/></svg></button></div>
       </div></div></div>
   </div>
   <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="lineTable">
@@ -93,7 +93,7 @@
     <tbody id="lineTbody"><tr><td colspan="10" class="text-center text-secondary py-4">請先選擇上方同款</td></tr></tbody>
   </table></div>
 </section>
-<div class="d-flex justify-content-end mt-4 mb-4"><button id="saveAllStylesBtn" class="btn btn-primary px-5">SAVE</button></div>
+<div class="d-flex justify-content-end mt-4 mb-4"><button id="saveAllStylesBtn" class="btn btn-primary" title="儲存" aria-label="儲存"><span class="visually-hidden">儲存</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2h10l2 2v10H2z"/><path d="M5 2v4h6V2M5 14V9h6v5"/></svg></button></div>
 </div>
 {% endblock %}
 {% block extra_js %}
@@ -142,7 +142,7 @@
         <td><input class="form-control form-control-sm style-grace" type="number" min="0" step="1" value="${r.grace_period}"></td>
         <td class="text-center"><input class="form-check-input style-capacity" type="checkbox" ${r.IS_CAPACITY_PRIORITY?"checked":""}></td>
         <td class="text-center"><input class="form-check-input style-ascending" type="checkbox" ${r.IS_ASCENDING?"checked":""}></td>
-        <td><button type="button" class="btn btn-outline-danger btn-sm delete-style">刪除</button></td>
+        <td><button type="button" class="btn btn-outline-danger btn-sm delete-style" title="刪除 STYLE" aria-label="刪除 STYLE"><span class="visually-hidden">刪除 STYLE</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h12M6 4V2h4v2m-6 0 1 10h6l1-10M7 7v4m2-4v4"/></svg></button></td>
       </tr>`).join("")||'<tr><td colspan="11" class="text-center text-secondary py-4">沒有符合的 Similar_text</td></tr>';
     $("styleTbody").querySelectorAll(".choose-style").forEach(b=>{
       b.addEventListener("click",()=>selectStyle(b.closest("tr").dataset.style));
@@ -259,7 +259,7 @@
         <td><input class="form-control form-control-sm line-ie" type="number" min="0" step="0.01" value="${esc(r.ie_rate)}"></td>
         <td><input class="form-control form-control-sm line-switch" type="number" min="0" value="${r.switch_time??350}"></td>
           <td class="text-center"><input class="form-check-input line-optimize" type="checkbox" ${r.optimize?"checked":""}></td>
-        <td><button class="btn btn-outline-danger btn-sm delete-line" data-id="${r.id}">刪除</button></td>
+        <td><button class="btn btn-outline-danger btn-sm delete-line" data-id="${r.id}" title="刪除產線" aria-label="刪除產線"><span class="visually-hidden">刪除產線</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h12M6 4V2h4v2m-6 0 1 10h6l1-10M7 7v4m2-4v4"/></svg></button></td>
       </tr>`).join("")||'<tr><td colspan="10" class="text-center text-secondary py-4">此同款尚未設定產線</td></tr>';
     $("lineTbody").querySelectorAll(".delete-line").forEach(b=>b.addEventListener("click",()=>deleteLine(Number(b.dataset.id))));
     $("lineTbody").querySelectorAll(".line-capacity").forEach(input=>input.addEventListener("blur",()=>{
@@ -315,7 +315,7 @@
     const checks=Array.from(document.querySelectorAll(".season-option"));
     const selected=checks.filter(x=>x.checked);
     $("seasonSelectAll").checked=selected.length===0||selected.length===checks.length;
-    $("filterSeasonBtn").textContent=selected.length===0||selected.length===checks.length?"全部季度":selected.length+" 個季度";
+    $("filterSeasonBtn").querySelector(".filter-season-label").textContent=selected.length===0||selected.length===checks.length?"全部季度":selected.length+" 個季度";
   }
   $("seasonSelectAll").addEventListener("change",()=>{document.querySelectorAll(".season-option").forEach(x=>x.checked=$("seasonSelectAll").checked);syncSeasonFilter();loadStyles().catch(e=>alertBox(e.message,"danger"));});
   document.querySelectorAll(".season-option").forEach(x=>x.addEventListener("change",()=>{syncSeasonFilter();loadStyles().catch(e=>alertBox(e.message,"danger"));}));

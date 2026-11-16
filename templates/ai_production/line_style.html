@@ -117,7 +117,9 @@
       <tr data-style="${esc(r.Similar_text)}" class="${selectedStyle===r.Similar_text?"ls-selected":""} ${!r.exists?"ls-new-style":""} ${styleReorderEnabled()?"ls-drag":""}" draggable="${styleReorderEnabled()?"true":"false"}">
         <td><span class="me-1 text-secondary">⠿</span><button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold choose-style">${esc(r.Similar_text)}</button></td>
         <td>${r.photo_url?'<img class="ls-photo" src="'+esc(r.photo_url)+'" alt="'+esc(r.Similar_text)+'" title="圖片季度：'+esc(r.photo_season)+'">':''}</td>
-        <td>${esc((r.old_groups||[]).join(", "))}</td>\n        <td>${esc((r.new_groups||[]).join(", "))}</td>\n        <td class="text-end">${Number(r.unplan_qty||0).toLocaleString()}</td>
+        <td>${esc((r.old_groups||[]).join(", "))}</td>
+        <td>${esc((r.new_groups||[]).join(", "))}</td>
+        <td class="text-end">${Number(r.unplan_qty||0).toLocaleString()}</td>
         <td><input class="form-control form-control-sm style-ie" type="number" min="0" step="0.01" value="${esc(r.IE)}" placeholder="—"></td>
         <td><input class="form-control form-control-sm style-importance" type="number" min="0" step="1" value="${r.STYLE_IMPORTANCE}"></td>
         <td class="text-center"><input class="form-check-input style-capacity" type="checkbox" ${r.IS_CAPACITY_PRIORITY?"checked":""}></td>
@@ -137,7 +139,8 @@
     });
   }
   async function loadStyles(){
-    const params=new URLSearchParams({fty_text:$("filterFactory").value,customer_text:$("filterCustomer").value,crd_month_from:$("filterCrdFrom").value,crd_month_to:$("filterCrdTo").value,buy_month:$("filterBuyMonth").value});\n    Array.from(document.querySelectorAll(".season-option:checked")).forEach(option=>params.append("season_text",option.value));
+    const params=new URLSearchParams({fty_text:$("filterFactory").value,customer_text:$("filterCustomer").value,crd_month_from:$("filterCrdFrom").value,crd_month_to:$("filterCrdTo").value,buy_month:$("filterBuyMonth").value});
+    Array.from(document.querySelectorAll(".season-option:checked")).forEach(option=>params.append("season_text",option.value));
     const data=await api(urls.styles+"?"+params.toString());styles=data.rows||[];renderStyles();
   }
   async function selectStyle(style){
@@ -246,7 +249,8 @@
   $("addLineBtn").addEventListener("click",showGroups);
   $("cancelGroupBtn").addEventListener("click",hideGroupPanel);
   $("bulkAddBtn").addEventListener("click",bulkAdd);
-  syncSeasonFilter();\n  loadStyles().catch(e=>alertBox(e.message,"danger"));
+  syncSeasonFilter();
+  loadStyles().catch(e=>alertBox(e.message,"danger"));
 })();
 </script>
 {% endblock %}

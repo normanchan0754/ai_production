@@ -1,0 +1,55 @@
+from django.contrib import messages
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
+
+from .forms import APSFileForm, APSFile
+
+
+def aps_file_list(request):
+    records = APSFile.objects.all().order_by("plan_text", "pk")
+    return render(request, "ai_production/aps_file_list.html", {
+        "records": records,
+    })
+
+
+def aps_file_create(request):
+    if request.method == "POST":
+        form = APSFileForm(request.POST, request.FILES)
+        if form.is_valid():
+            record = form.save()
+            messages.success(request, f"APS FILE「{record.plan_text}」已建立。")
+            return redirect("ai_production:aps_file_edit", pk=record.pk)
+    else:
+        form = APSFileForm()
+
+    return render(request, "ai_production/aps_file_form.html", {
+        "form": form,
+        "is_create": True,
+    })
+
+
+def aps_file_edit(request, pk):
+    record = get_object_or_404(APSFile, pk=pk)
+    if request.method == "POST":
+        form = APSFileForm(request.POST, request.FILES, instance=record)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "APS FILE 已儲存。")
+            return redirect("ai_production:aps_file_edit", pk=record.pk)
+    else:
+        form = APSFileForm(instance=record)
+
+    return render(request, "ai_production/aps_file_form.html", {
+        "form": form,
+        "record": record,
+        "is_create": False,
+    })
+
+
+@require_POST
+def aps_file_delete(request, pk):
+    record = get_object_or_404(APSFile, pk=pk)
+    name = record.plan_text
+    record.delete()
+    messages.success(request, f"APS FILE「{name}」已刪除。")
+    return redirect("ai_production:aps_file_list")

@@ -3,7 +3,7 @@ import pandas as pd
 from django.apps import apps
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.utils import timezone
+from datetime import date
 
 
 def _dataframe(queryset):
@@ -63,7 +63,7 @@ def update_pounplan_from_aps_file(aps_file):
         raise ValidationError("APS FILE 缺少排程開始日期。")
 
     firstday = pd.to_datetime(aps_file.planstart_date)
-    today = timezone.localdate()
+    today = date.today()
 
     df_plan = _dataframe(
         Plan_erp.objects.filter(plandate_date__lt=aps_file.planstart_date).values()

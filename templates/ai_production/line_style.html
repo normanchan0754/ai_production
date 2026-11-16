@@ -29,9 +29,9 @@
 </div>
 <div id="lsAlert" class="alert d-none py-2" role="alert"></div>
 <section class="ap-card p-3 mb-4">
-  <div class="mb-3"><h6 class="fw-bold mb-1">01　STYLE 設定</h6><div class="small text-secondary">同款以 Similar_text 合併；拖曳款號可調整顯示順序。</div></div>
+  <div class="mb-3"><h6 class="fw-bold mb-1">01　STYLE 設定</h6><div class="small text-secondary">工廠：<strong class="text-primary">{{ factory_text|default:"未指定" }}</strong>；同款以 Similar_text 合併；拖曳款號可調整顯示順序。</div></div>
   <div class="row g-2 mb-3">
-    <div class="col-6 col-md-3"><label class="form-label small mb-1">工廠</label><select id="filterFactory" class="form-select form-select-sm"><option value="">全部</option>{% for value in factories %}<option value="{{ value|escape }}">{{ value }}</option>{% endfor %}</select></div>
+    <input type="hidden" id="filterFactory" value="{{ factory_text|escape }}">
     <div class="col-6 col-md-2"><label class="form-label small mb-1">季度</label><select id="filterSeason" class="form-select form-select-sm"><option value="">全部</option>{% for value in seasons %}<option value="{{ value|escape }}">{{ value }}</option>{% endfor %}</select></div>
     <div class="col-6 col-md-3"><label class="form-label small mb-1">訂單最晚貨期</label><select id="filterCrd" class="form-select form-select-sm"><option value="">全部</option>{% for value in crd_dates %}<option value='{{ value|date:"Y-m-d" }}'>{{ value|date:"Y-m-d" }}</option>{% endfor %}</select></div>
     <div class="col-6 col-md-3"><label class="form-label small mb-1">最晚下單日期</label><select id="filterBuyDate" class="form-select form-select-sm"><option value="">全部</option>{% for value in buy_dates %}<option value='{{ value|date:"Y-m-d" }}'>{{ value|date:"Y-m-d" }}</option>{% endfor %}</select></div>
@@ -46,29 +46,13 @@
 <section class="ap-card p-3">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div><h6 class="fw-bold mb-1">02　LINE 設定</h6><div class="small text-secondary">選取同款：<strong id="selectedStyle" class="text-primary">尚未選擇</strong></div></div>
-    <div class="ls-toolbar"><input id="lineSearch" class="form-control form-control-sm" placeholder="搜尋產線" disabled><button id="addLineBtn" class="btn btn-sm btn-primary" disabled>＋ 新增產線</button></div>
-  </div>
-  <div id="groupPanel" class="border rounded p-3 mb-3 d-none">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><strong>選擇工廠 GROUP</strong><span id="groupFactoryLabel" class="small text-secondary"></span></div>
-    <div id="groupList" class="ls-group-list mb-3"></div>
-    <div class="d-flex justify-content-end gap-2"><button type="button" id="cancelGroupBtn" class="btn btn-sm btn-outline-secondary">取消</button><button type="button" id="bulkAddBtn" class="btn btn-sm btn-primary">批量新增</button></div>
-  </div>
-  <div id="lineEditor" class="border rounded p-3 mb-3 d-none bg-light">
-    <div class="fw-semibold mb-2">編輯產線設定</div>
-    <form id="lineForm">
-      <input type="hidden" id="lineId">
-      <div class="row g-2">
-        <div class="col-6 col-md-2"><label class="form-label">GROUP / 生產線</label><input id="lineName" class="form-control form-control-sm" maxlength="20" required></div>
-        <div class="col-6 col-md-1"><label class="form-label">工人人數</label><input id="workers" type="number" min="0" class="form-control form-control-sm" value="0"></div>
-        <div class="col-6 col-md-2"><label class="form-label">款式可生產日期</label><input id="availableDate" type="date" class="form-control form-control-sm"></div>
-        <div class="col-6 col-md-1"><label class="form-label">每小時產能</label><input id="capacityHour" type="number" min="0" class="form-control form-control-sm" value="0"></div>
-        <div class="col-6 col-md-1"><label class="form-label">IE Rate (%)</label><input id="ieRate" type="number" min="0" step="0.01" class="form-control form-control-sm" value="0"></div>
-        <div class="col-6 col-md-1"><label class="form-label">轉款時間</label><input id="switchTime" type="number" min="0" class="form-control form-control-sm" value="0"></div>
-        <div class="col-6 col-md-1"><label class="form-label">LINE_PRIORITY</label><input id="linePriority" type="number" min="0" class="form-control form-control-sm" value="0"></div>
-        <div class="col-6 col-md-1 d-flex align-items-end"><div class="form-check mb-2"><input id="lineOptimize" class="form-check-input" type="checkbox"><label class="form-check-label small" for="lineOptimize">Optimize</label></div></div>
-      </div>
-      <div class="d-flex justify-content-end gap-2 mt-3"><button type="button" id="cancelLineBtn" class="btn btn-sm btn-outline-secondary">取消</button><button type="submit" class="btn btn-sm btn-primary">儲存設定</button></div>
-    </form>
+    <div class="ls-toolbar"><input id="lineSearch" class="form-control form-control-sm" placeholder="搜尋產線" disabled><div class="dropdown">
+      <button id="addLineBtn" class="btn btn-sm btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" disabled>＋ 新增產線</button>
+      <div id="groupPanel" class="dropdown-menu dropdown-menu-end p-3 shadow" style="min-width:280px;max-height:55vh;overflow-y:auto">
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-2"><strong>選擇 GROUP</strong><span id="groupFactoryLabel" class="small text-secondary"></span></div>
+        <div id="groupList" class="ls-group-list mb-3"></div>
+        <div class="d-flex justify-content-end gap-2"><button type="button" id="cancelGroupBtn" class="btn btn-sm btn-outline-secondary">取消</button><button type="button" id="bulkAddBtn" class="btn btn-sm btn-primary">批量新增</button></div>
+      </div></div></div>
   </div>
   <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="lineTable">
     <thead><tr><th>GROUP / 生產線</th><th>工人人數</th><th>可生產日期</th><th>每小時產能</th><th>每日產能</th><th>加班每日產能</th><th>IE Rate (%)</th><th>轉款時間</th><th>LINE_PRIORITY</th><th>Optimize</th><th>操作</th></tr></thead>
@@ -141,22 +125,33 @@
   }
   async function selectStyle(style){
     selectedStyle=style;$("selectedStyle").textContent=style;$("lineSearch").disabled=false;$("addLineBtn").disabled=false;
-    renderStyles();hideEditor();hideGroupPanel();await loadLines();
+    renderStyles();hideGroupPanel();await loadLines();
   }
   async function loadLines(){
     if(!selectedStyle)return;
     const data=await api(urls.lines+"?Similar_text="+encodeURIComponent(selectedStyle));lines=data.rows||[];renderLines();
   }
   async function saveAllStyles(){
-    const rows=Array.from($("styleTbody").querySelectorAll("tr[data-style]")).map(tr=>({
+    const styleRows=Array.from($("styleTbody").querySelectorAll("tr[data-style]")).map(tr=>({
       Similar_text:tr.dataset.style,IE:tr.querySelector(".style-ie").value,
       STYLE_IMPORTANCE:tr.querySelector(".style-importance").value,
       IS_CAPACITY_PRIORITY:tr.querySelector(".style-capacity").checked,
       IS_ASCENDING:tr.querySelector(".style-ascending").checked,
       grace_period:tr.querySelector(".style-grace").value
     }));
-    try{const result=await api(urls.saveStyle,{method:"POST",body:JSON.stringify({fty_text:$("filterFactory").value,rows})});alertBox(result.message||"STYLE 設定已儲存");await loadStyles();}
-    catch(err){alertBox(err.message,"danger");}
+    const lineRows=Array.from($("lineTbody").querySelectorAll("tr[data-id]")).map(tr=>({
+      id:Number(tr.dataset.id),line_name:lines.find(x=>x.id===Number(tr.dataset.id))?.line_name||"",
+      workers:tr.querySelector(".line-workers").value,style_available_date:tr.querySelector(".line-date").value,
+      capacity_per_hour:tr.querySelector(".line-capacity").value,ie_rate:tr.querySelector(".line-ie").value,
+      switch_time:tr.querySelector(".line-switch").value,LINE_PRIORITY:tr.querySelector(".line-priority").value,
+      optimize:tr.querySelector(".line-optimize").checked
+    }));
+    try{
+      if(styleRows.length) await api(urls.saveStyle,{method:"POST",body:JSON.stringify({fty_text:$("filterFactory").value,rows:styleRows})});
+      if(lineRows.length) await api(urls.saveLine,{method:"POST",body:JSON.stringify({Similar_text:selectedStyle,rows:lineRows})});
+      await Promise.all([loadStyles(),loadLines()]);
+      alertBox("STYLE 及 LINE 設定已儲存");
+    }catch(err){alertBox(err.message,"danger");}
   }
   async function deleteStyle(event){
     const similar=event.currentTarget.closest("tr").dataset.style;
@@ -171,13 +166,17 @@
     const q=$("lineSearch").value.trim().toLowerCase(),rows=lines.filter(r=>r.line_name.toLowerCase().includes(q));
     $("lineTbody").innerHTML=rows.map(r=>`
       <tr data-id="${r.id}" class="${lineReorderEnabled()?"ls-drag":""}" draggable="${lineReorderEnabled()?"true":"false"}">
-        <td><span class="me-1 text-secondary">⠿</span>${esc(r.line_name)}</td><td>${r.workers}</td>
-        <td>${esc(r.style_available_date)}</td><td>${r.capacity_per_hour}</td><td>${r.capacity_per_day}</td>
-        <td>${r.capacity_per_dayOT}</td><td>${esc(r.ie_rate)}</td><td>${r.switch_time}</td>
-        <td>${r.LINE_PRIORITY}</td><td>${r.optimize?"是":"否"}</td>
-        <td><button class="btn btn-outline-primary btn-sm me-1 edit-line" data-id="${r.id}">編輯</button><button class="btn btn-outline-danger btn-sm delete-line" data-id="${r.id}">刪除</button></td>
+        <td><span class="me-1 text-secondary">⠿</span><strong>${esc(r.line_name)}</strong></td>
+        <td><input class="form-control form-control-sm line-workers" type="number" min="0" value="${r.workers}"></td>
+        <td><input class="form-control form-control-sm line-date" type="date" value="${esc(r.style_available_date)}"></td>
+        <td><input class="form-control form-control-sm line-capacity" type="number" min="0" value="${r.capacity_per_hour}"></td>
+        <td class="text-end">${r.capacity_per_day}</td><td class="text-end">${r.capacity_per_dayOT}</td>
+        <td><input class="form-control form-control-sm line-ie" type="number" min="0" step="0.01" value="${esc(r.ie_rate)}"></td>
+        <td><input class="form-control form-control-sm line-switch" type="number" min="0" value="${r.switch_time}"></td>
+        <td><input class="form-control form-control-sm line-priority" type="number" min="0" value="${r.LINE_PRIORITY}"></td>
+        <td class="text-center"><input class="form-check-input line-optimize" type="checkbox" ${r.optimize?"checked":""}></td>
+        <td><button class="btn btn-outline-danger btn-sm delete-line" data-id="${r.id}">刪除</button></td>
       </tr>`).join("")||'<tr><td colspan="11" class="text-center text-secondary py-4">此同款尚未設定產線</td></tr>';
-    $("lineTbody").querySelectorAll(".edit-line").forEach(b=>b.addEventListener("click",()=>editLine(Number(b.dataset.id))));
     $("lineTbody").querySelectorAll(".delete-line").forEach(b=>b.addEventListener("click",()=>deleteLine(Number(b.dataset.id))));
     bindLineDrag();
   }
@@ -188,16 +187,14 @@
       tr.addEventListener("dragend",async()=>{if(!draggedLine)return;draggedLine.classList.remove("ls-dragging");draggedLine=null;const ids=Array.from($("lineTbody").querySelectorAll("tr[data-id]")).map(x=>Number(x.dataset.id));try{await api(urls.reorderLines,{method:"POST",body:JSON.stringify({Similar_text:selectedStyle,ids})});await loadLines();}catch(e){alertBox(e.message,"danger");await loadLines();}});
     });
   }
-  function hideEditor(){$("lineEditor").classList.add("d-none");$("lineForm").reset();$("lineId").value="";}
-  function hideGroupPanel(){$("groupPanel").classList.add("d-none");$("groupList").innerHTML="";}
+  function hideGroupPanel(){ $("groupList").innerHTML=""; if(window.bootstrap) bootstrap.Dropdown.getOrCreateInstance($("addLineBtn")).hide(); }
   async function showGroups(){
     const factory=$("filterFactory").value;
-    if(!factory){alertBox("請先在上方篩選器選擇工廠，再新增產線。","warning");return;}
+    if(!factory){alertBox("APS FILE 未傳入工廠，請從 APS FILE 頁面進入。","warning");return;}
     try{
       const data=await api(urls.groups+"?fty_text="+encodeURIComponent(factory));
       $("groupFactoryLabel").textContent="工廠："+factory;
       $("groupList").innerHTML=(data.groups||[]).map(g=>'<label class="form-check"><input class="form-check-input group-check" type="checkbox" value="'+esc(g)+'"><span class="form-check-label">'+esc(g)+'</span></label>').join("")||'<span class="text-secondary small">此工廠沒有 GROUP 設定</span>';
-      $("groupPanel").classList.remove("d-none");hideEditor();
     }catch(e){alertBox(e.message,"danger");}
   }
   async function bulkAdd(){
@@ -206,36 +203,20 @@
     try{const result=await api(urls.bulkAdd,{method:"POST",body:JSON.stringify({Similar_text:selectedStyle,fty_text:$("filterFactory").value,groups})});hideGroupPanel();await loadLines();alertBox(result.message);}
     catch(e){alertBox(e.message,"danger");}
   }
-  function editLine(id){
-    const r=lines.find(x=>x.id===id);if(!r)return;
-    $("lineId").value=r.id;$("lineName").value=r.line_name;$("workers").value=r.workers;
-    $("availableDate").value=r.style_available_date;$("capacityHour").value=r.capacity_per_hour;
-    $("ieRate").value=r.ie_rate;$("switchTime").value=r.switch_time;$("linePriority").value=r.LINE_PRIORITY;
-    $("lineOptimize").checked=r.optimize;$("lineEditor").classList.remove("d-none");hideGroupPanel();
-  }
-  async function submitLine(event){
-    event.preventDefault();
-    const body={id:$("lineId").value||null,Similar_text:selectedStyle,line_name:$("lineName").value,workers:$("workers").value,
-      style_available_date:$("availableDate").value,capacity_per_hour:$("capacityHour").value,
-      ie_rate:$("ieRate").value,switch_time:$("switchTime").value,LINE_PRIORITY:$("linePriority").value,optimize:$("lineOptimize").checked};
-    try{await api(urls.saveLine,{method:"POST",body:JSON.stringify(body)});hideEditor();await loadLines();alertBox("產線設定已儲存");}
-    catch(e){alertBox(e.message,"danger");}
-  }
+
   async function deleteLine(id){
     if(!window.confirm("確定刪除此產線設定？"))return;
     try{await api(urls.deleteLine,{method:"POST",body:JSON.stringify({id,Similar_text:selectedStyle})});await loadLines();alertBox("產線設定已刪除");}
     catch(e){alertBox(e.message,"danger");}
   }
   $("styleSearch").addEventListener("input",renderStyles);
-  ["filterFactory","filterSeason","filterCrd","filterBuyDate"].forEach(id=>$(id).addEventListener("change",()=>loadStyles().catch(e=>alertBox(e.message,"danger"))));
-  $("resetFilters").addEventListener("click",()=>{["filterFactory","filterSeason","filterCrd","filterBuyDate"].forEach(id=>$(id).value="");loadStyles().catch(e=>alertBox(e.message,"danger"));});
+  ["filterSeason","filterCrd","filterBuyDate"].forEach(id=>$(id).addEventListener("change",()=>loadStyles().catch(e=>alertBox(e.message,"danger"))));
+  $("resetFilters").addEventListener("click",()=>{["filterSeason","filterCrd","filterBuyDate"].forEach(id=>$(id).value="");loadStyles().catch(e=>alertBox(e.message,"danger"));});
   $("saveAllStylesBtn").addEventListener("click",saveAllStyles);
   $("lineSearch").addEventListener("input",renderLines);
   $("addLineBtn").addEventListener("click",showGroups);
   $("cancelGroupBtn").addEventListener("click",hideGroupPanel);
   $("bulkAddBtn").addEventListener("click",bulkAdd);
-  $("cancelLineBtn").addEventListener("click",hideEditor);
-  $("lineForm").addEventListener("submit",submitLine);
   loadStyles().catch(e=>alertBox(e.message,"danger"));
 })();
 </script>

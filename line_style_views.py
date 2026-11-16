@@ -1,10 +1,11 @@
 import json
+import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from django.apps import apps
 from django.db import transaction
-from django.db.models import Sum, Max
+from django.db.models import Sum, Max, Q
 from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET, require_POST
@@ -35,6 +36,40 @@ def _style_model():
     return apps.get_model("pki", "Style_fty")
 
 
+def _season_sort_key(item):
+    season = str(item.season_text_id or "").upper()
+    match = re.match(r"^(SP|SU|FA|HO)(\d{2,4})$", season)
+    if match:
+        year = int(match.group(2))
+        if year < 100:
+            year += 2000
+        order = {"SP": 1, "SU": 2, "FA": 3, "HO": 4}[match.group(1)]
+        return (year, order, item.pk)
+    return (0, season, item.pk)
+
+
+def _latest_photo(similar):
+    StyleFty = _style_model()
+    candidates = list(
+        StyleFty.objects.filter(Similar_text=similar)
+        .exclude(photo__isnull=True).exclude(photo="")
+        .only("id", "season_text", "photo")
+    )
+    for item in sorted(candidates, key=_season_sort_key, reverse=True):
+        try:
+            if item.photo and item.photo.name and item.photo.storage.exists(item.photo.name):
+                return item.photo.url, (item.season_text_id or "")
+        except (OSError, ValueError):
+            continue
+    return "", ""
+
+
+def _line_queryset(similar):
+    return ProductionLineStyle.objects.filter(
+        Q(Similar_text=similar) | Q(Similar_text="", style__Similar_text=similar)
+    ).select_related("style")
+
+
 @require_GET
 def line_style_styles_api(request):
     qs = POUNPLAN.objects.exclude(Similar_text__isnull=True).exclude(Similar_text="")
@@ -61,6 +96,7 @@ def line_style_styles_api(request):
     for item in aggregates:
         key = item["Similar_text"]
         setting = setting_map.get(key)
+        photo_url, photo_season = _latest_photo(key)
         rows.append({
             "Similar_text": key,
             "unplan_qty": item["unplan_qty"] or 0,
@@ -71,9 +107,32 @@ def line_style_styles_api(request):
             "IS_CAPACITY_PRIORITY": setting.IS_CAPACITY_PRIORITY if setting else False,
             "IS_ASCENDING": setting.IS_ASCENDING if setting else False,
             "grace_period": setting.grace_period if setting else 0,
+            "sort_order": setting.sort_order if setting else 2147483647,
+            "photo_url": photo_url,
+            "photo_season": photo_season,
             "exists": setting is not None,
         })
+    rows.sort(key=lambda row: (row["sort_order"], row["Similar_text"].casefold()))
     return JsonResponse({"rows": rows}, json_dumps_params={"ensure_ascii": False})
+
+
+@require_POST
+def line_style_reorder_styles_api(request):
+    data = _json_body(request)
+    if data is None or not isinstance(data.get("items"), list):
+        return JsonResponse({"error": "排序資料格式錯誤"}, status=400)
+    items = data["items"]
+    if len(items) != len(set(str(x) for x in items)):
+        return JsonResponse({"error": "同款排序包含重複項目"}, status=400)
+    with transaction.atomic():
+        for index, similar in enumerate(items, 1):
+            similar = str(similar).strip()
+            if not similar:
+                return JsonResponse({"error": "Similar_text 不可空白"}, status=400)
+            StyleSchedulingSetting.objects.update_or_create(
+                Similar_text=similar, defaults={"sort_order": index * 10}
+            )
+    return JsonResponse({"ok": True, "message": "同款排序已儲存"})
 
 
 @require_POST
@@ -129,17 +188,82 @@ def line_style_delete_style_api(request):
 
 
 @require_GET
+def line_style_groups_api(request):
+    factory = (request.GET.get("fty_text") or "").strip()
+    if not factory:
+        return JsonResponse({"groups": []})
+    FtyGroup = apps.get_model("pki", "FtyGroup")
+    groups = list(
+        FtyGroup.objects.filter(fty_text_id=factory)
+        .exclude(group_text__isnull=True)
+        .values_list("group_text_id", flat=True)
+        .distinct().order_by("group_text_id")
+    )
+    return JsonResponse({"groups": groups}, json_dumps_params={"ensure_ascii": False})
+
+
+@require_POST
+def line_style_bulk_add_lines_api(request):
+    data = _json_body(request)
+    if data is None:
+        return JsonResponse({"error": "JSON 格式錯誤"}, status=400)
+    similar = str(data.get("Similar_text") or "").strip()
+    factory = str(data.get("fty_text") or "").strip()
+    groups = data.get("groups")
+    if not similar or not factory or not isinstance(groups, list) or not groups:
+        return JsonResponse({"error": "請選擇款號、工廠及至少一個 GROUP"}, status=400)
+    groups = list(dict.fromkeys(str(group).strip() for group in groups if str(group).strip()))
+    if not groups:
+        return JsonResponse({"error": "請至少選擇一個 GROUP"}, status=400)
+    if not POUNPLAN.objects.filter(Similar_text=similar, fty_text=factory).exists():
+        return JsonResponse({"error": "所選款號不屬於目前工廠訂單"}, status=400)
+    FtyGroup = apps.get_model("pki", "FtyGroup")
+    allowed = set(
+        FtyGroup.objects.filter(fty_text_id=factory)
+        .exclude(group_text__isnull=True)
+        .values_list("group_text_id", flat=True)
+        .distinct()
+    )
+    invalid = [group for group in groups if group not in allowed]
+    if invalid:
+        return JsonResponse({"error": "以下 GROUP 不屬於所選工廠：" + ", ".join(invalid)}, status=400)
+    created = 0
+    skipped = 0
+    with transaction.atomic():
+        existing = list(_line_queryset(similar).order_by("LINE_PRIORITY", "id"))
+        existing_names = {row.line_name for row in existing}
+        next_priority = max((row.LINE_PRIORITY for row in existing), default=0) + 1
+        for group in groups:
+            if group in existing_names:
+                skipped += 1
+                continue
+            ProductionLineStyle.objects.create(
+                Similar_text=similar,
+                style=None,
+                line_name=group,
+                LINE_PRIORITY=next_priority,
+            )
+            next_priority += 1
+            created += 1
+    return JsonResponse({
+        "ok": True, "created": created, "skipped": skipped,
+        "message": f"新增 {created} 條產線；略過已存在 {skipped} 條",
+    })
+
+
+@require_GET
 def line_style_lines_api(request):
     similar = (request.GET.get("Similar_text") or "").strip()
     if not similar:
-        return JsonResponse({"rows": [], "seasons": []})
-    StyleFty = _style_model()
-    options = list(StyleFty.objects.filter(Similar_text=similar).order_by("season_text_id", "id").values("id", "season_text_id"))
+        return JsonResponse({"rows": []})
     rows = []
-    for item in ProductionLineStyle.objects.filter(style__Similar_text=similar).select_related("style").order_by("line_name", "style__season_text_id", "id"):
+    seen = set()
+    for item in _line_queryset(similar).order_by("LINE_PRIORITY", "line_name", "id"):
+        if item.line_name in seen:
+            continue
+        seen.add(item.line_name)
         rows.append({
-            "id": item.pk, "style_id": item.style_id,
-            "season": item.style.season_text_id or "", "line_name": item.line_name,
+            "id": item.pk, "Similar_text": similar, "line_name": item.line_name,
             "workers": item.workers,
             "style_available_date": item.style_available_date.isoformat() if item.style_available_date else "",
             "capacity_per_hour": item.capacity_per_hour, "capacity_per_day": item.capacity_per_day,
@@ -147,40 +271,28 @@ def line_style_lines_api(request):
             "switch_time": item.switch_time, "LINE_PRIORITY": item.LINE_PRIORITY,
             "optimize": item.optimize,
         })
-    return JsonResponse({
-        "rows": rows,
-        "seasons": [{"id": x["id"], "season": x["season_text_id"] or ""} for x in options],
-    }, json_dumps_params={"ensure_ascii": False})
+    return JsonResponse({"rows": rows}, json_dumps_params={"ensure_ascii": False})
 
 
-def _line_payload(data, similar_text=None):
-    StyleFty = _style_model()
+@require_POST
+def line_style_reorder_lines_api(request):
+    data = _json_body(request)
+    similar = str(data.get("Similar_text") or "").strip() if data else ""
+    ids = data.get("ids") if data else None
+    if not similar or not isinstance(ids, list) or len(ids) != len(set(ids)):
+        return JsonResponse({"error": "產線排序資料格式錯誤"}, status=400)
     try:
-        style = StyleFty.objects.get(pk=int(data.get("style_id")))
-        if similar_text and style.Similar_text != similar_text:
-            return None, "所選季節款號與目前 Similar_text 不符"
-        line_name = str(data.get("line_name") or "").strip()
-        if not line_name:
-            return None, "生產線不可空白"
-        workers = int(data.get("workers", 0))
-        capacity = int(data.get("capacity_per_hour", 0))
-        switch_time = int(data.get("switch_time", 0))
-        priority = int(data.get("LINE_PRIORITY", 0))
-        ie_rate = Decimal(str(data.get("ie_rate") or "0"))
-        if min(workers, capacity, switch_time, priority) < 0 or ie_rate < 0:
-            return None, "數值欄位不可小於 0"
-        raw_date = str(data.get("style_available_date") or "").strip()
-        available = date.fromisoformat(raw_date) if raw_date else None
-    except StyleFty.DoesNotExist:
-        return None, "找不到所選季節款號"
-    except (TypeError, ValueError, InvalidOperation):
-        return None, "請檢查日期及數值欄位格式"
-    return {
-        "style": style, "line_name": line_name, "workers": workers,
-        "style_available_date": available, "capacity_per_hour": capacity,
-        "ie_rate": ie_rate, "switch_time": switch_time,
-        "LINE_PRIORITY": priority, "optimize": bool(data.get("optimize")),
-    }, None
+        with transaction.atomic():
+            rows = list(_line_queryset(similar).filter(pk__in=ids))
+            if len(rows) != len(ids):
+                return JsonResponse({"error": "產線清單已變更，請重新載入"}, status=409)
+            row_map = {row.pk: row for row in rows}
+            for priority, row_id in enumerate(ids, 1):
+                row_map[int(row_id)].LINE_PRIORITY = priority
+            ProductionLineStyle.objects.bulk_update(rows, ["LINE_PRIORITY"])
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "產線 ID 無效"}, status=400)
+    return JsonResponse({"ok": True, "message": "LINE_PRIORITY 排序已儲存"})
 
 
 @require_POST
@@ -189,21 +301,43 @@ def line_style_save_line_api(request):
     if data is None:
         return JsonResponse({"error": "JSON 格式錯誤"}, status=400)
     similar = str(data.get("Similar_text") or "").strip()
-    values, error = _line_payload(data, similar)
-    if error:
-        return JsonResponse({"error": error}, status=400)
+    if not similar:
+        return JsonResponse({"error": "缺少 Similar_text"}, status=400)
+    try:
+        line_name = str(data.get("line_name") or "").strip()
+        workers = int(data.get("workers", 0))
+        capacity = int(data.get("capacity_per_hour", 0))
+        switch_time = int(data.get("switch_time", 0))
+        priority = int(data.get("LINE_PRIORITY", 0))
+        ie_rate = Decimal(str(data.get("ie_rate") or "0"))
+        raw_date = str(data.get("style_available_date") or "").strip()
+        available = date.fromisoformat(raw_date) if raw_date else None
+        if not line_name or len(line_name) > 20:
+            raise ValueError
+        if min(workers, capacity, switch_time, priority) < 0 or ie_rate < 0:
+            raise ValueError
+    except (TypeError, ValueError, InvalidOperation):
+        return JsonResponse({"error": "請檢查產線名稱、日期及數值欄位"}, status=400)
     try:
         with transaction.atomic():
             record_id = data.get("id")
             if record_id:
-                record = ProductionLineStyle.objects.select_for_update().get(pk=int(record_id))
-                if record.style.Similar_text != similar:
-                    return JsonResponse({"error": "不可修改其他 Similar_text 的產線設定"}, status=400)
-                for key, value in values.items():
-                    setattr(record, key, value)
-                record.save()
+                record = _line_queryset(similar).select_for_update().get(pk=int(record_id))
             else:
-                record = ProductionLineStyle.objects.create(**values)
+                record = ProductionLineStyle(Similar_text=similar, style=None)
+                if priority == 0:
+                    priority = max((row.LINE_PRIORITY for row in _line_queryset(similar)), default=0) + 1
+            record.Similar_text = similar
+            record.style = None
+            record.line_name = line_name
+            record.workers = workers
+            record.style_available_date = available
+            record.capacity_per_hour = capacity
+            record.ie_rate = ie_rate
+            record.switch_time = switch_time
+            record.LINE_PRIORITY = priority
+            record.optimize = bool(data.get("optimize"))
+            record.save()
     except ProductionLineStyle.DoesNotExist:
         return JsonResponse({"error": "找不到要修改的產線設定"}, status=404)
     except (TypeError, ValueError):
@@ -218,10 +352,8 @@ def line_style_delete_line_api(request):
         return JsonResponse({"error": "JSON 格式錯誤"}, status=400)
     similar = str(data.get("Similar_text") or "").strip()
     try:
-        record = ProductionLineStyle.objects.get(pk=int(data.get("id")))
+        record = _line_queryset(similar).get(pk=int(data.get("id")))
     except (ProductionLineStyle.DoesNotExist, TypeError, ValueError):
         return JsonResponse({"error": "找不到要刪除的產線設定"}, status=404)
-    if record.style.Similar_text != similar:
-        return JsonResponse({"error": "不可刪除其他 Similar_text 的產線設定"}, status=400)
     record.delete()
     return JsonResponse({"ok": True, "message": "產線設定已刪除"})

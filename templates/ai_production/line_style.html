@@ -140,7 +140,7 @@
       grace_period:tr.querySelector(".style-grace").value
     }));
     const lineRows=Array.from($("lineTbody").querySelectorAll("tr[data-id]")).map(tr=>({
-      id:Number(tr.dataset.id),line_name:lines.find(x=>x.id===Number(tr.dataset.id))?.line_name||"",
+      id:Number(tr.dataset.id),line_name:tr.querySelector(".line-name").value,
       workers:tr.querySelector(".line-workers").value,style_available_date:tr.querySelector(".line-date").value,
       capacity_per_hour:tr.querySelector(".line-capacity").value,ie_rate:tr.querySelector(".line-ie").value,
       switch_time:tr.querySelector(".line-switch").value,LINE_PRIORITY:tr.querySelector(".line-priority").value,
@@ -166,7 +166,7 @@
     const q=$("lineSearch").value.trim().toLowerCase(),rows=lines.filter(r=>r.line_name.toLowerCase().includes(q));
     $("lineTbody").innerHTML=rows.map(r=>`
       <tr data-id="${r.id}" class="${lineReorderEnabled()?"ls-drag":""}" draggable="${lineReorderEnabled()?"true":"false"}">
-        <td><span class="me-1 text-secondary">⠿</span><strong>${esc(r.line_name)}</strong></td>
+        <td><span class="me-1 text-secondary">⠿</span><input class="form-control form-control-sm line-name" type="text" maxlength="20" value="${esc(r.line_name)}"></td>
         <td><input class="form-control form-control-sm line-workers" type="number" min="0" value="${r.workers}"></td>
         <td><input class="form-control form-control-sm line-date" type="date" value="${esc(r.style_available_date)}"></td>
         <td><input class="form-control form-control-sm line-capacity" type="number" min="0" value="${r.capacity_per_hour}"></td>

@@ -53,3 +53,23 @@ def aps_file_delete(request, pk):
     record.delete()
     messages.success(request, f"APS FILE「{name}」已刪除。")
     return redirect("ai_production:aps_file_list")
+
+
+@require_POST
+def aps_file_update_pounplan(request, pk):
+    from django.core.exceptions import ValidationError
+    from .pounplan_service import update_pounplan_from_aps_file
+
+    record = get_object_or_404(APSFile, pk=pk)
+    try:
+        count = update_pounplan_from_aps_file(record)
+    except ValidationError as exc:
+        messages.error(request, f"更新 POUNPLAN 失敗：{exc}")
+    except Exception as exc:
+        messages.error(request, f"更新 POUNPLAN 失敗：{exc}")
+    else:
+        messages.success(
+            request,
+            f"POUNPLAN 已更新：工廠 {record.fty_text}，共寫入 {count:,} 筆。",
+        )
+    return redirect("ai_production:aps_file_edit", pk=record.pk)

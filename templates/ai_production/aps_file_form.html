@@ -261,6 +261,13 @@
 {% block extra_js %}
 <script>
 (function () {
+  // APS Configuration：文字及數字輸入框取得焦點時自動全選，方便直接覆蓋。
+  document.querySelectorAll(".aps-config-form input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]), .aps-config-form textarea").forEach(input => {
+    input.addEventListener("focus", function () {
+      this.select();
+    });
+  });
+
   const checkboxes = document.querySelectorAll(".season-checkbox");
   const summary = document.getElementById("seasonSelectedText");
   function updateSeasonSummary() {

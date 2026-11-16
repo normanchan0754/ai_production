@@ -39,21 +39,29 @@
   <div class="row g-2 mb-3">
     <input type="hidden" id="filterFactory" value="{{ factory_text|escape }}">
     <div class="col-6 col-md-2"><label class="form-label small mb-1">客戶</label><select id="filterCustomer" class="form-select form-select-sm"><option value="">全部</option>{% for value in customers %}<option value="{{ value|escape }}">{{ value }}</option>{% endfor %}</select></div>
-    <div class="col-6 col-md-2"><label class="form-label small mb-1">季度</label><select id="filterSeason" class="form-select form-select-sm" multiple size="3" aria-label="季度（可多選）">{% for value in seasons %}<option value="{{ value|escape }}">{{ value }}</option>{% endfor %}</select><div class="form-text small">可按住 Ctrl 多選季度</div></div>
+    <div class="col-6 col-md-2"><label class="form-label small mb-1">季度</label><div class="dropdown">
+      <button id="filterSeasonBtn" class="btn btn-sm btn-outline-secondary dropdown-toggle w-100 text-start" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside">全部季度</button>
+      <div class="dropdown-menu p-2 shadow" style="min-width:190px;max-height:260px;overflow-y:auto">
+        <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="seasonSelectAll" checked><label class="form-check-label small" for="seasonSelectAll">全部季度</label></div><hr class="my-1">
+        {% for value in seasons %}<div class="form-check"><input class="form-check-input season-option" type="checkbox" value="{{ value|escape }}" id="season_{{ forloop.counter }}"><label class="form-check-label small" for="season_{{ forloop.counter }}">{{ value }}</label></div>{% endfor %}
+      </div></div></div></div>
     <div class="col-6 col-md-2"><label class="form-label small mb-1">最早貨期月份</label><input id="filterCrdFrom" type="month" class="form-control form-control-sm" value="{{ crd_month_from }}"></div>
     <div class="col-6 col-md-2"><label class="form-label small mb-1">最晚貨期月份</label><input id="filterCrdTo" type="month" class="form-control form-control-sm" value="{{ crd_month_to }}"></div>
-    <div class="col-6 col-md-3"><label class="form-label small mb-1">最晚下單日期</label><select id="filterBuyDate" class="form-select form-select-sm"><option value="">全部</option>{% for value in buy_dates %}<option value='{{ value|date:"Y-m-d" }}'>{{ value|date:"Y-m-d" }}</option>{% endfor %}</select></div>
+    <div class="col-6 col-md-2"><label class="form-label small mb-1">最晚下單月份</label><input id="filterBuyMonth" type="month" class="form-control form-control-sm" value="{{ buy_month }}"></div>
     <div class="col-12 col-md-1 d-flex align-items-end"><button id="resetFilters" class="btn btn-sm btn-outline-secondary w-100">重設</button></div>
   </div>
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><div class="ls-toolbar"><input id="styleSearch" class="form-control form-control-sm" placeholder="搜尋 Similar_text"><span id="styleCount" class="small text-secondary"></span></div><span class="small text-secondary">拖曳排序只在未套用篩選時啟用</span></div>
   <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="styleTable">
-    <thead><tr><th>Similar_text ↕</th><th>相片</th><th class="text-end">UNPLAN 總數量</th><th>IE</th><th>STYLE_IMPORTANCE</th><th>IS_CAPACITY_PRIORITY</th><th>IS_ASCENDING</th><th>grace_period</th><th>操作</th></tr></thead>
+    <thead><tr><th>Similar_text ↕</th><th>相片</th><th>舊產線（PLAN_ERP）</th><th>新產線（FCS_DAILY）</th><th class="text-end">UNPLAN 總數量</th><th>IE</th><th>STYLE_IMPORTANCE</th><th>IS_CAPACITY_PRIORITY</th><th>IS_ASCENDING</th><th>grace_period</th><th>操作</th></tr></thead>
     <tbody id="styleTbody"><tr><td colspan="9" class="text-center text-secondary py-4">載入中…</td></tr></tbody>
   </table></div>
 </section>
 <section class="ap-card p-3">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <div><h6 class="fw-bold mb-1">02　LINE 設定</h6><div class="small text-secondary">選取同款：<strong id="selectedStyle" class="text-primary">尚未選擇</strong></div></div>
+    <div class="d-flex align-items-center justify-content-between gap-3 flex-grow-1">
+      <div><h6 class="fw-bold mb-1">02　LINE 設定</h6><div class="small text-secondary">選取同款：<strong id="selectedStyle" class="text-primary">尚未選擇</strong></div></div>
+      <img id="selectedStylePhoto" class="ls-photo d-none" alt="選取款號相片">
+    </div>
     <div class="ls-toolbar"><input id="lineSearch" class="form-control form-control-sm" placeholder="搜尋產線" disabled><div class="dropdown">
       <button id="addLineBtn" class="btn btn-sm btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" disabled>＋ 新增產線</button>
       <div id="groupPanel" class="dropdown-menu dropdown-menu-end p-3 shadow" style="min-width:280px;max-height:55vh;overflow-y:auto">
@@ -99,7 +107,7 @@
   }
   function esc(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
   function styleReorderEnabled(){
-    return !$("styleSearch").value.trim()&&!$("filterCustomer").value&&!$("filterSeason").selectedOptions.length&&!$("filterCrdFrom").value&&!$("filterCrdTo").value&&!$("filterBuyDate").value;
+    return !$("styleSearch").value.trim()&&!$("filterCustomer").value&&!Array.from(document.querySelectorAll(".season-option:checked")).length&&!$("filterCrdFrom").value&&!$("filterCrdTo").value&&!$("filterBuyMonth").value;
   }
   function renderStyles(){
     const q=$("styleSearch").value.trim().toLowerCase();
@@ -109,14 +117,14 @@
       <tr data-style="${esc(r.Similar_text)}" class="${selectedStyle===r.Similar_text?"ls-selected":""} ${!r.exists?"ls-new-style":""} ${styleReorderEnabled()?"ls-drag":""}" draggable="${styleReorderEnabled()?"true":"false"}">
         <td><span class="me-1 text-secondary">⠿</span><button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold choose-style">${esc(r.Similar_text)}</button></td>
         <td>${r.photo_url?'<img class="ls-photo" src="'+esc(r.photo_url)+'" alt="'+esc(r.Similar_text)+'" title="圖片季度：'+esc(r.photo_season)+'">':''}</td>
-        <td class="text-end">${Number(r.unplan_qty||0).toLocaleString()}</td>
+        <td>${esc((r.old_groups||[]).join(", "))}</td>\n        <td>${esc((r.new_groups||[]).join(", "))}</td>\n        <td class="text-end">${Number(r.unplan_qty||0).toLocaleString()}</td>
         <td><input class="form-control form-control-sm style-ie" type="number" min="0" step="0.01" value="${esc(r.IE)}" placeholder="—"></td>
         <td><input class="form-control form-control-sm style-importance" type="number" min="0" step="1" value="${r.STYLE_IMPORTANCE}"></td>
         <td class="text-center"><input class="form-check-input style-capacity" type="checkbox" ${r.IS_CAPACITY_PRIORITY?"checked":""}></td>
         <td class="text-center"><input class="form-check-input style-ascending" type="checkbox" ${r.IS_ASCENDING?"checked":""}></td>
         <td><input class="form-control form-control-sm style-grace" type="number" min="0" step="1" value="${r.grace_period}"></td>
         <td><button type="button" class="btn btn-outline-danger btn-sm delete-style">刪除</button></td>
-      </tr>`).join("")||'<tr><td colspan="9" class="text-center text-secondary py-4">沒有符合的 Similar_text</td></tr>';
+      </tr>`).join("")||'<tr><td colspan="11" class="text-center text-secondary py-4">沒有符合的 Similar_text</td></tr>';
     $("styleTbody").querySelectorAll(".choose-style").forEach(b=>b.addEventListener("click",()=>selectStyle(b.closest("tr").dataset.style)));
     $("styleTbody").querySelectorAll(".delete-style").forEach(b=>b.addEventListener("click",deleteStyle));
     bindStyleDrag();
@@ -129,11 +137,11 @@
     });
   }
   async function loadStyles(){
-    const params=new URLSearchParams({fty_text:$("filterFactory").value,customer_text:$("filterCustomer").value,crd_month_from:$("filterCrdFrom").value,crd_month_to:$("filterCrdTo").value,buy_date:$("filterBuyDate").value});\n    Array.from($("filterSeason").selectedOptions).forEach(option=>params.append("season_text",option.value));
+    const params=new URLSearchParams({fty_text:$("filterFactory").value,customer_text:$("filterCustomer").value,crd_month_from:$("filterCrdFrom").value,crd_month_to:$("filterCrdTo").value,buy_month:$("filterBuyMonth").value});\n    Array.from(document.querySelectorAll(".season-option:checked")).forEach(option=>params.append("season_text",option.value));
     const data=await api(urls.styles+"?"+params.toString());styles=data.rows||[];renderStyles();
   }
   async function selectStyle(style){
-    selectedStyle=style;$("selectedStyle").textContent=style;$("lineSearch").disabled=false;$("addLineBtn").disabled=false;
+    selectedStyle=style;$("selectedStyle").textContent=style;const selected=styles.find(row=>row.Similar_text===style);const photo=$("selectedStylePhoto");if(selected&&selected.photo_url){photo.src=selected.photo_url;photo.title="圖片季度："+(selected.photo_season||"");photo.classList.remove("d-none");}else{photo.removeAttribute("src");photo.classList.add("d-none");}$("lineSearch").disabled=false;$("addLineBtn").disabled=false;
     renderStyles();hideGroupPanel();await loadLines();
   }
   async function loadLines(){
@@ -166,7 +174,7 @@
     const similar=event.currentTarget.closest("tr").dataset.style;
     if(!window.confirm("確定刪除「"+similar+"」的 STYLE 排程設定？POUNPLAN 訂單資料不會刪除。"))return;
     try{await api(urls.deleteStyle,{method:"POST",body:JSON.stringify({Similar_text:similar})});styles=styles.filter(r=>r.Similar_text!==similar);
-      if(selectedStyle===similar){selectedStyle="";$("selectedStyle").textContent="尚未選擇";lines=[];renderLines();}
+      if(selectedStyle===similar){selectedStyle="";$("selectedStyle").textContent="尚未選擇";$("selectedStylePhoto").classList.add("d-none");lines=[];renderLines();}
       renderStyles();alertBox(similar+" 的 STYLE 設定已刪除，訂單資料保留");
     }catch(e){alertBox(e.message,"danger");}
   }
@@ -222,15 +230,23 @@
     try{await api(urls.deleteLine,{method:"POST",body:JSON.stringify({id,Similar_text:selectedStyle})});await loadLines();alertBox("產線設定已刪除");}
     catch(e){alertBox(e.message,"danger");}
   }
+  function syncSeasonFilter(){
+    const checks=Array.from(document.querySelectorAll(".season-option"));
+    const selected=checks.filter(x=>x.checked);
+    $("seasonSelectAll").checked=selected.length===0||selected.length===checks.length;
+    $("filterSeasonBtn").textContent=selected.length===0||selected.length===checks.length?"全部季度":selected.length+" 個季度";
+  }
+  $("seasonSelectAll").addEventListener("change",()=>{document.querySelectorAll(".season-option").forEach(x=>x.checked=$("seasonSelectAll").checked);syncSeasonFilter();loadStyles().catch(e=>alertBox(e.message,"danger"));});
+  document.querySelectorAll(".season-option").forEach(x=>x.addEventListener("change",()=>{syncSeasonFilter();loadStyles().catch(e=>alertBox(e.message,"danger"));}));
   $("styleSearch").addEventListener("input",renderStyles);
-  ["filterCustomer","filterSeason","filterCrdFrom","filterCrdTo","filterBuyDate"].forEach(id=>$(id).addEventListener("change",()=>loadStyles().catch(e=>alertBox(e.message,"danger"))));
-  $("resetFilters").addEventListener("click",()=>{["filterCustomer","filterCrdFrom","filterCrdTo","filterBuyDate"].forEach(id=>$(id).value="");Array.from($("filterSeason").options).forEach(option=>option.selected=false);loadStyles().catch(e=>alertBox(e.message,"danger"));});
+  ["filterCustomer","filterCrdFrom","filterCrdTo","filterBuyMonth"].forEach(id=>$(id).addEventListener("change",()=>loadStyles().catch(e=>alertBox(e.message,"danger"))));
+  $("resetFilters").addEventListener("click",()=>{["filterCustomer","filterCrdFrom","filterCrdTo","filterBuyMonth"].forEach(id=>$(id).value="");document.querySelectorAll(".season-option").forEach(option=>option.checked=false);syncSeasonFilter();loadStyles().catch(e=>alertBox(e.message,"danger"));});
   $("saveAllStylesBtn").addEventListener("click",saveAllStyles);
   $("lineSearch").addEventListener("input",renderLines);
   $("addLineBtn").addEventListener("click",showGroups);
   $("cancelGroupBtn").addEventListener("click",hideGroupPanel);
   $("bulkAddBtn").addEventListener("click",bulkAdd);
-  loadStyles().catch(e=>alertBox(e.message,"danger"));
+  syncSeasonFilter();\n  loadStyles().catch(e=>alertBox(e.message,"danger"));
 })();
 </script>
 {% endblock %}

@@ -31,12 +31,12 @@
 <div id="line-style-page">
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
   <div><div class="small text-primary fw-bold text-uppercase mb-1">Configuration</div><h3 class="fw-bold mb-1">LINE_STYLE 維護</h3><div class="text-secondary">依工廠、客戶、季度、貨期月份及最晚下單日期篩選。</div></div>
-  <a class="btn btn-outline-secondary btn-sm" href="{% url 'ai_production:index' %}">返回 APS Configuration</a>
+  <a id="returnApsConfig" class="btn btn-outline-secondary btn-sm" href="{% if aps_file_id %}{% url 'ai_production:aps_file_edit' aps_file_id %}{% else %}{% url 'ai_production:aps_file_list' %}{% endif %}">返回 APS Configuration</a>
 </div>
 <div id="lsAlert" class="alert d-none py-2" role="alert"></div>
 <section class="ap-card p-3 mb-4">
   <div class="mb-3"><h6 class="fw-bold mb-1">01　STYLE 設定</h6><div class="small text-secondary">工廠：<strong class="text-primary">{{ factory_text|default:"未指定" }}</strong>；同款以 Similar_text 合併；拖曳款號可調整顯示順序。</div></div>
-  <div class="row g-2 mb-3">
+  <div class="row g-2 mb-3 align-items-end">
     <input type="hidden" id="filterFactory" value="{{ factory_text|escape }}">
     <div class="col-6 col-md-2"><label class="form-label small mb-1">客戶</label><select id="filterCustomer" class="form-select form-select-sm"><option value="">全部</option>{% for value in customers %}<option value="{{ value|escape }}">{{ value }}</option>{% endfor %}</select></div>
     <div class="col-6 col-md-2"><label class="form-label small mb-1">季度</label><div class="dropdown">
@@ -44,11 +44,11 @@
       <div class="dropdown-menu p-2 shadow" style="min-width:190px;max-height:260px;overflow-y:auto">
         <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="seasonSelectAll" checked><label class="form-check-label small" for="seasonSelectAll">全部季度</label></div><hr class="my-1">
         {% for value in seasons %}<div class="form-check"><input class="form-check-input season-option" type="checkbox" value="{{ value|escape }}" id="season_{{ forloop.counter }}"><label class="form-check-label small" for="season_{{ forloop.counter }}">{{ value }}</label></div>{% endfor %}
-      </div></div></div></div>
+      </div></div></div>
     <div class="col-6 col-md-2"><label class="form-label small mb-1">最早貨期月份</label><input id="filterCrdFrom" type="month" class="form-control form-control-sm" value="{{ crd_month_from }}"></div>
     <div class="col-6 col-md-2"><label class="form-label small mb-1">最晚貨期月份</label><input id="filterCrdTo" type="month" class="form-control form-control-sm" value="{{ crd_month_to }}"></div>
     <div class="col-6 col-md-2"><label class="form-label small mb-1">最晚下單月份</label><input id="filterBuyMonth" type="month" class="form-control form-control-sm" value="{{ buy_month }}"></div>
-    <div class="col-12 col-md-1 d-flex align-items-end"><button id="resetFilters" class="btn btn-sm btn-outline-secondary w-100">重設</button></div>
+    <div class="col-6 col-md-2"><button id="resetFilters" class="btn btn-sm btn-outline-secondary w-100">重設</button></div>
   </div>
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><div class="ls-toolbar"><input id="styleSearch" class="form-control form-control-sm" placeholder="搜尋 Similar_text"><span id="styleCount" class="small text-secondary"></span></div><span class="small text-secondary">拖曳排序只在未套用篩選時啟用</span></div>
   <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="styleTable">
@@ -94,6 +94,7 @@
     bulkAdd:"{% url 'ai_production:line_style_bulk_add_lines_api' %}"
   };
   let styles=[],lines=[],selectedStyle="",draggedStyle=null,draggedLine=null;
+  let hasUnsavedChanges=false,allowLeave=false;
   const newlyAddedLines=new Set();
   const $=id=>document.getElementById(id);
   function alertBox(message,kind="success"){
@@ -170,6 +171,7 @@
       if(styleRows.length) await api(urls.saveStyle,{method:"POST",body:JSON.stringify({fty_text:$("filterFactory").value,rows:styleRows})});
       if(lineRows.length) await api(urls.saveLine,{method:"POST",body:JSON.stringify({Similar_text:selectedStyle,rows:lineRows})});
       await Promise.all([loadStyles(),loadLines()]);
+      hasUnsavedChanges=false;
       alertBox("STYLE 及 LINE 設定已儲存");
     }catch(err){alertBox(err.message,"danger");}
   }
@@ -245,6 +247,20 @@
   ["filterCustomer","filterCrdFrom","filterCrdTo","filterBuyMonth"].forEach(id=>$(id).addEventListener("change",()=>loadStyles().catch(e=>alertBox(e.message,"danger"))));
   $("resetFilters").addEventListener("click",()=>{["filterCustomer","filterCrdFrom","filterCrdTo","filterBuyMonth"].forEach(id=>$(id).value="");document.querySelectorAll(".season-option").forEach(option=>option.checked=false);syncSeasonFilter();loadStyles().catch(e=>alertBox(e.message,"danger"));});
   $("saveAllStylesBtn").addEventListener("click",saveAllStyles);
+  ["styleTbody","lineTbody"].forEach(id=>{
+    $(id).addEventListener("input",()=>{hasUnsavedChanges=true;});
+    $(id).addEventListener("change",()=>{hasUnsavedChanges=true;});
+  });
+  window.addEventListener("beforeunload",event=>{
+    if(hasUnsavedChanges&&!allowLeave){event.preventDefault();event.returnValue="";}
+  });
+  $("returnApsConfig").addEventListener("click",event=>{
+    if(hasUnsavedChanges&&!window.confirm("有修改尚未 SAVE，確定要返回 APS Configuration 並放棄未儲存的修改？")){
+      event.preventDefault();
+      return;
+    }
+    allowLeave=true;
+  });
   $("lineSearch").addEventListener("input",renderLines);
   $("addLineBtn").addEventListener("click",showGroups);
   $("cancelGroupBtn").addEventListener("click",hideGroupPanel);

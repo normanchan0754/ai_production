@@ -51,12 +51,28 @@ def aps_file_edit(request, pk):
         .select_related("style")
         .order_by("line_name", "LINE_PRIORITY", "Similar_text", "id")
     )
+    season_list = [
+        item.strip() for item in (record.season_text or "").split(",") if item.strip()
+    ]
+    pounplan_qty_map = {}
+    if season_list:
+        pounplan_qty_map = dict(
+            POUNPLAN.objects.filter(
+                fty_text=record.fty_text,
+                season_text__in=season_list,
+            ).values("Similar_text").annotate(
+                total=Sum("unplanqty_int")
+            ).values_list("Similar_text", "total")
+        )
+    for line_style in line_style_rows:
+        line_style.pounplan_unplan_qty = pounplan_qty_map.get(line_style.Similar_text, 0) or 0
 
     return render(request, "ai_production/aps_file_form.html", {
         "form": form,
         "record": record,
         "unplan_total": unplan_total,
         "line_style_rows": line_style_rows,
+        "pounplan_qty_map": pounplan_qty_map,
         "is_create": False,
     })
 

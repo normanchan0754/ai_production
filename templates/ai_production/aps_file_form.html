@@ -186,7 +186,6 @@
       busyOverlay.classList.remove("d-none");
       busyOverlay.classList.add("d-flex");
       document.body.style.cursor = "wait";
-      this.disabled = true;
       this.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>' + busyText.textContent;
     });
   });

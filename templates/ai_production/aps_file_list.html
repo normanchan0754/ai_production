@@ -4,7 +4,7 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
   <div><div class="small text-primary fw-bold text-uppercase mb-1">Configuration</div><h3 class="fw-bold mb-1">APS FILE</h3><div class="text-secondary">管理排程設定檔及對應的 Excel MODEL。</div></div>
-  <a class="btn btn-primary" href="{% url 'ai_production:aps_file_create' %}"><span class="me-1">＋</span>新增 APS FILE</a>
+  <a class="btn btn-primary" title="新增 APS FILE" aria-label="新增 APS FILE" href="{% url 'ai_production:aps_file_create' %}"><span class="visually-hidden">新增 APS FILE</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M8 2v12M2 8h12"/></svg></a>
 </div>
 {% if messages %}{% for message in messages %}<div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show" role="alert">{{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>{% endfor %}{% endif %}
 <div class="ap-card overflow-hidden">
@@ -20,7 +20,7 @@
         <td>{{ record.fty_text }}</td><td>{{ record.season_text }}</td>
         <td>{% if record.F_file %}<a href="{{ record.F_file.url }}" target="_blank" rel="noopener">{{ record.F_file.name|cut:"logfile/" }}</a>{% else %}<span class="text-secondary">未上傳</span>{% endif %}</td>
         <td>{{ record.planstart_date|date:"Y-m-d"|default:"—" }}</td><td>{{ record.planend_date|date:"Y-m-d"|default:"—" }}</td>
-        <td class="text-end pe-3"><a class="btn btn-sm btn-outline-primary" href="{% url 'ai_production:aps_file_edit' record.pk %}">編輯</a></td>
+        <td class="text-end pe-3"><a class="btn btn-sm btn-outline-primary p-1" title="編輯 APS FILE" aria-label="編輯 APS FILE" href="{% url 'ai_production:aps_file_edit' record.pk %}"><span class="visually-hidden">編輯</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11.5 2.5 2 2M3 13l3-.6 7.8-7.8a1.4 1.4 0 0 0-2-2L4 10.4z"/></svg></a></td>
       </tr>
       {% endfor %}
       </tbody>

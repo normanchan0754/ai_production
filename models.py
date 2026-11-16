@@ -17,3 +17,96 @@ class CMTMaintenance(models.Model):
 
     def __str__(self):
         return f"{self.season_text} - {self.factory_style}: CMT {self.cmt_float}, UPH {self.uph_float}"
+
+
+from decimal import Decimal, ROUND_HALF_UP
+
+
+class ProductionLineStyle(models.Model):
+    line_name = models.CharField(
+        max_length=20,
+        verbose_name="生產線",
+    )
+    workers = models.IntegerField(default=0, verbose_name="工人人數")
+    style = models.ForeignKey(
+        "pki.Style_fty",
+        on_delete=models.PROTECT,
+        related_name="production_line_styles",
+        verbose_name="款號",
+    )
+    style_available_date = models.DateField(
+        null=True,
+        blank=True,
+        verbose_name="款式可生產日期",
+    )
+    capacity_per_hour = models.IntegerField(
+        default=0,
+        verbose_name="每小時產能",
+    )
+    capacity_per_day = models.IntegerField(
+        default=0,
+        editable=False,
+        verbose_name="每日產能",
+    )
+    capacity_per_dayOT = models.IntegerField(
+        default=0,
+        editable=False,
+        verbose_name="加班後每日產能",
+    )
+    IE = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="IE",
+    )
+    ie_rate = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        verbose_name="IE Rate (%)",
+        help_text="以百分比數值儲存，例如 85.50 代表 85.50%。",
+    )
+    switch_time = models.IntegerField(default=0, verbose_name="轉款時間")
+    LINE_PRIORITY = models.IntegerField(default=0, verbose_name="生產優先級")
+    STYLE_IMPORTANCE = models.IntegerField(default=0, verbose_name="款式重要性級別")
+    IS_CAPACITY_PRIORITY = models.BooleanField(
+        default=False,
+        verbose_name="最早有產能優先",
+    )
+    IS_ASCENDING = models.BooleanField(
+        default=False,
+        verbose_name="是否正序排產",
+    )
+    grace_period = models.IntegerField(default=0, verbose_name="寬限期")
+    optimize = models.BooleanField(default=False, verbose_name="是否參與優化")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="建立時間")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="更新時間")
+
+    def save(self, *args, **kwargs):
+        self.capacity_per_day = self.capacity_per_hour * 8
+        self.capacity_per_dayOT = int(
+            (Decimal(self.capacity_per_hour) * Decimal("9.5")).quantize(
+                Decimal("1"),
+                rounding=ROUND_HALF_UP,
+            )
+        )
+
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None:
+            kwargs["update_fields"] = set(update_fields) | {
+                "capacity_per_day",
+                "capacity_per_dayOT",
+                "updated_at",
+            }
+
+        super().save(*args, **kwargs)
+
+    class Meta:
+        db_table = "ai_production_line_style"
+        verbose_name = "生產線款式產能設定"
+        verbose_name_plural = verbose_name
+        ordering = ["line_name", "style__style_text"]
+
+    def __str__(self):
+        return f"{self.line_name} - {self.style.style_text}"

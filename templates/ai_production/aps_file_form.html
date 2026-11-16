@@ -52,6 +52,13 @@
             <label class="visually-hidden" for="{{ form.updatepo_bool.id_for_label }}">{{ form.updatepo_bool.label }}</label>
           </div>
           {% if not is_create %}
+            <div class="small text-secondary mb-2">
+              <div><strong>UNPLAN SUMMARY</strong></div>
+              <div>訂單最小量：{{ record.minqty_int|default:"未設定" }}</div>
+              <div>訂單最晚貨期：{{ record.pocrd_last_date|date:"Y-m-d"|default:"未設定" }}</div>
+              <div>最晚下單日期：{{ record.buydate_last_date|date:"Y-m-d"|default:"未設定" }}</div>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
             <button
               class="btn btn-outline-primary btn-sm"
               type="submit"
@@ -87,6 +94,7 @@
               data-busy-text="正在清除 FCS_APS…">
               清除 FCS_APS
             </button>
+            </div>
           {% endif %}
         </div>
         {% for error in form.updatepo_bool.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}

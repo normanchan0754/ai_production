@@ -1,0 +1,187 @@
+{% extends "ai_production/base.html" %}
+{% block title %}AI PRODUCTION | LINE_STYLE{% endblock %}
+{% block breadcrumb %}維護 / LINE_STYLE{% endblock %}
+{% block extra_head %}
+<style>
+  .ls-grid-wrap{max-height:42vh;overflow:auto}
+  .ls-grid th{position:sticky;top:0;z-index:2;background:#edf2f7;white-space:nowrap}
+  .ls-grid td{vertical-align:middle;white-space:nowrap}
+  .ls-grid input.form-control{min-width:76px}
+  .ls-grid .form-check-input{width:2.2em;height:1.15em}
+  .ls-selected{background:#eaf2fb!important}
+  .ls-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .ls-toolbar input{max-width:260px}
+</style>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
+  <div><div class="small text-primary fw-bold text-uppercase mb-1">Configuration</div><h3 class="fw-bold mb-1">LINE_STYLE 維護</h3><div class="text-secondary">先選擇款號，再維護該款號在不同季節的產線配置。</div></div>
+</div>
+<div id="lsAlert" class="alert d-none py-2" role="alert"></div>
+<section class="ap-card p-3 mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div><h6 class="fw-bold mb-1">01　STYLE 設定</h6><div class="small text-secondary">同一款號跨季節共用一份設定</div></div>
+    <div class="ls-toolbar"><input id="styleSearch" class="form-control form-control-sm" placeholder="搜尋款號"><span id="styleCount" class="small text-secondary"></span></div>
+  </div>
+  <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="styleTable">
+    <thead><tr><th>款號</th><th>IE</th><th>STYLE_IMPORTANCE</th><th>IS_CAPACITY_PRIORITY</th><th>IS_ASCENDING</th><th>grace_period</th><th>操作</th></tr></thead>
+    <tbody id="styleTbody"><tr><td colspan="7" class="text-center text-secondary py-4">載入中…</td></tr></tbody>
+  </table></div>
+</section>
+<section class="ap-card p-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div><h6 class="fw-bold mb-1">02　LINE 設定</h6><div class="small text-secondary">選取款號：<strong id="selectedStyle" class="text-primary">尚未選擇</strong></div></div>
+    <div class="ls-toolbar"><input id="lineSearch" class="form-control form-control-sm" placeholder="搜尋產線 / 季節" disabled><button id="addLineBtn" class="btn btn-sm btn-primary" disabled>＋ 新增產線</button></div>
+  </div>
+  <div id="lineEditor" class="border rounded p-3 mb-3 d-none bg-light">
+    <div class="fw-semibold mb-2" id="lineEditorTitle">新增產線配置</div>
+    <form id="lineForm">
+      <input type="hidden" id="lineId">
+      <div class="row g-2">
+        <div class="col-6 col-md-2"><label class="form-label">季節款號</label><select id="lineStyleId" class="form-select form-select-sm" required></select></div>
+        <div class="col-6 col-md-2"><label class="form-label">生產線</label><input id="lineName" class="form-control form-control-sm" maxlength="20" required></div>
+        <div class="col-6 col-md-1"><label class="form-label">工人人數</label><input id="workers" type="number" min="0" class="form-control form-control-sm" value="0"></div>
+        <div class="col-6 col-md-2"><label class="form-label">款式可生產日期</label><input id="availableDate" type="date" class="form-control form-control-sm"></div>
+        <div class="col-6 col-md-1"><label class="form-label">每小時產能</label><input id="capacityHour" type="number" min="0" class="form-control form-control-sm" value="0"></div>
+        <div class="col-6 col-md-1"><label class="form-label">IE Rate (%)</label><input id="ieRate" type="number" min="0" step="0.01" class="form-control form-control-sm" value="0"></div>
+        <div class="col-6 col-md-1"><label class="form-label">轉款時間</label><input id="switchTime" type="number" min="0" class="form-control form-control-sm" value="0"></div>
+        <div class="col-6 col-md-1"><label class="form-label">LINE_PRIORITY</label><input id="linePriority" type="number" min="0" class="form-control form-control-sm" value="0"></div>
+        <div class="col-6 col-md-1 d-flex align-items-end"><div class="form-check mb-2"><input id="lineOptimize" class="form-check-input" type="checkbox"><label class="form-check-label small" for="lineOptimize">Optimize</label></div></div>
+      </div>
+      <div class="d-flex justify-content-end gap-2 mt-3"><button type="button" id="cancelLineBtn" class="btn btn-sm btn-outline-secondary">取消</button><button type="submit" class="btn btn-sm btn-primary">儲存產線</button></div>
+    </form>
+  </div>
+  <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="lineTable">
+    <thead><tr><th>季節</th><th>生產線</th><th>工人人數</th><th>可生產日期</th><th>每小時產能</th><th>每日產能</th><th>加班每日產能</th><th>IE Rate (%)</th><th>轉款時間</th><th>LINE_PRIORITY</th><th>Optimize</th><th>操作</th></tr></thead>
+    <tbody id="lineTbody"><tr><td colspan="12" class="text-center text-secondary py-4">請先選擇上方款號</td></tr></tbody>
+  </table></div>
+</section>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function(){
+  const urls={
+    styles:"{% url 'ai_production:line_style_styles_api' %}",
+    saveStyle:"{% url 'ai_production:line_style_save_style_api' %}",
+    lines:"{% url 'ai_production:line_style_lines_api' %}",
+    saveLine:"{% url 'ai_production:line_style_save_line_api' %}",
+    deleteLine:"{% url 'ai_production:line_style_delete_line_api' %}"
+  };
+  let styles=[], lines=[], seasons=[], selectedStyle="";
+  const $=id=>document.getElementById(id);
+  function alertBox(message,kind="success"){
+    const el=$("lsAlert");el.className="alert alert-"+kind+" py-2";el.textContent=message;
+    window.scrollTo({top:0,behavior:"smooth"});
+  }
+  function csrf(){
+    const item=document.cookie.split("; ").find(v=>v.startsWith("csrftoken="));
+    return item?decodeURIComponent(item.split("=")[1]):"";
+  }
+  async function api(url,options={}){
+    const response=await fetch(url,{...options,headers:{"Content-Type":"application/json","X-CSRFToken":csrf(),...(options.headers||{})}});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||"操作失敗");
+    return data;
+  }
+  function esc(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+  function renderStyles(){
+    const q=$("styleSearch").value.trim().toLowerCase();
+    const rows=styles.filter(r=>r.style_text.toLowerCase().includes(q));
+    $("styleCount").textContent=rows.length+" / "+styles.length+" 款";
+    $("styleTbody").innerHTML=rows.map(r=>`
+      <tr data-style="${esc(r.style_text)}" class="${selectedStyle===r.style_text?"ls-selected":""}">
+        <td><button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold choose-style">${esc(r.style_text)}</button></td>
+        <td><input class="form-control form-control-sm style-ie" type="number" min="0" step="0.01" value="${esc(r.IE)}" placeholder="—"></td>
+        <td><input class="form-control form-control-sm style-importance" type="number" min="0" step="1" value="${r.STYLE_IMPORTANCE}"></td>
+        <td class="text-center"><input class="form-check-input style-capacity" type="checkbox" ${r.IS_CAPACITY_PRIORITY?"checked":""}></td>
+        <td class="text-center"><input class="form-check-input style-ascending" type="checkbox" ${r.IS_ASCENDING?"checked":""}></td>
+        <td><input class="form-control form-control-sm style-grace" type="number" min="0" step="1" value="${r.grace_period}"></td>
+        <td><button type="button" class="btn btn-outline-primary btn-sm save-style">儲存</button></td>
+      </tr>`).join("")||'<tr><td colspan="7" class="text-center text-secondary py-4">沒有符合的款號</td></tr>';
+    $("styleTbody").querySelectorAll(".choose-style").forEach(btn=>btn.addEventListener("click",()=>selectStyle(btn.closest("tr").dataset.style)));
+    $("styleTbody").querySelectorAll(".save-style").forEach(btn=>btn.addEventListener("click",saveStyle));
+  }
+  async function loadStyles(){
+    const data=await api(urls.styles);styles=data.rows||[];renderStyles();
+  }
+  async function selectStyle(style){
+    selectedStyle=style;$("selectedStyle").textContent=style;
+    $("lineSearch").disabled=false;$("addLineBtn").disabled=false;
+    renderStyles();hideEditor();await loadLines();
+  }
+  async function loadLines(){
+    if(!selectedStyle)return;
+    const data=await api(urls.lines+"?style_text="+encodeURIComponent(selectedStyle));
+    lines=data.rows||[];seasons=data.seasons||[];renderLines();
+  }
+  async function saveStyle(event){
+    const tr=event.currentTarget.closest("tr"),style=tr.dataset.style;
+    try{
+      await api(urls.saveStyle,{method:"POST",body:JSON.stringify({
+        style_text:style,IE:tr.querySelector(".style-ie").value,
+        STYLE_IMPORTANCE:tr.querySelector(".style-importance").value,
+        IS_CAPACITY_PRIORITY:tr.querySelector(".style-capacity").checked,
+        IS_ASCENDING:tr.querySelector(".style-ascending").checked,
+        grace_period:tr.querySelector(".style-grace").value
+      })});
+      alertBox(style+" 款號設定已儲存");await loadStyles();
+    }catch(e){alertBox(e.message,"danger");}
+  }
+  function renderLines(){
+    const q=$("lineSearch").value.trim().toLowerCase();
+    const rows=lines.filter(r=>(r.line_name+" "+r.season).toLowerCase().includes(q));
+    $("lineTbody").innerHTML=rows.map(r=>`
+      <tr>
+        <td>${esc(r.season)}</td><td>${esc(r.line_name)}</td><td>${r.workers}</td>
+        <td>${esc(r.style_available_date)}</td><td>${r.capacity_per_hour}</td><td>${r.capacity_per_day}</td>
+        <td>${r.capacity_per_dayOT}</td><td>${esc(r.ie_rate)}</td><td>${r.switch_time}</td>
+        <td>${r.LINE_PRIORITY}</td><td>${r.optimize?"是":"否"}</td>
+        <td><button class="btn btn-outline-primary btn-sm me-1 edit-line" data-id="${r.id}">編輯</button><button class="btn btn-outline-danger btn-sm delete-line" data-id="${r.id}">刪除</button></td>
+      </tr>`).join("")||'<tr><td colspan="12" class="text-center text-secondary py-4">此款號尚未設定產線</td></tr>';
+    $("lineTbody").querySelectorAll(".edit-line").forEach(b=>b.addEventListener("click",()=>editLine(Number(b.dataset.id))));
+    $("lineTbody").querySelectorAll(".delete-line").forEach(b=>b.addEventListener("click",()=>deleteLine(Number(b.dataset.id))));
+  }
+  function showEditor(){ $("lineEditor").classList.remove("d-none"); }
+  function hideEditor(){ $("lineEditor").classList.add("d-none");$("lineForm").reset();$("lineId").value=""; }
+  function setSeasonOptions(selectedId){
+    $("lineStyleId").innerHTML=seasons.map(s=>`<option value="${s.id}" ${String(s.id)===String(selectedId)?"selected":""}>${esc(s.season||"未設定季節")} (ID:${s.id})</option>`).join("");
+  }
+  function addLine(){
+    if(!seasons.length){alertBox("此款號在 Style_fty 找不到季節資料，不能新增產線。","warning");return;}
+    $("lineEditorTitle").textContent="新增產線配置";$("lineForm").reset();$("lineId").value="";
+    setSeasonOptions(seasons[0].id);showEditor();
+  }
+  function editLine(id){
+    const r=lines.find(x=>x.id===id);if(!r)return;
+    $("lineEditorTitle").textContent="編輯產線配置 #"+id;$("lineId").value=r.id;
+    setSeasonOptions(r.style_id);$("lineName").value=r.line_name;$("workers").value=r.workers;
+    $("availableDate").value=r.style_available_date;$("capacityHour").value=r.capacity_per_hour;
+    $("ieRate").value=r.ie_rate;$("switchTime").value=r.switch_time;$("linePriority").value=r.LINE_PRIORITY;
+    $("lineOptimize").checked=r.optimize;showEditor();
+  }
+  async function submitLine(event){
+    event.preventDefault();
+    const body={
+      id:$("lineId").value||null,style_text:selectedStyle,style_id:$("lineStyleId").value,
+      line_name:$("lineName").value,workers:$("workers").value,
+      style_available_date:$("availableDate").value,capacity_per_hour:$("capacityHour").value,
+      ie_rate:$("ieRate").value,switch_time:$("switchTime").value,
+      LINE_PRIORITY:$("linePriority").value,optimize:$("lineOptimize").checked
+    };
+    try{await api(urls.saveLine,{method:"POST",body:JSON.stringify(body)});hideEditor();alertBox("產線設定已儲存");await loadLines();}
+    catch(e){alertBox(e.message,"danger");}
+  }
+  async function deleteLine(id){
+    if(!window.confirm("確定刪除此產線配置？"))return;
+    try{await api(urls.deleteLine,{method:"POST",body:JSON.stringify({id,style_text:selectedStyle})});alertBox("產線設定已刪除");await loadLines();}
+    catch(e){alertBox(e.message,"danger");}
+  }
+  $("styleSearch").addEventListener("input",renderStyles);
+  $("lineSearch").addEventListener("input",renderLines);
+  $("addLineBtn").addEventListener("click",addLine);
+  $("cancelLineBtn").addEventListener("click",hideEditor);
+  $("lineForm").addEventListener("submit",submitLine);
+  loadStyles().catch(e=>alertBox(e.message,"danger"));
+})();
+</script>
+{% endblock %}

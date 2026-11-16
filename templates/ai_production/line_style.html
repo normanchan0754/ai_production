@@ -278,7 +278,7 @@
       const data=await api(urls.groups+"?fty_text="+encodeURIComponent(factory)+"&Similar_text="+encodeURIComponent(selectedStyle));
       $("groupFactoryLabel").textContent="工廠："+factory;
       const groupItems=data.groups||[];
-      $("groupList").innerHTML=groupItems.map(g=>'<label class="form-check '+(g.is_old?'ls-group-old':'')+'"><input class="form-check-input group-check" type="checkbox" value="'+esc(g.name)+'"><span class="form-check-label">'+esc(g.name)++'</span></label>').join("")||'<span class="text-secondary small">沒有可新增的 GROUP（可能已全部存在於 02 GRID）</span>';
+      $("groupList").innerHTML=groupItems.map(g=>'<label class="form-check '+(g.is_old?'ls-group-old':'')+'"><input class="form-check-input group-check" type="checkbox" value="'+esc(g.name)+'"><span class="form-check-label">'+esc(g.name)+'</span></label>').join("")||'<span class="text-secondary small">沒有可新增的 GROUP（可能已全部存在於 02 GRID）</span>';
     }catch(e){alertBox(e.message,"danger");}
   }
   async function bulkAdd(){

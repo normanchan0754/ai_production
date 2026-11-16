@@ -23,8 +23,8 @@ from decimal import Decimal, ROUND_HALF_UP
 
 
 class StyleSchedulingSetting(models.Model):
-    # 款號層級設定：同一 style_text 跨季節共用一份
-    style_text = models.CharField(max_length=30, unique=True, verbose_name="款號")
+    # 同款層級設定：以 Similar_text 作為唯一識別
+    Similar_text = models.CharField(max_length=50, unique=True, verbose_name="同款")
     IE = models.DecimalField(
         max_digits=8,
         decimal_places=2,
@@ -49,10 +49,10 @@ class StyleSchedulingSetting(models.Model):
         db_table = "ai_production_style_scheduling_setting"
         verbose_name = "款號排程設定"
         verbose_name_plural = verbose_name
-        ordering = ["style_text"]
+        ordering = ["Similar_text"]
 
     def __str__(self):
-        return self.style_text
+        return self.Similar_text
 
 
 class ProductionLineStyle(models.Model):

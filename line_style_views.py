@@ -8,7 +8,7 @@ from django.http import JsonResponse
 from django.shortcuts import render
 from django.views.decorators.http import require_GET, require_POST
 
-from .models import ProductionLineStyle, StyleSchedulingSetting
+from .models import POUNPLAN, ProductionLineStyle, StyleSchedulingSetting
 
 
 def line_style_page(request):
@@ -29,19 +29,19 @@ def _style_model():
 @require_GET
 def line_style_styles_api(request):
     StyleFty = _style_model()
-    source_rows = (
+    source_styles = set(
         StyleFty.objects.exclude(style_text__isnull=True)
         .exclude(style_text="")
         .values_list("style_text", flat=True)
         .distinct()
-        .order_by("style_text")
     )
     settings_map = {
         row.style_text: row
         for row in StyleSchedulingSetting.objects.all()
     }
+    all_style_texts = sorted(source_styles | set(settings_map))
     rows = []
-    for style_text in source_rows:
+    for style_text in all_style_texts:
         setting = settings_map.get(style_text)
         rows.append({
             "style_text": style_text,
@@ -209,3 +209,65 @@ def line_style_delete_line_api(request):
         return JsonResponse({"error": "不可刪除其他款號的產線設定"}, status=400)
     record.delete()
     return JsonResponse({"ok": True, "message": "產線設定已刪除"})
+
+
+@require_GET
+def line_style_new_styles_api(request):
+    existing_styles = set(
+        _style_model().objects.exclude(style_text__isnull=True)
+        .exclude(style_text="")
+        .values_list("style_text", flat=True)
+        .distinct()
+    )
+    existing_styles.update(StyleSchedulingSetting.objects.values_list("style_text", flat=True))
+    candidates = (
+        POUNPLAN.objects.exclude(style_text__isnull=True)
+        .exclude(style_text="")
+        .values_list("style_text", flat=True)
+        .distinct()
+        .order_by("style_text")
+    )
+    rows = [style for style in candidates if style not in existing_styles]
+    return JsonResponse({"rows": rows}, json_dumps_params={"ensure_ascii": False})
+
+
+@require_POST
+def line_style_add_new_styles_api(request):
+    data = _json_body(request)
+    if data is None:
+        return JsonResponse({"error": "JSON 格式錯誤"}, status=400)
+    requested = data.get("styles")
+    if not isinstance(requested, list) or not requested:
+        return JsonResponse({"error": "沒有選擇要新增的款號"}, status=400)
+
+    requested = sorted({str(style).strip() for style in requested if str(style).strip()})
+    StyleFty = _style_model()
+    existing_styles = set(
+        StyleFty.objects.exclude(style_text__isnull=True)
+        .exclude(style_text="")
+        .values_list("style_text", flat=True)
+        .distinct()
+    )
+    existing_styles.update(StyleSchedulingSetting.objects.values_list("style_text", flat=True))
+    valid_unplan_styles = set(
+        POUNPLAN.objects.exclude(style_text__isnull=True)
+        .exclude(style_text="")
+        .filter(style_text__in=requested)
+        .values_list("style_text", flat=True)
+        .distinct()
+    )
+    to_create = [
+        style for style in requested
+        if style in valid_unplan_styles and style not in existing_styles
+    ]
+    with transaction.atomic():
+        StyleSchedulingSetting.objects.bulk_create(
+            [StyleSchedulingSetting(style_text=style) for style in to_create],
+            ignore_conflicts=True,
+        )
+    return JsonResponse({
+        "ok": True,
+        "added": to_create,
+        "count": len(to_create),
+        "message": f"已新增 {len(to_create)} 個款號",
+    }, json_dumps_params={"ensure_ascii": False})

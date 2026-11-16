@@ -214,9 +214,41 @@ def line_style_reorder_styles_api(request):
     data = _json_body(request)
     if data is None:
         return JsonResponse({"error": "排序資料格式錯誤"}, status=400)
+
+    factory = str(data.get("fty_text") or "").strip()
+    action = str(data.get("action") or "").strip().lower()
+
+    if action in {"top", "bottom"}:
+        similar = str(data.get("Similar_text") or "").strip()
+        if not similar or not factory:
+            return JsonResponse({"error": "款號或工廠資料錯誤"}, status=400)
+        if not POUNPLAN.objects.filter(fty_text=factory, Similar_text=similar).exists():
+            return JsonResponse({"error": "款號不在目前工廠訂單範圍"}, status=400)
+
+        with transaction.atomic():
+            setting, _ = StyleSchedulingSetting.objects.select_for_update().get_or_create(
+                Similar_text=similar,
+                defaults={"STYLE_IMPORTANCE": 1},
+            )
+            if action == "top":
+                current_min = StyleSchedulingSetting.objects.filter(
+                    STYLE_IMPORTANCE__gt=0
+                ).exclude(Similar_text=similar).order_by("STYLE_IMPORTANCE").values_list(
+                    "STYLE_IMPORTANCE", flat=True
+                ).first()
+                setting.STYLE_IMPORTANCE = (current_min - 1) if current_min is not None else 1
+            else:
+                current_max = StyleSchedulingSetting.objects.filter(
+                    STYLE_IMPORTANCE__gt=0
+                ).exclude(Similar_text=similar).order_by("-STYLE_IMPORTANCE").values_list(
+                    "STYLE_IMPORTANCE", flat=True
+                ).first()
+                setting.STYLE_IMPORTANCE = (current_max + 1) if current_max is not None else 1
+            setting.save(update_fields=["STYLE_IMPORTANCE"])
+        return JsonResponse({"ok": True, "message": "款號已移至" + ("最前" if action == "top" else "最後")})
+
     dragged = str(data.get("dragged") or "").strip()
     target = str(data.get("target") or "").strip()
-    factory = str(data.get("fty_text") or "").strip()
     if not dragged or not target or dragged == target or not factory:
         return JsonResponse({"error": "款號或工廠資料錯誤"}, status=400)
     with transaction.atomic():
@@ -250,7 +282,6 @@ def line_style_reorder_styles_api(request):
                 Similar_text=target, STYLE_IMPORTANCE=first_value
             )
     return JsonResponse({"ok": True, "message": "IMPORTANCE 已互換"})
-
 
 @require_POST
 def line_style_save_style_api(request):

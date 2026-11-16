@@ -28,6 +28,8 @@
   .ls-dragging{opacity:.35}
   .ls-drop-target{outline:2px dashed #6c9bd2;outline-offset:-3px}
   .ls-group-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px}
+  .ls-group-old{background:#d1e7dd;border-radius:4px;padding:3px 5px}
+  .ls-group-old .form-check-label{font-weight:600}
 </style>
 {% endblock %}
 {% block content %}
@@ -51,11 +53,11 @@
     <div class="col-6 col-md-2"><label class="form-label small mb-1">最早貨期月份</label><input id="filterCrdFrom" type="month" class="form-control form-control-sm" value="{{ crd_month_from }}"></div>
     <div class="col-6 col-md-2"><label class="form-label small mb-1">最晚貨期月份</label><input id="filterCrdTo" type="month" class="form-control form-control-sm" value="{{ crd_month_to }}"></div>
     <div class="col-6 col-md-2"><label class="form-label small mb-1">最晚下單月份</label><input id="filterBuyMonth" type="month" class="form-control form-control-sm" value="{{ buy_month }}"></div>
-    <div class="col-6 col-md-2"><button id="resetFilters" class="btn btn-sm btn-outline-secondary w-100">重設</button></div>
+    <div class="col-6 col-md-2"><input id="styleSearch" class="form-control form-control-sm" placeholder="搜尋 STYLE"><span id="styleCount" class="small text-secondary"></span></div>
   </div>
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><div class="ls-toolbar"><input id="styleSearch" class="form-control form-control-sm" placeholder="搜尋 Similar_text"><span id="styleCount" class="small text-secondary"></span></div><span class="small text-secondary">拖曳款號可互換 IMP 值（篩選時只互換畫面內款號）</span></div>
+  <div class="small text-secondary mb-2">拖曳款號可互換 IMP 值（篩選時只互換畫面內款號）</div>
   <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="styleTable">
-    <thead><tr><th>pic</th><th>STYLE ↕</th><th>IMP</th><th>Old Group</th><th>FCS GROUP</th><th class="text-end">QTY</th><th>IE</th><th>IMPORTANCE</th><th>IS_CAPACITY</th><th>IS_ASC</th><th>DELAY</th><th></th></tr></thead>
+    <thead><tr><th>pic</th><th>STYLE ↕</th><th>IMP</th><th>Old Group</th><th>FCS GROUP</th><th class="text-end">QTY</th><th>IE</th><th>IS_CAPACITY</th><th>IS_ASC</th><th>DELAY</th><th></th></tr></thead>
     <tbody id="styleTbody"><tr><td colspan="12" class="text-center text-secondary py-4">載入中…</td></tr></tbody>
   </table></div>
 </section>
@@ -124,12 +126,11 @@
         <td>${esc((r.new_groups||[]).join(", "))}</td>
         <td class="text-end">${Number(r.unplan_qty||0).toLocaleString()}</td>
         <td><input class="form-control form-control-sm style-ie" type="number" min="0" step="0.01" value="${esc(r.IE)}" placeholder="—"></td>
-        <td><input class="form-control form-control-sm style-importance" type="number" min="0" step="1" value="${r.STYLE_IMPORTANCE}"></td>
         <td class="text-center"><input class="form-check-input style-capacity" type="checkbox" ${r.IS_CAPACITY_PRIORITY?"checked":""}></td>
         <td class="text-center"><input class="form-check-input style-ascending" type="checkbox" ${r.IS_ASCENDING?"checked":""}></td>
         <td><input class="form-control form-control-sm style-grace" type="number" min="0" step="1" value="${r.grace_period}"></td>
         <td><button type="button" class="btn btn-outline-danger btn-sm delete-style">刪除</button></td>
-      </tr>`).join("")||'<tr><td colspan="12" class="text-center text-secondary py-4">沒有符合的 Similar_text</td></tr>';
+      </tr>`).join("")||'<tr><td colspan="11" class="text-center text-secondary py-4">沒有符合的 Similar_text</td></tr>';
     $("styleTbody").querySelectorAll(".choose-style").forEach(b=>b.addEventListener("click",()=>selectStyle(b.closest("tr").dataset.style)));
     $("styleTbody").querySelectorAll(".delete-style").forEach(b=>b.addEventListener("click",deleteStyle));
     bindStyleDrag();
@@ -174,7 +175,7 @@
   async function saveAllStyles(){
     const styleRows=Array.from($("styleTbody").querySelectorAll("tr[data-style]")).map(tr=>({
       Similar_text:tr.dataset.style,IE:tr.querySelector(".style-ie").value,
-      STYLE_IMPORTANCE:tr.querySelector(".style-importance").value,
+      STYLE_IMPORTANCE:(styles.find(r=>r.Similar_text===tr.dataset.style)||{}).STYLE_IMPORTANCE||0,
       IS_CAPACITY_PRIORITY:tr.querySelector(".style-capacity").checked,
       IS_ASCENDING:tr.querySelector(".style-ascending").checked,
       grace_period:tr.querySelector(".style-grace").value
@@ -235,7 +236,8 @@
     try{
       const data=await api(urls.groups+"?fty_text="+encodeURIComponent(factory));
       $("groupFactoryLabel").textContent="工廠："+factory;
-      $("groupList").innerHTML=(data.groups||[]).map(g=>'<label class="form-check"><input class="form-check-input group-check" type="checkbox" value="'+esc(g)+'"><span class="form-check-label">'+esc(g)+'</span></label>').join("")||'<span class="text-secondary small">此工廠沒有 GROUP 設定</span>';
+      const groupItems=data.groups||[];
+      $("groupList").innerHTML=groupItems.map(g=>'<label class="form-check '+(g.is_old?'ls-group-old':'')+'"><input class="form-check-input group-check" type="checkbox" value="'+esc(g.name)+'"><span class="form-check-label">'+esc(g.name)+(g.is_old?' · OLD':'')+'</span></label>').join("")||'<span class="text-secondary small">沒有可新增的 GROUP（可能已全部存在於 02 GRID）</span>';
     }catch(e){alertBox(e.message,"danger");}
   }
   async function bulkAdd(){
@@ -264,7 +266,6 @@
   document.querySelectorAll(".season-option").forEach(x=>x.addEventListener("change",()=>{syncSeasonFilter();loadStyles().catch(e=>alertBox(e.message,"danger"));}));
   $("styleSearch").addEventListener("input",renderStyles);
   ["filterCustomer","filterCrdFrom","filterCrdTo","filterBuyMonth"].forEach(id=>$(id).addEventListener("change",()=>loadStyles().catch(e=>alertBox(e.message,"danger"))));
-  $("resetFilters").addEventListener("click",()=>{["filterCustomer","filterCrdFrom","filterCrdTo","filterBuyMonth"].forEach(id=>$(id).value="");document.querySelectorAll(".season-option").forEach(option=>option.checked=false);syncSeasonFilter();loadStyles().catch(e=>alertBox(e.message,"danger"));});
   $("saveAllStylesBtn").addEventListener("click",saveAllStyles);
   ["styleTbody","lineTbody"].forEach(id=>{
     $(id).addEventListener("input",()=>{hasUnsavedChanges=true;});

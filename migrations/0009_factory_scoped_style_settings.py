@@ -43,7 +43,7 @@ def split_settings_by_factory(apps, schema_editor):
         factories = sorted(set(factory_map.get(row.Similar_text, [])))
         if not factories and row.style_id:
             style = row.style
-            factory_id = getattr(style, "fty_text_id", "") if style else ""
+            factory_id = getattr(style, "factoryname_text_id", "") if style else ""
             if factory_id:
                 factories = [str(factory_id)]
         if not factories:

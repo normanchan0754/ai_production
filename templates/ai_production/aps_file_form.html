@@ -261,6 +261,43 @@
     this.textContent = expanded ? "列表" : "收起";
   });
 
+  // 本廠 LINE_STYLE：點擊欄位標題排序，重複點擊切換升冪／降冪。
+  const lineTable = lineStyleGrid.querySelector("table");
+  const lineTbody = lineTable.querySelector("tbody");
+  const sortableHeaders = lineTable.querySelectorAll("thead th");
+  const numericColumns = new Set([2, 4, 6, 7, 8, 9, 10, 11]);
+  sortableHeaders.forEach((th, columnIndex) => {
+    if (columnIndex === 13) return; // 操作欄不排序
+    th.style.cursor = "pointer";
+    th.title = "點擊排序";
+    th.dataset.sortDirection = "";
+    th.addEventListener("click", function () {
+      const rows = Array.from(lineTbody.querySelectorAll("tr"))
+        .filter(row => row.cells.length === sortableHeaders.length);
+      const direction = this.dataset.sortDirection === "asc" ? "desc" : "asc";
+      sortableHeaders.forEach(header => {
+        header.dataset.sortDirection = "";
+        header.textContent = header.textContent.replace(/ [▲▼]$/, "");
+      });
+      this.dataset.sortDirection = direction;
+      this.textContent = this.textContent.replace(/ [▲▼]$/, "") + (direction === "asc" ? " ▲" : " ▼");
+      rows.sort((a, b) => {
+        const av = a.cells[columnIndex].textContent.trim();
+        const bv = b.cells[columnIndex].textContent.trim();
+        let result;
+        if (numericColumns.has(columnIndex)) {
+          result = (Number(av.replace(/,/g, "")) || 0) - (Number(bv.replace(/,/g, "")) || 0);
+        } else if (columnIndex === 5) {
+          result = av.localeCompare(bv);
+        } else {
+          result = av.localeCompare(bv, "zh-Hant", { numeric: true, sensitivity: "base" });
+        }
+        return direction === "asc" ? result : -result;
+      });
+      rows.forEach(row => lineTbody.appendChild(row));
+    });
+  });
+
   const lineStyleDeleteUrl = "{% url 'ai_production:line_style_delete_line_api' %}";
   const lineStyleFactory = "{{ record.fty_text|escapejs }}";
   const csrfToken = document.querySelector('[name="csrfmiddlewaretoken"]').value;

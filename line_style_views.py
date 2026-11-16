@@ -80,7 +80,7 @@ def line_style_styles_api(request):
     factory = (request.GET.get("fty_text") or "").strip()
     if not factory:
         return JsonResponse({"rows": []}, json_dumps_params={"ensure_ascii": False})
-    season = (request.GET.get("season_text") or "").strip()
+    seasons = [value.strip() for value in request.GET.getlist("season_text") if value.strip()]
     customer = (request.GET.get("customer_text") or "").strip()
     crd = (request.GET.get("pocrd_date") or "").strip()
     buy = (request.GET.get("buy_date") or "").strip()

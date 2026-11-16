@@ -76,8 +76,10 @@ class ProductionLineStyle(models.Model):
         blank=True,
         verbose_name="款式可生產日期",
     )
-    capacity_per_hour = models.IntegerField(
-        default=0,
+    capacity_per_hour = models.DecimalField(
+        max_digits=6,
+        decimal_places=1,
+        default=Decimal("9.9"),
         verbose_name="每小時產能",
     )
     capacity_per_day = models.IntegerField(
@@ -104,7 +106,11 @@ class ProductionLineStyle(models.Model):
     updated_at = models.DateTimeField(auto_now=True, verbose_name="更新時間")
 
     def save(self, *args, **kwargs):
-        self.capacity_per_day = self.capacity_per_hour * 8
+        self.capacity_per_day = int(
+            (Decimal(self.capacity_per_hour) * Decimal("8")).quantize(
+                Decimal("1"), rounding=ROUND_HALF_UP
+            )
+        )
         self.capacity_per_dayOT = int(
             (Decimal(self.capacity_per_hour) * Decimal("9.5")).quantize(
                 Decimal("1"),

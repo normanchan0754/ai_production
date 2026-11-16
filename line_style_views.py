@@ -216,6 +216,10 @@ def line_style_delete_line_api(request):
 
 @require_GET
 def line_style_new_styles_api(request):
+    factory_text = (request.GET.get("fty_text") or "").strip()
+    if not factory_text:
+        return JsonResponse({"error": "缺少工廠條件，無法查詢 NEW 款號"}, status=400)
+
     existing_styles = set(
         _style_model().objects.exclude(style_text__isnull=True)
         .exclude(style_text="")
@@ -224,14 +228,15 @@ def line_style_new_styles_api(request):
     )
     existing_styles.update(StyleSchedulingSetting.objects.values_list("style_text", flat=True))
     candidates = (
-        POUNPLAN.objects.exclude(style_text__isnull=True)
+        POUNPLAN.objects.filter(fty_text=factory_text)
+        .exclude(style_text__isnull=True)
         .exclude(style_text="")
         .values_list("style_text", flat=True)
         .distinct()
         .order_by("style_text")
     )
     rows = [style for style in candidates if style not in existing_styles]
-    return JsonResponse({"rows": rows}, json_dumps_params={"ensure_ascii": False})
+    return JsonResponse({"factory": factory_text, "rows": rows}, json_dumps_params={"ensure_ascii": False})
 
 
 @require_POST
@@ -239,6 +244,10 @@ def line_style_add_new_styles_api(request):
     data = _json_body(request)
     if data is None:
         return JsonResponse({"error": "JSON 格式錯誤"}, status=400)
+    factory_text = str(data.get("fty_text") or "").strip()
+    if not factory_text:
+        return JsonResponse({"error": "缺少工廠條件，不能新增款號"}, status=400)
+
     requested = data.get("styles")
     if not isinstance(requested, list) or not requested:
         return JsonResponse({"error": "沒有選擇要新增的款號"}, status=400)
@@ -253,16 +262,14 @@ def line_style_add_new_styles_api(request):
     )
     existing_styles.update(StyleSchedulingSetting.objects.values_list("style_text", flat=True))
     valid_unplan_styles = set(
-        POUNPLAN.objects.exclude(style_text__isnull=True)
+        POUNPLAN.objects.filter(fty_text=factory_text)
+        .exclude(style_text__isnull=True)
         .exclude(style_text="")
         .filter(style_text__in=requested)
         .values_list("style_text", flat=True)
         .distinct()
     )
-    to_create = [
-        style for style in requested
-        if style in valid_unplan_styles and style not in existing_styles
-    ]
+    to_create = [style for style in requested if style in valid_unplan_styles and style not in existing_styles]
     with transaction.atomic():
         StyleSchedulingSetting.objects.bulk_create(
             [StyleSchedulingSetting(style_text=style) for style in to_create],
@@ -272,5 +279,5 @@ def line_style_add_new_styles_api(request):
         "ok": True,
         "added": to_create,
         "count": len(to_create),
-        "message": f"已新增 {len(to_create)} 個款號",
+        "message": f"{factory_text} 已新增 {len(to_create)} 個款號",
     }, json_dumps_params={"ensure_ascii": False})

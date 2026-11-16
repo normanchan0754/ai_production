@@ -226,25 +226,46 @@ def line_style_reorder_styles_api(request):
             return JsonResponse({"error": "款號不在目前工廠訂單範圍"}, status=400)
 
         with transaction.atomic():
-            setting, _ = StyleSchedulingSetting.objects.select_for_update().get_or_create(
-                Similar_text=similar,
-                defaults={"STYLE_IMPORTANCE": 1},
+            factory_styles = list(
+                POUNPLAN.objects.filter(fty_text=factory)
+                .exclude(Similar_text__isnull=True).exclude(Similar_text="")
+                .values_list("Similar_text", flat=True).distinct()
             )
+            settings = list(
+                StyleSchedulingSetting.objects.select_for_update().filter(
+                    Similar_text__in=factory_styles
+                )
+            )
+            setting_map = {row.Similar_text: row for row in settings}
+            # 將尚未有設定的款號一併納入，避免 MOVE 後再次載入被初始化到列表尾端。
+            ordered = sorted(
+                factory_styles,
+                key=lambda name: (
+                    setting_map[name].STYLE_IMPORTANCE if name in setting_map else 10**12,
+                    name.casefold(),
+                ),
+            )
+            ordered = [name for name in ordered if name != similar]
             if action == "top":
-                current_min = StyleSchedulingSetting.objects.filter(
-                    STYLE_IMPORTANCE__gt=0
-                ).exclude(Similar_text=similar).order_by("STYLE_IMPORTANCE").values_list(
-                    "STYLE_IMPORTANCE", flat=True
-                ).first()
-                setting.STYLE_IMPORTANCE = (current_min - 1) if current_min is not None else 1
+                ordered.insert(0, similar)
             else:
-                current_max = StyleSchedulingSetting.objects.filter(
-                    STYLE_IMPORTANCE__gt=0
-                ).exclude(Similar_text=similar).order_by("-STYLE_IMPORTANCE").values_list(
-                    "STYLE_IMPORTANCE", flat=True
-                ).first()
-                setting.STYLE_IMPORTANCE = (current_max + 1) if current_max is not None else 1
-            setting.save(update_fields=["STYLE_IMPORTANCE"])
+                ordered.append(similar)
+
+            to_create = []
+            to_update = []
+            for index, name in enumerate(ordered, start=1):
+                setting = setting_map.get(name)
+                if setting is None:
+                    to_create.append(StyleSchedulingSetting(
+                        Similar_text=name, STYLE_IMPORTANCE=index
+                    ))
+                elif setting.STYLE_IMPORTANCE != index:
+                    setting.STYLE_IMPORTANCE = index
+                    to_update.append(setting)
+            if to_create:
+                StyleSchedulingSetting.objects.bulk_create(to_create, ignore_conflicts=True)
+            if to_update:
+                StyleSchedulingSetting.objects.bulk_update(to_update, ["STYLE_IMPORTANCE"])
         return JsonResponse({"ok": True, "message": "款號已移至" + ("最前" if action == "top" else "最後")})
 
     dragged = str(data.get("dragged") or "").strip()

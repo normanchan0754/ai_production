@@ -75,6 +75,8 @@ def _line_queryset(similar):
 def line_style_styles_api(request):
     qs = POUNPLAN.objects.exclude(Similar_text__isnull=True).exclude(Similar_text="")
     factory = (request.GET.get("fty_text") or "").strip()
+    if not factory:
+        return JsonResponse({"rows": []}, json_dumps_params={"ensure_ascii": False})
     season = (request.GET.get("season_text") or "").strip()
     crd = (request.GET.get("pocrd_date") or "").strip()
     buy = (request.GET.get("buy_date") or "").strip()

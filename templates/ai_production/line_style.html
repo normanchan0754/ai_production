@@ -3,7 +3,10 @@
 {% block breadcrumb %}維護 / LINE_STYLE{% endblock %}
 {% block extra_head %}
 <style>
-  #line-style-page{font-size:14px}
+  #line-style-page{font-size:.875rem}
+  #line-style-page .btn:not(.btn-sm){font-size:.875rem}
+  #line-style-page h3{font-size:1.25rem}
+  #line-style-page h6{font-size:.95rem}
   #line-style-page .small{font-size:12px}
   #line-style-page .form-control-sm,#line-style-page .form-select-sm,#line-style-page .btn-sm{font-size:12px}
   .ls-grid-wrap{max-height:65vh;overflow:auto}
@@ -12,6 +15,7 @@
   .ls-grid input.form-control{min-width:76px}
   .ls-grid .form-check-input{width:2.2em;height:1.15em}
   .ls-selected{background:#eaf2fb!important}
+  .ls-new-line td{background:#fff3cd!important}
   .ls-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .ls-toolbar input{max-width:260px}
   .ls-photo{width:58px;height:58px;object-fit:contain;border:1px solid #dee2e6;border-radius:4px;background:#fff}
@@ -25,13 +29,15 @@
 {% block content %}
 <div id="line-style-page">
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
-  <div><div class="small text-primary fw-bold text-uppercase mb-1">Configuration</div><h3 class="fw-bold mb-1">LINE_STYLE 維護</h3><div class="text-secondary">依工廠、季度、訂單最晚貨期及最晚下單日期篩選；預設顯示全部。</div></div>
+  <div><div class="small text-primary fw-bold text-uppercase mb-1">Configuration</div><h3 class="fw-bold mb-1">LINE_STYLE 維護</h3><div class="text-secondary">依工廠、客戶、季度、訂單最晚貨期及最晚下單日期篩選。</div></div>
+  <a class="btn btn-outline-secondary btn-sm" href="{% if aps_file_id %}{% url 'ai_production:aps_file_edit' aps_file_id %}{% else %}{% url 'ai_production:aps_file_list' %}{% endif %}">返回</a>
 </div>
 <div id="lsAlert" class="alert d-none py-2" role="alert"></div>
 <section class="ap-card p-3 mb-4">
   <div class="mb-3"><h6 class="fw-bold mb-1">01　STYLE 設定</h6><div class="small text-secondary">工廠：<strong class="text-primary">{{ factory_text|default:"未指定" }}</strong>；同款以 Similar_text 合併；拖曳款號可調整顯示順序。</div></div>
   <div class="row g-2 mb-3">
     <input type="hidden" id="filterFactory" value="{{ factory_text|escape }}">
+    <div class="col-6 col-md-2"><label class="form-label small mb-1">客戶</label><select id="filterCustomer" class="form-select form-select-sm"><option value="">全部</option>{% for value in customers %}<option value="{{ value|escape }}">{{ value }}</option>{% endfor %}</select></div>
     <div class="col-6 col-md-2"><label class="form-label small mb-1">季度</label><select id="filterSeason" class="form-select form-select-sm"><option value="">全部</option>{% for value in seasons %}<option value="{{ value|escape }}">{{ value }}</option>{% endfor %}</select></div>
     <div class="col-6 col-md-3"><label class="form-label small mb-1">訂單最晚貨期</label><select id="filterCrd" class="form-select form-select-sm"><option value="">全部</option>{% for value in crd_dates %}<option value='{{ value|date:"Y-m-d" }}'>{{ value|date:"Y-m-d" }}</option>{% endfor %}</select></div>
     <div class="col-6 col-md-3"><label class="form-label small mb-1">最晚下單日期</label><select id="filterBuyDate" class="form-select form-select-sm"><option value="">全部</option>{% for value in buy_dates %}<option value='{{ value|date:"Y-m-d" }}'>{{ value|date:"Y-m-d" }}</option>{% endfor %}</select></div>
@@ -78,6 +84,7 @@
     bulkAdd:"{% url 'ai_production:line_style_bulk_add_lines_api' %}"
   };
   let styles=[],lines=[],selectedStyle="",draggedStyle=null,draggedLine=null;
+  const newlyAddedLines=new Set();
   const $=id=>document.getElementById(id);
   function alertBox(message,kind="success"){
     const el=$("lsAlert");el.className="alert alert-"+kind+" py-2";el.textContent=message;
@@ -90,7 +97,7 @@
   }
   function esc(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
   function styleReorderEnabled(){
-    return !$("styleSearch").value.trim()&&!$("filterSeason").value&&!$("filterCrd").value&&!$("filterBuyDate").value;
+    return !$("styleSearch").value.trim()&&!$("filterCustomer").value&&!$("filterSeason").value&&!$("filterCrd").value&&!$("filterBuyDate").value;
   }
   function renderStyles(){
     const q=$("styleSearch").value.trim().toLowerCase();
@@ -120,7 +127,7 @@
     });
   }
   async function loadStyles(){
-    const params=new URLSearchParams({fty_text:$("filterFactory").value,season_text:$("filterSeason").value,pocrd_date:$("filterCrd").value,buy_date:$("filterBuyDate").value});
+    const params=new URLSearchParams({fty_text:$("filterFactory").value,customer_text:$("filterCustomer").value,season_text:$("filterSeason").value,pocrd_date:$("filterCrd").value,buy_date:$("filterBuyDate").value});
     const data=await api(urls.styles+"?"+params.toString());styles=data.rows||[];renderStyles();
   }
   async function selectStyle(style){
@@ -165,7 +172,7 @@
   function renderLines(){
     const q=$("lineSearch").value.trim().toLowerCase(),rows=lines.filter(r=>r.line_name.toLowerCase().includes(q));
     $("lineTbody").innerHTML=rows.map(r=>`
-      <tr data-id="${r.id}" class="${lineReorderEnabled()?"ls-drag":""}" draggable="${lineReorderEnabled()?"true":"false"}">
+      <tr data-id="${r.id}" class="${(lineReorderEnabled()?"ls-drag ":"")+(newlyAddedLines.has(r.line_name)?"ls-new-line":"")}" draggable="${lineReorderEnabled()?"true":"false"}">
         <td><span class="me-1 text-secondary">⠿</span><input class="form-control form-control-sm line-name" type="text" maxlength="20" value="${esc(r.line_name)}"></td>
         <td><input class="form-control form-control-sm line-workers" type="number" min="0" value="${r.workers}"></td>
         <td><input class="form-control form-control-sm line-date" type="date" value="${esc(r.style_available_date)}"></td>
@@ -200,8 +207,12 @@
   async function bulkAdd(){
     const groups=Array.from($("groupList").querySelectorAll(".group-check:checked")).map(x=>x.value);
     if(!groups.length){alertBox("請至少勾選一個 GROUP。","warning");return;}
-    try{const result=await api(urls.bulkAdd,{method:"POST",body:JSON.stringify({Similar_text:selectedStyle,fty_text:$("filterFactory").value,groups})});hideGroupPanel();await loadLines();alertBox(result.message);}
-    catch(e){alertBox(e.message,"danger");}
+    try{
+      const existingNames=new Set(lines.map(row=>row.line_name));
+      const result=await api(urls.bulkAdd,{method:"POST",body:JSON.stringify({Similar_text:selectedStyle,fty_text:$("filterFactory").value,groups})});
+      groups.forEach(group=>{if(!existingNames.has(group))newlyAddedLines.add(group);});
+      hideGroupPanel();await loadLines();alertBox(result.message);
+    }catch(e){alertBox(e.message,"danger");}
   }
 
   async function deleteLine(id){
@@ -210,8 +221,8 @@
     catch(e){alertBox(e.message,"danger");}
   }
   $("styleSearch").addEventListener("input",renderStyles);
-  ["filterSeason","filterCrd","filterBuyDate"].forEach(id=>$(id).addEventListener("change",()=>loadStyles().catch(e=>alertBox(e.message,"danger"))));
-  $("resetFilters").addEventListener("click",()=>{["filterSeason","filterCrd","filterBuyDate"].forEach(id=>$(id).value="");loadStyles().catch(e=>alertBox(e.message,"danger"));});
+  ["filterCustomer","filterSeason","filterCrd","filterBuyDate"].forEach(id=>$(id).addEventListener("change",()=>loadStyles().catch(e=>alertBox(e.message,"danger"))));
+  $("resetFilters").addEventListener("click",()=>{["filterCustomer","filterSeason","filterCrd","filterBuyDate"].forEach(id=>$(id).value="");loadStyles().catch(e=>alertBox(e.message,"danger"));});
   $("saveAllStylesBtn").addEventListener("click",saveAllStyles);
   $("lineSearch").addEventListener("input",renderLines);
   $("addLineBtn").addEventListener("click",showGroups);

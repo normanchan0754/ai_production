@@ -283,7 +283,7 @@ def line_style_reorder_lines_api(request):
         return JsonResponse({"error": "產線排序資料格式錯誤"}, status=400)
     try:
         with transaction.atomic():
-            rows = list(_line_queryset(similar).filter(pk__in=ids))
+            rows = list(ProductionLineStyle.objects.filter(pk__in=ids).filter(\n                Q(Similar_text=similar) | Q(Similar_text="", style__Similar_text=similar)\n            ))
             if len(rows) != len(ids):
                 return JsonResponse({"error": "產線清單已變更，請重新載入"}, status=409)
             row_map = {row.pk: row for row in rows}

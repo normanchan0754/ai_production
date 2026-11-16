@@ -136,6 +136,14 @@ def line_style_styles_api(request):
         fty_text=factory, Similar_text__in=values
     ).exclude(group_text="").values_list("Similar_text", "group_text").distinct().order_by("group_text"):
         new_group_map.setdefault(similar, []).append(group)
+    configured_styles = set()
+    for similar, legacy_similar in ProductionLineStyle.objects.filter(
+        Q(Similar_text__in=values) | Q(style__Similar_text__in=values)
+    ).values_list("Similar_text", "style__Similar_text"):
+        if similar:
+            configured_styles.add(similar)
+        if legacy_similar:
+            configured_styles.add(legacy_similar)
     rows = []
     for item in aggregates:
         key = item["Similar_text"]
@@ -147,6 +155,7 @@ def line_style_styles_api(request):
             "Similar_text": key,
             "old_groups": old_groups,
             "new_groups": new_groups,
+            "has_line": key in configured_styles,
             "unplan_qty": item["unplan_qty"] or 0,
             "latest_crd": item["latest_crd"].isoformat() if item["latest_crd"] else "",
             "latest_buy_date": item["latest_buy_date"].isoformat() if item["latest_buy_date"] else "",
@@ -160,27 +169,51 @@ def line_style_styles_api(request):
             "photo_season": photo_season,
             "exists": setting is not None,
         })
-    rows.sort(key=lambda row: (row["sort_order"] is None, row["sort_order"] or 0, row["Similar_text"].casefold()))
+    rows.sort(key=lambda row: (row["STYLE_IMPORTANCE"], row["Similar_text"].casefold()))
     return JsonResponse({"rows": rows}, json_dumps_params={"ensure_ascii": False})
 
 
 @require_POST
 def line_style_reorder_styles_api(request):
     data = _json_body(request)
-    if data is None or not isinstance(data.get("items"), list):
+    if data is None:
         return JsonResponse({"error": "排序資料格式錯誤"}, status=400)
-    items = data["items"]
-    if len(items) != len(set(str(x) for x in items)):
-        return JsonResponse({"error": "同款排序包含重複項目"}, status=400)
+    dragged = str(data.get("dragged") or "").strip()
+    target = str(data.get("target") or "").strip()
+    factory = str(data.get("fty_text") or "").strip()
+    if not dragged or not target or dragged == target or not factory:
+        return JsonResponse({"error": "款號或工廠資料錯誤"}, status=400)
     with transaction.atomic():
-        for index, similar in enumerate(items, 1):
-            similar = str(similar).strip()
-            if not similar:
-                return JsonResponse({"error": "Similar_text 不可空白"}, status=400)
-            StyleSchedulingSetting.objects.update_or_create(
-                Similar_text=similar, defaults={"sort_order": index * 10}
+        valid_styles = set(POUNPLAN.objects.filter(
+            fty_text=factory, Similar_text__in=[dragged, target]
+        ).values_list("Similar_text", flat=True).distinct())
+        if valid_styles != {dragged, target}:
+            return JsonResponse({"error": "款號不在目前工廠訂單範圍"}, status=400)
+        settings = {
+            row.Similar_text: row
+            for row in StyleSchedulingSetting.objects.select_for_update().filter(
+                Similar_text__in=[dragged, target]
             )
-    return JsonResponse({"ok": True, "message": "同款排序已儲存"})
+        }
+        first = settings.get(dragged)
+        second = settings.get(target)
+        first_value = first.STYLE_IMPORTANCE if first else 0
+        second_value = second.STYLE_IMPORTANCE if second else 0
+        if first:
+            first.STYLE_IMPORTANCE = second_value
+            first.save(update_fields=["STYLE_IMPORTANCE"])
+        else:
+            StyleSchedulingSetting.objects.create(
+                Similar_text=dragged, STYLE_IMPORTANCE=second_value
+            )
+        if second:
+            second.STYLE_IMPORTANCE = first_value
+            second.save(update_fields=["STYLE_IMPORTANCE"])
+        else:
+            StyleSchedulingSetting.objects.create(
+                Similar_text=target, STYLE_IMPORTANCE=first_value
+            )
+    return JsonResponse({"ok": True, "message": "IMPORTANCE 已互換"})
 
 
 @require_POST

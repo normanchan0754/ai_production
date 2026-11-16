@@ -73,3 +73,23 @@ def aps_file_update_pounplan(request, pk):
             f"POUNPLAN 已更新：工廠 {record.fty_text}，共寫入 {count:,} 筆。",
         )
     return redirect("ai_production:aps_file_edit", pk=record.pk)
+
+
+
+@require_POST
+def aps_file_clear_fcs_aps(request, pk):
+    from django.apps import apps
+
+    record = get_object_or_404(APSFile, pk=pk)
+    factory = (record.fty_text or "").strip()
+    if not factory:
+        messages.error(request, "APS FILE 尚未選擇工廠，無法清除 FCS_APS。")
+        return redirect("ai_production:aps_file_edit", pk=record.pk)
+
+    Fcs_Dialy_APS = apps.get_model("pki", "Fcs_Dialy_APS")
+    deleted_count, _ = Fcs_Dialy_APS.objects.filter(fty_text=factory).delete()
+    messages.success(
+        request,
+        f"已清除工廠 {factory} 的 Fcs_Dialy_APS 資料，共刪除 {deleted_count:,} 筆。",
+    )
+    return redirect("ai_production:aps_file_edit", pk=record.pk)

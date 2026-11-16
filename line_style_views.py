@@ -124,19 +124,25 @@ def line_style_styles_api(request):
     ).order_by("Similar_text")
     values = [item["Similar_text"] for item in aggregates]
     setting_map = {row.Similar_text: row for row in StyleSchedulingSetting.objects.filter(Similar_text__in=values)}
+    PlanERP = apps.get_model("pki", "Plan_erp")
+    FcsDaily = apps.get_model("pki", "Fcs_Dialy")
+    old_group_map = {}
+    for similar, group in PlanERP.objects.filter(
+        ftyname_text=factory, Similar_text__in=values
+    ).exclude(group_text="").values_list("Similar_text", "group_text").distinct().order_by("group_text"):
+        old_group_map.setdefault(similar, []).append(group)
+    new_group_map = {}
+    for similar, group in FcsDaily.objects.filter(
+        fty_text=factory, Similar_text__in=values
+    ).exclude(group_text="").values_list("Similar_text", "group_text").distinct().order_by("group_text"):
+        new_group_map.setdefault(similar, []).append(group)
     rows = []
     for item in aggregates:
         key = item["Similar_text"]
         setting = setting_map.get(key)
         photo_url, photo_season = _latest_photo(key)
-        PlanERP = apps.get_model("pki", "Plan_erp")
-        FcsDaily = apps.get_model("pki", "Fcs_Dialy")
-        old_groups = list(PlanERP.objects.filter(
-            ftyname_text=factory, Similar_text=key
-        ).exclude(group_text="").values_list("group_text", flat=True).distinct().order_by("group_text"))
-        new_groups = list(FcsDaily.objects.filter(
-            fty_text=factory, Similar_text=key
-        ).exclude(group_text="").values_list("group_text", flat=True).distinct().order_by("group_text"))
+        old_groups = old_group_map.get(key, [])
+        new_groups = new_group_map.get(key, [])
         rows.append({
             "Similar_text": key,
             "old_groups": old_groups,

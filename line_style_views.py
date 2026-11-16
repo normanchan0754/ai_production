@@ -123,7 +123,43 @@ def line_style_styles_api(request):
         latest_buy_date=Max("buy_date"),
     ).order_by("Similar_text")
     values = [item["Similar_text"] for item in aggregates]
-    setting_map = {row.Similar_text: row for row in StyleSchedulingSetting.objects.filter(Similar_text__in=values)}
+
+    # IMP 必須使用正整數。缺少設定或仍為 0 的款號，按款號清單順序補上新序號；
+    # 已有正數 IMP 保持不變，避免篩選或重新載入時重新編號。
+    with transaction.atomic():
+        setting_rows = list(
+            StyleSchedulingSetting.objects.select_for_update().filter(
+                Similar_text__in=values
+            )
+        )
+        setting_map = {row.Similar_text: row for row in setting_rows}
+        next_importance = max(
+            (row.STYLE_IMPORTANCE for row in setting_rows if row.STYLE_IMPORTANCE > 0),
+            default=0,
+        ) + 1
+        rows_to_update = []
+        rows_to_create = []
+        for similar in values:
+            setting = setting_map.get(similar)
+            if setting is None:
+                rows_to_create.append(StyleSchedulingSetting(
+                    Similar_text=similar,
+                    STYLE_IMPORTANCE=next_importance,
+                ))
+                next_importance += 1
+            elif setting.STYLE_IMPORTANCE <= 0:
+                setting.STYLE_IMPORTANCE = next_importance
+                rows_to_update.append(setting)
+                next_importance += 1
+        if rows_to_create:
+            StyleSchedulingSetting.objects.bulk_create(rows_to_create, ignore_conflicts=True)
+        if rows_to_update:
+            StyleSchedulingSetting.objects.bulk_update(rows_to_update, ["STYLE_IMPORTANCE"])
+
+    setting_map = {
+        row.Similar_text: row
+        for row in StyleSchedulingSetting.objects.filter(Similar_text__in=values)
+    }
     PlanERP = apps.get_model("pki", "Plan_erp")
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
     old_group_map = {}

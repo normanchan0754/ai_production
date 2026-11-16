@@ -593,10 +593,15 @@ def line_style_delete_line_api(request):
     if data is None:
         return JsonResponse({"error": "JSON 格式錯誤"}, status=400)
     factory = str(data.get("fty_text") or "").strip()
-    similar = str(data.get("Similar_text") or "").strip()
     try:
-        record = _line_queryset(factory, similar).get(pk=int(data.get("id")))
-    except (ProductionLineStyle.DoesNotExist, TypeError, ValueError):
+        record_id = int(data.get("id"))
+    except (TypeError, ValueError):
+        return JsonResponse({"error": "產線設定 ID 無效"}, status=400)
+    if not factory:
+        return JsonResponse({"error": "缺少工廠資料"}, status=400)
+    try:
+        record = ProductionLineStyle.objects.get(pk=record_id, fty_text=factory)
+    except ProductionLineStyle.DoesNotExist:
         return JsonResponse({"error": "找不到要刪除的產線設定"}, status=404)
     record.delete()
     return JsonResponse({"ok": True, "message": "該筆產線設定已刪除"})

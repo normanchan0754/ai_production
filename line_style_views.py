@@ -598,6 +598,5 @@ def line_style_delete_line_api(request):
         record = _line_queryset(factory, similar).get(pk=int(data.get("id")))
     except (ProductionLineStyle.DoesNotExist, TypeError, ValueError):
         return JsonResponse({"error": "找不到要刪除的產線設定"}, status=404)
-    line_name = record.line_name
-    _line_queryset(factory, similar).filter(line_name=line_name).delete()
-    return JsonResponse({"ok": True, "message": "產線設定已刪除"})
+    record.delete()
+    return JsonResponse({"ok": True, "message": "該筆產線設定已刪除"})

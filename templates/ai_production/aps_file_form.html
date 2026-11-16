@@ -185,10 +185,10 @@
           <thead class="table-light">
             <tr>
               <th>工廠</th><th>生產線</th><th class="text-end">工人人數</th>
-              <th>款號</th><th>同款</th><th>款式可生產日期</th>
+              <th>同款</th><th>款式可生產日期</th>
               <th class="text-end">每小時產能</th><th class="text-end">每日產能</th>
               <th class="text-end">加班後每日產能</th><th class="text-end">IE Rate (%)</th>
-              <th class="text-end">轉款系數</th><th class="text-end">生產優先級</th><th>是否參與優化</th>
+              <th class="text-end">轉款系數</th><th class="text-end">生產優先級</th><th>是否參與優化</th><th>操作</th>
             </tr>
           </thead>
           <tbody>
@@ -197,7 +197,6 @@
               <td>{{ item.fty_text }}</td>
               <td>{{ item.line_name }}</td>
               <td class="text-end">{{ item.workers }}</td>
-              <td>{{ item.style.style_text|default:"" }}</td>
               <td>{{ item.Similar_text }}</td>
               <td>{{ item.style_available_date|date:"Y-m-d"|default:"" }}</td>
               <td class="text-end">{{ item.capacity_per_hour|floatformat:1 }}</td>
@@ -207,6 +206,11 @@
               <td class="text-end">{{ item.switch_time }}</td>
               <td class="text-end">{{ item.LINE_PRIORITY }}</td>
               <td>{% if item.optimize %}<span class="text-success fw-semibold">是</span>{% else %}<span class="text-secondary">否</span>{% endif %}</td>
+              <td class="text-nowrap">
+                <a class="btn btn-outline-primary btn-sm" href="{% url 'ai_production:line_style' %}?fty_text={{ record.fty_text|urlencode }}&amp;aps_file_id={{ record.pk }}&amp;focus_similar={{ item.Similar_text|urlencode }}">EDIT</a>
+                <button type="button" class="btn btn-outline-danger btn-sm delete-line-style"
+                        data-id="{{ item.pk }}" data-similar="{{ item.Similar_text|escape }}">DELETE</button>
+              </td>
             </tr>
             {% empty %}
             <tr><td colspan="13" class="text-center text-secondary py-3">本廠尚無 LINE_STYLE 記錄</td></tr>
@@ -254,6 +258,35 @@
     this.setAttribute("aria-expanded", String(!expanded));
     lineStyleGrid.classList.toggle("d-none", expanded);
     this.textContent = expanded ? "列表" : "收起";
+  });
+
+  const lineStyleDeleteUrl = "{% url 'ai_production:line_style_delete_line_api' %}";
+  const csrfToken = document.querySelector('[name="csrfmiddlewaretoken"]').value;
+  lineStyleGrid.querySelectorAll(".delete-line-style").forEach(button => {
+    button.addEventListener("click", async function () {
+      const row = this.closest("tr");
+      const similar = this.dataset.similar || "";
+      if (!window.confirm("確定刪除 LINE_STYLE 記錄？\\n工廠："+{{ record.fty_text|escapejs|json_script:"unused" }}+"\\n同款："+similar+"\\n此操作只刪除這一筆 02 GRID 記錄，不會刪除 POUNPLAN 訂單或 STYLE 設定。")) return;
+      this.disabled = true;
+      try {
+        const response = await fetch(lineStyleDeleteUrl, {
+          method: "POST",
+          headers: {"Content-Type":"application/json","X-CSRFToken":csrfToken},
+          body: JSON.stringify({id:Number(this.dataset.id),fty_text:"{{ record.fty_text|escapejs }}"})
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "刪除失敗");
+        row.remove();
+        const count = lineStyleGrid.querySelectorAll("tbody tr").length;
+        const label = lineStyleGrid.querySelector(".text-secondary");
+        if (count === 0) {
+          lineStyleGrid.querySelector("tbody").innerHTML = '<tr><td colspan="13" class="text-center text-secondary py-3">本廠尚無 LINE_STYLE 記錄</td></tr>';
+        }
+      } catch (error) {
+        window.alert(error.message);
+        this.disabled = false;
+      }
+    });
   });
 
   const busyOverlay = document.getElementById("pageBusyOverlay");

@@ -5,6 +5,7 @@ from django.apps import apps
 from django.views.decorators.http import require_POST
 
 from .forms import APSFileForm, APSFile
+from .models import ProductionLineStyle
 
 
 def aps_file_list(request):
@@ -45,11 +46,17 @@ def aps_file_edit(request, pk):
     unplan_total = POUNPLAN.objects.filter(fty_text=record.fty_text).aggregate(
         total=Sum("unplanqty_int")
     )["total"] or 0
+    line_style_rows = (
+        ProductionLineStyle.objects.filter(fty_text=record.fty_text)
+        .select_related("style")
+        .order_by("line_name", "LINE_PRIORITY", "Similar_text", "id")
+    )
 
     return render(request, "ai_production/aps_file_form.html", {
         "form": form,
         "record": record,
         "unplan_total": unplan_total,
+        "line_style_rows": line_style_rows,
         "is_create": False,
     })
 

@@ -21,7 +21,7 @@
 <section class="ap-card p-3 mb-4">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div><h6 class="fw-bold mb-1">01　STYLE 設定</h6><div class="small text-secondary">同一款號跨季節共用一份設定</div></div>
-    <div class="ls-toolbar"><input id="styleSearch" class="form-control form-control-sm" placeholder="搜尋款號"><button id="newStylesBtn" type="button" class="btn btn-sm btn-success">NEW</button><span id="styleCount" class="small text-secondary"></span></div>
+    <div class="ls-toolbar"><input id="styleSearch" class="form-control form-control-sm" placeholder="搜尋款號"><span id="styleCount" class="small text-secondary"></span></div>
   </div>
   <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="styleTable">
     <thead><tr><th data-sort="style_text">款號 ↕</th><th>IE</th><th data-sort="STYLE_IMPORTANCE">STYLE_IMPORTANCE ↕</th><th data-sort="IS_CAPACITY_PRIORITY">IS_CAPACITY_PRIORITY ↕</th><th data-sort="IS_ASCENDING">IS_ASCENDING ↕</th><th data-sort="grace_period">grace_period ↕</th><th>操作</th></tr></thead>
@@ -63,13 +63,12 @@
   const urls={
     styles:"{% url 'ai_production:line_style_styles_api' %}",
     saveStyle:"{% url 'ai_production:line_style_save_style_api' %}",
-    newStyles:"{% url 'ai_production:line_style_new_styles_api' %}",
-    addNewStyles:"{% url 'ai_production:line_style_add_new_styles_api' %}",
     lines:"{% url 'ai_production:line_style_lines_api' %}",
     saveLine:"{% url 'ai_production:line_style_save_line_api' %}",
     deleteLine:"{% url 'ai_production:line_style_delete_line_api' %}"
   };
-  let styles=[], lines=[], seasons=[], selectedStyle="";\n  let styleSort={key:"style_text",dir:1}, lineSort={key:"line_name",dir:1};\n  function sortedRows(rows,sort){return [...rows].sort((a,b)=>{let x=a[sort.key]??"",y=b[sort.key]??"";if(typeof x==="boolean"||typeof y==="boolean"){x=Number(x);y=Number(y);}else if(x!==""&&y!==""&&!Number.isNaN(Number(x))&&!Number.isNaN(Number(y))){x=Number(x);y=Number(y);}else{x=String(x).toLowerCase();y=String(y).toLowerCase();}return (x<y?-1:x>y?1:0)*sort.dir;});}
+  let styles=[], lines=[], seasons=[], selectedStyle="";
+  let styleSort={key:"style_text",dir:1}, lineSort={key:"line_name",dir:1};\n  function sortedRows(rows,sort){return [...rows].sort((a,b)=>{let x=a[sort.key]??"",y=b[sort.key]??"";if(typeof x==="boolean"||typeof y==="boolean"){x=Number(x);y=Number(y);}else if(x!==""&&y!==""&&!Number.isNaN(Number(x))&&!Number.isNaN(Number(y))){x=Number(x);y=Number(y);}else{x=String(x).toLowerCase();y=String(y).toLowerCase();}return (x<y?-1:x>y?1:0)*sort.dir;});}
   const $=id=>document.getElementById(id);
   function alertBox(message,kind="success"){
     const el=$("lsAlert");el.className="alert alert-"+kind+" py-2";el.textContent=message;
@@ -179,31 +178,8 @@
     catch(e){alertBox(e.message,"danger");}
   }
 
-  async function addNewStyles(){
-    const btn=$("newStylesBtn");
-    btn.disabled=true;
-    try{
-      const data=await api(urls.newStyles);
-      const candidates=data.rows||[];
-      if(!candidates.length){
-        alertBox("PO_UNPLAN 沒有尚未加入 STYLE GRID 的款號。","info");
-        return;
-      }
-      const message="以下款號存在於 PO_UNPLAN，但尚未加入 STYLE GRID：\n\n"+
-        candidates.map((style,i)=>(i+1)+". "+style).join("\n")+
-        "\n\n是否新增以上全部 "+candidates.length+" 個款號？";
-      if(!window.confirm(message))return;
-      const result=await api(urls.addNewStyles,{method:"POST",body:JSON.stringify({styles:candidates})});
-      await loadStyles();
-      alertBox(result.message+"。新增款號的 IE 留空，其餘欄位使用預設值。");
-    }catch(e){
-      alertBox(e.message,"danger");
-    }finally{
-      btn.disabled=false;
-    }
-  }
-  $("styleSearch").addEventListener("input",renderStyles);\n  $("styleTable").querySelectorAll("th[data-sort]").forEach(th=>th.addEventListener("click",()=>{const key=th.dataset.sort;styleSort={key,dir:styleSort.key===key?-styleSort.dir:1};renderStyles();}));\n  $("lineTable").querySelectorAll("th[data-sort]").forEach(th=>th.addEventListener("click",()=>{const key=th.dataset.sort;lineSort={key,dir:lineSort.key===key?-lineSort.dir:1};renderLines();}));
-  $("newStylesBtn").addEventListener("click",addNewStyles);
+  $("styleSearch").addEventListener("input",renderStyles);
+  $("styleTable").querySelectorAll("th[data-sort]").forEach(th=>th.addEventListener("click",()=>{const key=th.dataset.sort;styleSort={key,dir:styleSort.key===key?-styleSort.dir:1};renderStyles();}));\n  $("lineTable").querySelectorAll("th[data-sort]").forEach(th=>th.addEventListener("click",()=>{const key=th.dataset.sort;lineSort={key,dir:lineSort.key===key?-lineSort.dir:1};renderLines();}));
   $("lineSearch").addEventListener("input",renderLines);
   $("addLineBtn").addEventListener("click",addLine);
   $("cancelLineBtn").addEventListener("click",hideEditor);

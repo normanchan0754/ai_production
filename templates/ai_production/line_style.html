@@ -15,7 +15,7 @@
 {% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
-  <div><div class="small text-primary fw-bold text-uppercase mb-1">Configuration</div><h3 class="fw-bold mb-1">LINE_STYLE 維護</h3><div class="text-secondary">先選擇款號，再維護該款號在不同季節的產線配置。</div></div>
+  <div><div class="small text-primary fw-bold text-uppercase mb-1">Configuration</div><h3 class="fw-bold mb-1">LINE_STYLE 維護</h3><div class="text-secondary">工廠：<strong class="text-primary">{{ factory_text|default:"未指定" }}</strong>；只顯示此工廠 POUNPLAN 的款號。</div></div>
 </div>
 <div id="lsAlert" class="alert d-none py-2" role="alert"></div>
 <section class="ap-card p-3 mb-4">
@@ -67,6 +67,7 @@
     saveLine:"{% url 'ai_production:line_style_save_line_api' %}",
     deleteLine:"{% url 'ai_production:line_style_delete_line_api' %}"
   };
+  const factoryText="{{ factory_text|escapejs }}";
   let styles=[], lines=[], seasons=[], selectedStyle="";
   let styleSort={key:"style_text",dir:1}, lineSort={key:"line_name",dir:1};
   function sortedRows(rows,sort){return [...rows].sort((a,b)=>{let x=a[sort.key]??"",y=b[sort.key]??"";if(typeof x==="boolean"||typeof y==="boolean"){x=Number(x);y=Number(y);}else if(x!==""&&y!==""&&!Number.isNaN(Number(x))&&!Number.isNaN(Number(y))){x=Number(x);y=Number(y);}else{x=String(x).toLowerCase();y=String(y).toLowerCase();}return (x<y?-1:x>y?1:0)*sort.dir;});}
@@ -104,7 +105,8 @@
     $("styleTbody").querySelectorAll(".save-style").forEach(btn=>btn.addEventListener("click",saveStyle));
   }
   async function loadStyles(){
-    const data=await api(urls.styles);styles=data.rows||[];renderStyles();
+    if(!factoryText){alertBox("缺少工廠條件，請由 APS Configuration 的 06 Line Style 進入。","danger");return;}
+    const data=await api(urls.styles+"?fty_text="+encodeURIComponent(factoryText));styles=data.rows||[];renderStyles();
   }
   async function selectStyle(style){
     selectedStyle=style;$("selectedStyle").textContent=style;
@@ -120,7 +122,7 @@
     const tr=event.currentTarget.closest("tr"),style=tr.dataset.style;
     try{
       await api(urls.saveStyle,{method:"POST",body:JSON.stringify({
-        style_text:style,IE:tr.querySelector(".style-ie").value,
+        fty_text:factoryText,style_text:style,IE:tr.querySelector(".style-ie").value,
         STYLE_IMPORTANCE:tr.querySelector(".style-importance").value,
         IS_CAPACITY_PRIORITY:tr.querySelector(".style-capacity").checked,
         IS_ASCENDING:tr.querySelector(".style-ascending").checked,

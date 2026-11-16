@@ -202,7 +202,7 @@ def update_pounplan_from_aps_file(aps_file):
             mpo_text=mpo[:20],
             Similar_text=str(_safe_value(row.get("同款"), "") or "")[:50],
             Material_date=_safe_date(row.get("標准到廠期")),
-            MaterialPO_date=_safe_date(row.get("預計到廠期")),
+            MaterialPO_date=str(_safe_value(row.get("預計到廠期"), "") or "")[:30] or None,
             upplanamt_float=float(_safe_value(row.get("未排FOB"), 0) or 0),
             fobamt_float=float(_safe_value(row.get("訂單FOB"), 0) or 0),
             fob_float=float(_safe_value(row.get("FOBUNIT"), 0) or 0),

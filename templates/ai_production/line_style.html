@@ -268,7 +268,7 @@
       row.querySelector(".line-capacity-day").textContent=Math.floor(hourly*8+0.5+1e-9);
       row.querySelector(".line-capacity-ot").textContent=Math.floor(hourly*9.5+0.5+1e-9);
       hasUnsavedChanges=true;
-    })));
+    }));
     $("lineTbody").querySelectorAll("input.form-control").forEach(input=>{
       const selectAll=()=>{try{input.select();}catch(e){}};
       input.addEventListener("mouseenter",selectAll);

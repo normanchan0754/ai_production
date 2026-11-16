@@ -155,9 +155,24 @@ def aps_file_update_capacities(request, pk):
             "grace_period", "IS_CAPACITY_PRIORITY", "IS_ASCENDING",
         ]
         actual_headers = [sheet.cell(row=2, column=index).value for index in range(1, len(expected_headers) + 1)]
-        if actual_headers != expected_headers:
+        # Excel 標題可能帶有前後空格、BOM 或換行；清理後再比對，但仍嚴格要求欄位順序及名稱。
+        normalized_headers = [
+            str(value).replace("\\ufeff", "").strip() if value is not None else ""
+            for value in actual_headers
+        ]
+        if normalized_headers != expected_headers:
+            differences = [
+                {
+                    "column": index,
+                    "expected": expected_headers[index - 1],
+                    "actual": actual_headers[index - 1],
+                }
+                for index in range(1, len(expected_headers) + 1)
+                if normalized_headers[index - 1] != expected_headers[index - 1]
+            ]
             return JsonResponse({
-                "error": "capacities 第二行欄位名稱與指定格式不一致，為避免寫錯欄位已停止更新。",
+                "error": "capacities 第二行欄位名稱仍與指定格式不一致，為避免寫錯欄位已停止更新。",
+                "header_differences": differences,
                 "actual_headers": actual_headers,
             }, status=400)
 

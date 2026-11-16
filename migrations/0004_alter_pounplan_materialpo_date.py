@@ -10,7 +10,7 @@ class Migration(migrations.Migration):
     operations = [
         migrations.AlterField(
             model_name="pounplan",
-            name="materialpo_date",
+            name="MaterialPO_date",
             field=models.CharField(
                 blank=True,
                 max_length=30,

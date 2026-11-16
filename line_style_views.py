@@ -107,12 +107,12 @@ def line_style_styles_api(request):
             "IS_CAPACITY_PRIORITY": setting.IS_CAPACITY_PRIORITY if setting else False,
             "IS_ASCENDING": setting.IS_ASCENDING if setting else False,
             "grace_period": setting.grace_period if setting else 0,
-            "sort_order": setting.sort_order if setting else 2147483647,
+            "sort_order": setting.sort_order if setting and setting.sort_order > 0 else None,
             "photo_url": photo_url,
             "photo_season": photo_season,
             "exists": setting is not None,
         })
-    rows.sort(key=lambda row: (row["sort_order"], row["Similar_text"].casefold()))
+    rows.sort(key=lambda row: (row["sort_order"] is None, row["sort_order"] or 0, row["Similar_text"].casefold()))
     return JsonResponse({"rows": rows}, json_dumps_params={"ensure_ascii": False})
 
 
@@ -355,5 +355,6 @@ def line_style_delete_line_api(request):
         record = _line_queryset(similar).get(pk=int(data.get("id")))
     except (ProductionLineStyle.DoesNotExist, TypeError, ValueError):
         return JsonResponse({"error": "找不到要刪除的產線設定"}, status=404)
-    record.delete()
+    line_name = record.line_name
+    _line_queryset(similar).filter(line_name=line_name).delete()
     return JsonResponse({"ok": True, "message": "產線設定已刪除"})

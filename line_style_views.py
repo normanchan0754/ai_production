@@ -121,7 +121,6 @@ def line_style_styles_api(request):
         latest_buy_date=Max("buy_date"),
     ).order_by("Similar_text"))
     if request.GET.get("unassigned_only") == "1":
-        assigned = set()
         assigned = set(ProductionLineStyle.objects.filter(fty_text=factory, Similar_text__in=[item["Similar_text"] for item in aggregates]).values_list("Similar_text", flat=True))
         aggregates = [item for item in aggregates if item["Similar_text"] not in assigned]
     values = [item["Similar_text"] for item in aggregates]

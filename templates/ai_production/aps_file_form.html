@@ -16,6 +16,42 @@
   .aps-config-form .form-text { margin-top: .15rem; }
   .aps-config-form .ap-card .table th,
   .aps-config-form .ap-card .table td { padding: .25rem .4rem; }
+  #capacitiesProgressOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 20000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 23, 42, .48);
+    cursor: wait;
+  }
+  #capacitiesProgressOverlay[hidden] { display: none !important; }
+  #capacitiesProgressOverlay .progress-card {
+    width: min(420px, calc(100vw - 32px));
+    padding: 24px;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 12px 40px rgba(0,0,0,.24);
+    text-align: center;
+  }
+  #capacitiesProgressOverlay .progress-track {
+    height: 8px;
+    overflow: hidden;
+    border-radius: 99px;
+    background: #e9ecef;
+  }
+  #capacitiesProgressOverlay .progress-indicator {
+    width: 38%;
+    height: 100%;
+    border-radius: inherit;
+    background: #198754;
+    animation: capacities-progress 1.15s ease-in-out infinite;
+  }
+  @keyframes capacities-progress {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(270%); }
+  }
 </style>
 {% endblock %}
 {% block content %}
@@ -264,6 +300,18 @@
     <div class="small text-secondary mt-1">請勿關閉或操作此頁面</div>
   </div>
 </div>
+<div id="capacitiesProgressOverlay" hidden role="dialog" aria-modal="true"
+     aria-labelledby="capacitiesProgressTitle" aria-describedby="capacitiesProgressMessage">
+  <div class="progress-card">
+    <div class="spinner-border text-success mb-3" role="status" aria-hidden="true"></div>
+    <div id="capacitiesProgressTitle" class="fw-semibold mb-2">正在更新 capacities</div>
+    <div id="capacitiesProgressMessage" class="small text-secondary mb-3">正在讀取 LINE_STYLE 資料並寫入 Excel，請勿操作。</div>
+    <div class="progress-track" role="progressbar" aria-label="更新進度">
+      <div class="progress-indicator"></div>
+    </div>
+    <div class="small text-secondary mt-2">請稍候，完成後會自動通知。</div>
+  </div>
+</div>
 {% endblock %}
 {% block extra_js %}
 <script>
@@ -296,7 +344,10 @@
   updateCapacitiesButton.addEventListener("click", async function () {
     if (!window.confirm("確定更新目前 APS FILE 的 capacities SHEET？\\n第二行欄位名稱會保留，第三行起所有舊資料將被清除並改寫為目前工廠的 LINE_STYLE MODEL 資料。")) return;
     const button = this;
+    const progressOverlay = document.getElementById("capacitiesProgressOverlay");
     button.disabled = true;
+    document.body.setAttribute("aria-busy", "true");
+    progressOverlay.hidden = false;
     try {
       const response = await fetch("{% url 'ai_production:aps_file_update_capacities' record.pk %}", {
         method: "POST",
@@ -316,6 +367,8 @@
     } catch (error) {
       window.alert(error.message);
     } finally {
+      progressOverlay.hidden = true;
+      document.body.removeAttribute("aria-busy");
       button.disabled = false;
     }
   });

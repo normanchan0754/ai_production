@@ -303,7 +303,15 @@
         headers: {"X-CSRFToken": csrfToken}
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "更新失敗");
+      if (!response.ok) {
+        let message = result.error || "更新失敗";
+        if (Array.isArray(result.header_differences) && result.header_differences.length) {
+          message += "\\n\\n欄位差異：\\n" + result.header_differences
+            .map(item => "第 " + item.column + " 欄：" + item.actual + "（要求：" + item.expected + "）")
+            .join("\\n");
+        }
+        throw new Error(message);
+      }
       window.alert(result.message);
     } catch (error) {
       window.alert(error.message);

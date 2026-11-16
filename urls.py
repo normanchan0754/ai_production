@@ -10,6 +10,7 @@ urlpatterns = [
     path("aps-files/<int:pk>/", views.aps_file_edit, name="aps_file_edit"),
     path("aps-files/<int:pk>/delete/", views.aps_file_delete, name="aps_file_delete"),
     path("aps-files/<int:pk>/update-pounplan/", views.aps_file_update_pounplan, name="aps_file_update_pounplan"),
+    path("aps-files/<int:pk>/clear-fcs-aps/", views.aps_file_clear_fcs_aps, name="aps_file_clear_fcs_aps"),
     path("learning-curve/", views.learning_curve_page, name="learning_curve"),
     path("learning-curve/api/options/", views.learning_curve_options, name="learning_curve_options"),
     path("learning-curve/api/report/", views.learning_curve_report, name="learning_curve_report"),

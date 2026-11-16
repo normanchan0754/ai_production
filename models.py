@@ -23,8 +23,8 @@ from decimal import Decimal, ROUND_HALF_UP
 
 
 class StyleSchedulingSetting(models.Model):
-    # 同款層級設定：以 Similar_text 作為唯一識別
-    Similar_text = models.CharField(max_length=50, unique=True, verbose_name="同款")
+    fty_text = models.CharField(max_length=20, verbose_name="工廠")
+    Similar_text = models.CharField(max_length=50, verbose_name="同款")
     IE = models.DecimalField(
         max_digits=8,
         decimal_places=2,
@@ -50,13 +50,15 @@ class StyleSchedulingSetting(models.Model):
         db_table = "ai_production_style_scheduling_setting"
         verbose_name = "款號排程設定"
         verbose_name_plural = verbose_name
-        ordering = ["sort_order", "Similar_text"]
+        ordering = ["fty_text", "sort_order", "Similar_text"]
+        constraints = [models.UniqueConstraint(fields=["fty_text", "Similar_text"], name="uniq_style_setting_factory_similar")]
 
     def __str__(self):
         return self.Similar_text
 
 
 class ProductionLineStyle(models.Model):
+    fty_text = models.CharField(max_length=20, verbose_name="工廠")
     line_name = models.CharField(
         max_length=20,
         verbose_name="生產線",

@@ -12,6 +12,8 @@
   .ls-grid-wrap{max-height:65vh;overflow:auto}
   .ls-grid th{position:sticky;top:0;z-index:2;background:#edf2f7;white-space:nowrap}
   .ls-grid td{vertical-align:middle;white-space:nowrap}
+  #styleTable th:nth-child(3),#styleTable th:nth-child(4){width:105px;min-width:105px;max-width:105px}
+  #styleTable td:nth-child(3),#styleTable td:nth-child(4){width:105px;min-width:105px;max-width:105px;white-space:normal;overflow-wrap:anywhere;line-height:1.25;font-size:11px}
   .ls-grid input.form-control{min-width:76px}
   .ls-grid .form-check-input{width:2.2em;height:1.15em}
   .ls-selected{background:#eaf2fb!important}
@@ -52,7 +54,7 @@
   </div>
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><div class="ls-toolbar"><input id="styleSearch" class="form-control form-control-sm" placeholder="搜尋 Similar_text"><span id="styleCount" class="small text-secondary"></span></div><span class="small text-secondary">拖曳排序只在未套用篩選時啟用</span></div>
   <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="styleTable">
-    <thead><tr><th>Similar_text ↕</th><th>相片</th><th>舊產線（PLAN_ERP）</th><th>新產線（FCS_DAILY）</th><th class="text-end">UNPLAN 總數量</th><th>IE</th><th>STYLE_IMPORTANCE</th><th>IS_CAPACITY_PRIORITY</th><th>IS_ASCENDING</th><th>grace_period</th><th>操作</th></tr></thead>
+    <thead><tr><th>STYLE ↕</th><th>pic</th><th>Old Group</th><th>FCS GROUP</th><th class="text-end">QTY</th><th>IE</th><th>IMPORTANCE</th><th>IS_CAPACITY</th><th>IS_ASC</th><th>DELAY</th><th></th></tr></thead>
     <tbody id="styleTbody"><tr><td colspan="11" class="text-center text-secondary py-4">載入中…</td></tr></tbody>
   </table></div>
 </section>
@@ -116,8 +118,9 @@
     $("styleCount").textContent=rows.length+" / "+styles.length+" 款";
     $("styleTbody").innerHTML=rows.map(r=>`
       <tr data-style="${esc(r.Similar_text)}" class="${selectedStyle===r.Similar_text?"ls-selected":""} ${!r.exists?"ls-new-style":""} ${styleReorderEnabled()?"ls-drag":""}" draggable="${styleReorderEnabled()?"true":"false"}">
-        <td><span class="me-1 text-secondary">⠿</span><button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold choose-style">${esc(r.Similar_text)}</button></td>
         <td>${r.photo_url?'<img class="ls-photo" src="'+esc(r.photo_url)+'" alt="'+esc(r.Similar_text)+'" title="圖片季度：'+esc(r.photo_season)+'">':''}</td>
+        <td><span class="me-1 text-secondary">⠿</span><button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold choose-style">${esc(r.Similar_text)}</button></td>
+
         <td>${esc((r.old_groups||[]).join(", "))}</td>
         <td>${esc((r.new_groups||[]).join(", "))}</td>
         <td class="text-end">${Number(r.unplan_qty||0).toLocaleString()}</td>

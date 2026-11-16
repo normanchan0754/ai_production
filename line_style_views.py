@@ -117,11 +117,22 @@ def line_style_styles_api(request):
             qs = qs.filter(buy_date__lt=next_month)
     except ValueError:
         return JsonResponse({"error": "下單月份格式錯誤"}, status=400)
-    aggregates = qs.values("Similar_text").annotate(
+    aggregates = list(qs.values("Similar_text").annotate(
         unplan_qty=Sum("unplanqty_int"),
         latest_crd=Max("pocrd_date"),
         latest_buy_date=Max("buy_date"),
-    ).order_by("Similar_text")
+    ).order_by("Similar_text"))
+    if request.GET.get("unassigned_only") == "1":
+        assigned = set()
+        for similar, legacy_similar in ProductionLineStyle.objects.filter(
+            Q(Similar_text__in=[item["Similar_text"] for item in aggregates]) |
+            Q(style__Similar_text__in=[item["Similar_text"] for item in aggregates])
+        ).values_list("Similar_text", "style__Similar_text"):
+            if similar:
+                assigned.add(similar)
+            if legacy_similar:
+                assigned.add(legacy_similar)
+        aggregates = [item for item in aggregates if item["Similar_text"] not in assigned]
     values = [item["Similar_text"] for item in aggregates]
 
     # IMP 必須使用正整數。缺少設定或仍為 0 的款號，按款號清單順序補上新序號；
@@ -352,14 +363,21 @@ def line_style_delete_style_api(request):
     similar = str(data.get("Similar_text") or "").strip()
     if not similar:
         return JsonResponse({"error": "缺少 Similar_text"}, status=400)
+    factory = str(data.get("fty_text") or "").strip()
+    if not factory:
+        return JsonResponse({"error": "缺少工廠資料"}, status=400)
     with transaction.atomic():
+        deleted_orders, _ = POUNPLAN.objects.filter(
+            fty_text=factory, Similar_text=similar
+        ).delete()
         deleted_lines, _ = _line_queryset(similar).delete()
         deleted_settings, _ = StyleSchedulingSetting.objects.filter(Similar_text=similar).delete()
     return JsonResponse({
         "ok": True,
+        "deleted_orders": deleted_orders,
         "deleted_lines": deleted_lines,
         "deleted_settings": deleted_settings,
-        "message": f"{similar} 的 STYLE 設定及 02 LINE 資料已刪除；POUNPLAN 訂單資料保留",
+        "message": f"{factory} 工廠 {similar} 的訂單及 STYLE／02 LINE 設定已刪除",
     })
 
 
@@ -508,12 +526,11 @@ def line_style_save_line_api(request):
                     "workers": int(item.get("workers", 0)),
                     "capacity_per_hour": Decimal(str(item.get("capacity_per_hour", "9.9"))),
                     "switch_time": int(item.get("switch_time", 0)),
-                    "LINE_PRIORITY": int(item.get("LINE_PRIORITY", 0)),
                     "ie_rate": Decimal(str(item.get("ie_rate") or "0")),
                     "style_available_date": date.fromisoformat(item["style_available_date"]) if item.get("style_available_date") else None,
                     "optimize": bool(item.get("optimize")),
                 }
-                if not values["line_name"] or len(values["line_name"]) > 20 or min(values["workers"], values["capacity_per_hour"], values["switch_time"], values["LINE_PRIORITY"]) < 0 or values["ie_rate"] < 0:
+                if not values["line_name"] or len(values["line_name"]) > 20 or min(values["workers"], values["capacity_per_hour"], values["switch_time"]) < 0 or values["ie_rate"] < 0:
                     raise ValueError
                 parsed.append((record_id, values))
         except (TypeError, ValueError, InvalidOperation):

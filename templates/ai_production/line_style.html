@@ -29,7 +29,9 @@
   .ls-drop-target{outline:2px dashed #6c9bd2;outline-offset:-3px}
   .ls-group-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px}
   .ls-group-old{background:#d1e7dd;border-radius:4px;padding:3px 5px}
-  .ls-group-old .form-check-label{font-weight:600}
+  .ls-style-menu{position:fixed;z-index:1080;min-width:150px;background:#fff;border:1px solid #ced4da;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.15);padding:4px}
+  .ls-style-menu button{display:block;width:100%;border:0;background:transparent;text-align:left;padding:7px 12px;font-size:12px}
+  .ls-style-menu button:hover{background:#edf2f7}
 </style>
 {% endblock %}
 {% block content %}
@@ -39,6 +41,7 @@
   <a id="returnApsConfig" class="btn btn-outline-secondary btn-sm" href="{% if aps_file_id %}{% url 'ai_production:aps_file_edit' aps_file_id %}{% else %}{% url 'ai_production:aps_file_list' %}{% endif %}">返回 APS Configuration</a>
 </div>
 <div id="lsAlert" class="alert d-none py-2" role="alert"></div>
+<div id="styleContextMenu" class="ls-style-menu d-none"><button type="button" data-action="top">MOVE TO TOP</button><button type="button" data-action="bottom">MOVE TO BOTTOM</button></div>
 <section class="ap-card p-3 mb-4">
   <div class="mb-3"><h6 class="fw-bold mb-1">01　STYLE 設定</h6><div class="small text-secondary">工廠：<strong class="text-primary">{{ factory_text|default:"未指定" }}</strong>；同款以 Similar_text 合併；拖曳款號可互換 IMPORTANCE 值。</div></div>
   <div class="row g-2 mb-3 align-items-end">
@@ -57,7 +60,7 @@
   </div>
   <div class="small text-secondary mb-2">拖曳款號可互換 IMP 值（篩選時只互換畫面內款號）</div>
   <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="styleTable">
-    <thead><tr><th>pic</th><th>STYLE ↕</th><th>IMP</th><th>Old Group</th><th>FCS GROUP</th><th class="text-end">QTY</th><th>IE</th><th>IS_CAPACITY</th><th>IS_ASC</th><th>DELAY</th><th></th></tr></thead>
+    <thead><tr><th>pic</th><th>STYLE ↕</th><th>IMP</th><th>Old Group</th><th>FCS GROUP</th><th class="text-end">QTY</th><th>IE</th><th>DELAY</th><th>IS_CAPACITY</th><th>IS_ASC</th><th></th></tr></thead>
     <tbody id="styleTbody"><tr><td colspan="11" class="text-center text-secondary py-4">載入中…</td></tr></tbody>
   </table></div>
 </section>
@@ -126,15 +129,44 @@
         <td>${esc((r.new_groups||[]).join(", "))}</td>
         <td class="text-end">${Number(r.unplan_qty||0).toLocaleString()}</td>
         <td><input class="form-control form-control-sm style-ie" type="number" min="0" step="0.01" value="${esc(r.IE)}" placeholder="—"></td>
+        <td><input class="form-control form-control-sm style-grace" type="number" min="0" step="1" value="${r.grace_period}"></td>
         <td class="text-center"><input class="form-check-input style-capacity" type="checkbox" ${r.IS_CAPACITY_PRIORITY?"checked":""}></td>
         <td class="text-center"><input class="form-check-input style-ascending" type="checkbox" ${r.IS_ASCENDING?"checked":""}></td>
-        <td><input class="form-control form-control-sm style-grace" type="number" min="0" step="1" value="${r.grace_period}"></td>
         <td><button type="button" class="btn btn-outline-danger btn-sm delete-style">刪除</button></td>
       </tr>`).join("")||'<tr><td colspan="11" class="text-center text-secondary py-4">沒有符合的 Similar_text</td></tr>';
-    $("styleTbody").querySelectorAll(".choose-style").forEach(b=>b.addEventListener("click",()=>selectStyle(b.closest("tr").dataset.style)));
+    $("styleTbody").querySelectorAll(".choose-style").forEach(b=>{
+      b.addEventListener("click",()=>selectStyle(b.closest("tr").dataset.style));
+      b.addEventListener("contextmenu",e=>{e.preventDefault();showStyleContextMenu(e,b.closest("tr").dataset.style);});
+    });
     $("styleTbody").querySelectorAll(".delete-style").forEach(b=>b.addEventListener("click",deleteStyle));
     bindStyleDrag();
   }
+  let contextStyle="";
+  function hideStyleContextMenu(){$("styleContextMenu").classList.add("d-none");contextStyle="";}
+  function showStyleContextMenu(event,similar){
+    contextStyle=similar;
+    const menu=$("styleContextMenu");
+    menu.classList.remove("d-none");
+    const x=Math.min(event.clientX,window.innerWidth-menu.offsetWidth-8);
+    const y=Math.min(event.clientY,window.innerHeight-menu.offsetHeight-8);
+    menu.style.left=Math.max(8,x)+"px";menu.style.top=Math.max(8,y)+"px";
+  }
+  async function moveStyleTo(position){
+    if(!contextStyle)return;
+    const similar=contextStyle;hideStyleContextMenu();
+    try{
+      await api(urls.reorderStyles,{method:"POST",body:JSON.stringify({
+        action:position,Similar_text:similar,fty_text:$("filterFactory").value
+      })});
+      await loadStyles();
+    }catch(e){alertBox(e.message,"danger");}
+  }
+  $("styleContextMenu").querySelectorAll("button").forEach(button=>{
+    button.addEventListener("click",()=>moveStyleTo(button.dataset.action));
+  });
+  document.addEventListener("click",e=>{if(!e.target.closest("#styleContextMenu"))hideStyleContextMenu();});
+  document.addEventListener("keydown",e=>{if(e.key==="Escape")hideStyleContextMenu();});
+  window.addEventListener("resize",hideStyleContextMenu);
   function bindStyleDrag(){
     $("styleTbody").querySelectorAll("tr[data-style]").forEach(tr=>{
       tr.addEventListener("dragstart",e=>{
@@ -237,7 +269,7 @@
       const data=await api(urls.groups+"?fty_text="+encodeURIComponent(factory)+"&Similar_text="+encodeURIComponent(selectedStyle));
       $("groupFactoryLabel").textContent="工廠："+factory;
       const groupItems=data.groups||[];
-      $("groupList").innerHTML=groupItems.map(g=>'<label class="form-check '+(g.is_old?'ls-group-old':'')+'"><input class="form-check-input group-check" type="checkbox" value="'+esc(g.name)+'"><span class="form-check-label">'+esc(g.name)+(g.is_old?' · OLD':'')+'</span></label>').join("")||'<span class="text-secondary small">沒有可新增的 GROUP（可能已全部存在於 02 GRID）</span>';
+      $("groupList").innerHTML=groupItems.map(g=>'<label class="form-check '+(g.is_old?'ls-group-old':'')+'"><input class="form-check-input group-check" type="checkbox" value="'+esc(g.name)+'"><span class="form-check-label">'+esc(g.name)++'</span></label>').join("")||'<span class="text-secondary small">沒有可新增的 GROUP（可能已全部存在於 02 GRID）</span>';
     }catch(e){alertBox(e.message,"danger");}
   }
   async function bulkAdd(){

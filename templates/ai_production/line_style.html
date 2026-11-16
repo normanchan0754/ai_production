@@ -90,7 +90,7 @@
   }
   function esc(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
   function styleReorderEnabled(){
-    return !$("styleSearch").value.trim()&&!$("filterFactory").value&&!$("filterSeason").value&&!$("filterCrd").value&&!$("filterBuyDate").value;
+    return !$("styleSearch").value.trim()&&!$("filterSeason").value&&!$("filterCrd").value&&!$("filterBuyDate").value;
   }
   function renderStyles(){
     const q=$("styleSearch").value.trim().toLowerCase();

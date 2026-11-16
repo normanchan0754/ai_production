@@ -87,8 +87,8 @@ def line_style_styles_api(request):
     qs = qs.filter(fty_text=factory)
     if customer:
         qs = qs.filter(customer_text=customer)
-    if season:
-        qs = qs.filter(season_text=season)
+    if seasons:
+        qs = qs.filter(season_text__in=seasons)
     if crd:
         qs = qs.filter(pocrd_date=crd)
     if buy:

@@ -79,10 +79,8 @@ def _latest_photo(similar):
     return "", ""
 
 
-def _line_queryset(similar):
-    return ProductionLineStyle.objects.filter(
-        Q(Similar_text=similar) | Q(Similar_text="", style__Similar_text=similar)
-    ).select_related("style")
+def _line_queryset(factory, similar):
+    return ProductionLineStyle.objects.filter(fty_text=factory, Similar_text=similar).select_related("style")
 
 
 @require_GET
@@ -123,15 +121,7 @@ def line_style_styles_api(request):
         latest_buy_date=Max("buy_date"),
     ).order_by("Similar_text"))
     if request.GET.get("unassigned_only") == "1":
-        assigned = set()
-        for similar, legacy_similar in ProductionLineStyle.objects.filter(
-            Q(Similar_text__in=[item["Similar_text"] for item in aggregates]) |
-            Q(style__Similar_text__in=[item["Similar_text"] for item in aggregates])
-        ).values_list("Similar_text", "style__Similar_text"):
-            if similar:
-                assigned.add(similar)
-            if legacy_similar:
-                assigned.add(legacy_similar)
+        assigned = set(ProductionLineStyle.objects.filter(fty_text=factory, Similar_text__in=[item["Similar_text"] for item in aggregates]).values_list("Similar_text", flat=True))
         aggregates = [item for item in aggregates if item["Similar_text"] not in assigned]
     values = [item["Similar_text"] for item in aggregates]
 
@@ -140,7 +130,7 @@ def line_style_styles_api(request):
     with transaction.atomic():
         setting_rows = list(
             StyleSchedulingSetting.objects.select_for_update().filter(
-                Similar_text__in=values
+                fty_text=factory, Similar_text__in=values
             )
         )
         setting_map = {row.Similar_text: row for row in setting_rows}
@@ -154,7 +144,7 @@ def line_style_styles_api(request):
             setting = setting_map.get(similar)
             if setting is None:
                 rows_to_create.append(StyleSchedulingSetting(
-                    Similar_text=similar,
+                    fty_text=factory, Similar_text=similar,
                     STYLE_IMPORTANCE=next_importance,
                 ))
                 next_importance += 1
@@ -169,7 +159,7 @@ def line_style_styles_api(request):
 
     setting_map = {
         row.Similar_text: row
-        for row in StyleSchedulingSetting.objects.filter(Similar_text__in=values)
+        for row in StyleSchedulingSetting.objects.filter(fty_text=factory, Similar_text__in=values)
     }
     PlanERP = apps.get_model("pki", "Plan_erp")
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
@@ -184,13 +174,7 @@ def line_style_styles_api(request):
     ).exclude(group_text="").values_list("Similar_text", "group_text").distinct().order_by("group_text"):
         new_group_map.setdefault(similar, []).append(group)
     configured_styles = set()
-    for similar, legacy_similar in ProductionLineStyle.objects.filter(
-        Q(Similar_text__in=values) | Q(style__Similar_text__in=values)
-    ).values_list("Similar_text", "style__Similar_text"):
-        if similar:
-            configured_styles.add(similar)
-        if legacy_similar:
-            configured_styles.add(legacy_similar)
+    configured_styles = set(ProductionLineStyle.objects.filter(fty_text=factory, Similar_text__in=values).values_list("Similar_text", flat=True))
     rows = []
     for item in aggregates:
         key = item["Similar_text"]
@@ -244,7 +228,7 @@ def line_style_reorder_styles_api(request):
             )
             settings = list(
                 StyleSchedulingSetting.objects.select_for_update().filter(
-                    Similar_text__in=factory_styles
+                    fty_text=factory, Similar_text__in=factory_styles
                 )
             )
             setting_map = {row.Similar_text: row for row in settings}
@@ -268,7 +252,7 @@ def line_style_reorder_styles_api(request):
                 setting = setting_map.get(name)
                 if setting is None:
                     to_create.append(StyleSchedulingSetting(
-                        Similar_text=name, STYLE_IMPORTANCE=index
+                        fty_text=factory, Similar_text=name, STYLE_IMPORTANCE=index
                     ))
                 elif setting.STYLE_IMPORTANCE != index:
                     setting.STYLE_IMPORTANCE = index
@@ -292,7 +276,7 @@ def line_style_reorder_styles_api(request):
         settings = {
             row.Similar_text: row
             for row in StyleSchedulingSetting.objects.select_for_update().filter(
-                Similar_text__in=[dragged, target]
+                fty_text=factory, Similar_text__in=[dragged, target]
             )
         }
         first = settings.get(dragged)
@@ -304,14 +288,14 @@ def line_style_reorder_styles_api(request):
             first.save(update_fields=["STYLE_IMPORTANCE"])
         else:
             StyleSchedulingSetting.objects.create(
-                Similar_text=dragged, STYLE_IMPORTANCE=second_value
+                fty_text=factory, Similar_text=dragged, STYLE_IMPORTANCE=second_value
             )
         if second:
             second.STYLE_IMPORTANCE = first_value
             second.save(update_fields=["STYLE_IMPORTANCE"])
         else:
             StyleSchedulingSetting.objects.create(
-                Similar_text=target, STYLE_IMPORTANCE=first_value
+                fty_text=factory, Similar_text=target, STYLE_IMPORTANCE=first_value
             )
     return JsonResponse({"ok": True, "message": "IMPORTANCE 已互換"})
 
@@ -322,6 +306,8 @@ def line_style_save_style_api(request):
         return JsonResponse({"error": "JSON 格式錯誤"}, status=400)
     factory = str(data.get("fty_text") or "").strip()
     rows = data.get("rows")
+    if not factory:
+        return JsonResponse({"error": "缺少工廠資料"}, status=400)
     if not isinstance(rows, list):
         return JsonResponse({"error": "STYLE 設定資料格式錯誤"}, status=400)
     parsed = []
@@ -351,7 +337,7 @@ def line_style_save_style_api(request):
         return JsonResponse({"error": str(exc) or "請檢查 STYLE 數值格式"}, status=400)
     with transaction.atomic():
         for similar, defaults in parsed:
-            StyleSchedulingSetting.objects.update_or_create(Similar_text=similar, defaults=defaults)
+            StyleSchedulingSetting.objects.update_or_create(fty_text=factory, Similar_text=similar, defaults=defaults)
     return JsonResponse({"ok": True, "count": len(parsed), "message": f"已儲存 {len(parsed)} 個 Similar_text 設定"})
 
 
@@ -370,8 +356,8 @@ def line_style_delete_style_api(request):
         deleted_orders, _ = POUNPLAN.objects.filter(
             fty_text=factory, Similar_text=similar
         ).delete()
-        deleted_lines, _ = _line_queryset(similar).delete()
-        deleted_settings, _ = StyleSchedulingSetting.objects.filter(Similar_text=similar).delete()
+        deleted_lines, _ = _line_queryset(factory, similar).delete()
+        deleted_settings, _ = StyleSchedulingSetting.objects.filter(fty_text=factory, Similar_text=similar).delete()
     return JsonResponse({
         "ok": True,
         "deleted_orders": deleted_orders,
@@ -401,7 +387,7 @@ def line_style_groups_api(request):
         .values_list("group_text", flat=True).distinct()
     ) if similar else set()
     existing_groups = set(
-        _line_queryset(similar).values_list("line_name", flat=True)
+        _line_queryset(factory, similar).values_list("line_name", flat=True)
     ) if similar else set()
     available = [
         {"name": group, "is_old": group in old_groups}
@@ -438,7 +424,7 @@ def line_style_bulk_add_lines_api(request):
     created = 0
     skipped = 0
     with transaction.atomic():
-        existing = list(_line_queryset(similar).order_by("LINE_PRIORITY", "id"))
+        existing = list(_line_queryset(factory, similar).order_by("LINE_PRIORITY", "id"))
         existing_names = {row.line_name for row in existing}
         next_priority = max((row.LINE_PRIORITY for row in existing), default=0) + 1
         for group in groups:
@@ -446,7 +432,7 @@ def line_style_bulk_add_lines_api(request):
                 skipped += 1
                 continue
             ProductionLineStyle.objects.create(
-                Similar_text=similar,
+                fty_text=factory, Similar_text=similar,
                 style=None,
                 line_name=group,
                 style_available_date=date.today(),
@@ -464,12 +450,13 @@ def line_style_bulk_add_lines_api(request):
 
 @require_GET
 def line_style_lines_api(request):
+    factory = (request.GET.get("fty_text") or "").strip()
     similar = (request.GET.get("Similar_text") or "").strip()
-    if not similar:
+    if not factory or not similar:
         return JsonResponse({"rows": []})
     rows = []
     seen = set()
-    for item in _line_queryset(similar).order_by("LINE_PRIORITY", "line_name", "id"):
+    for item in _line_queryset(factory, similar).order_by("LINE_PRIORITY", "line_name", "id"):
         if item.line_name in seen:
             continue
         seen.add(item.line_name)
@@ -488,15 +475,14 @@ def line_style_lines_api(request):
 @require_POST
 def line_style_reorder_lines_api(request):
     data = _json_body(request)
+    factory = str(data.get("fty_text") or "").strip() if data else ""
     similar = str(data.get("Similar_text") or "").strip() if data else ""
     ids = data.get("ids") if data else None
-    if not similar or not isinstance(ids, list) or len(ids) != len(set(ids)):
+    if not factory or not similar or not isinstance(ids, list) or len(ids) != len(set(ids)):
         return JsonResponse({"error": "產線排序資料格式錯誤"}, status=400)
     try:
         with transaction.atomic():
-            rows = list(ProductionLineStyle.objects.filter(pk__in=ids).filter(
-                Q(Similar_text=similar) | Q(Similar_text="", style__Similar_text=similar)
-            ))
+            rows = list(ProductionLineStyle.objects.filter(pk__in=ids, fty_text=factory, Similar_text=similar))
             if len(rows) != len(ids):
                 return JsonResponse({"error": "產線清單已變更，請重新載入"}, status=409)
             row_map = {row.pk: row for row in rows}
@@ -514,9 +500,10 @@ def line_style_save_line_api(request):
     if data is None:
         return JsonResponse({"error": "JSON 格式錯誤"}, status=400)
     if isinstance(data.get("rows"), list):
+        factory = str(data.get("fty_text") or "").strip()
         similar = str(data.get("Similar_text") or "").strip()
-        if not similar:
-            return JsonResponse({"error": "缺少 Similar_text"}, status=400)
+        if not factory or not similar:
+            return JsonResponse({"error": "缺少工廠或 Similar_text"}, status=400)
         parsed = []
         try:
             for item in data["rows"]:
@@ -539,7 +526,7 @@ def line_style_save_line_api(request):
             with transaction.atomic():
                 records = []
                 for record_id, values in parsed:
-                    records.append((_line_queryset(similar).select_for_update().get(pk=record_id), values))
+                    records.append((_line_queryset(factory, similar).select_for_update().get(pk=record_id), values))
                 for record, values in records:
                     for field, value in values.items():
                         setattr(record, field, value)
@@ -550,9 +537,10 @@ def line_style_save_line_api(request):
             return JsonResponse({"error": "產線清單已變更，請重新載入"}, status=409)
         return JsonResponse({"ok": True, "count": len(parsed), "message": f"已儲存 {len(parsed)} 條產線設定"})
 
+    factory = str(data.get("fty_text") or "").strip()
     similar = str(data.get("Similar_text") or "").strip()
-    if not similar:
-        return JsonResponse({"error": "缺少 Similar_text"}, status=400)
+    if not factory or not similar:
+        return JsonResponse({"error": "缺少工廠或 Similar_text"}, status=400)
     try:
         line_name = str(data.get("line_name") or "").strip()
         workers = int(data.get("workers", 0))
@@ -572,11 +560,12 @@ def line_style_save_line_api(request):
         with transaction.atomic():
             record_id = data.get("id")
             if record_id:
-                record = _line_queryset(similar).select_for_update().get(pk=int(record_id))
+                record = _line_queryset(factory, similar).select_for_update().get(pk=int(record_id))
             else:
-                record = ProductionLineStyle(Similar_text=similar, style=None)
+                record = ProductionLineStyle(fty_text=factory, Similar_text=similar, style=None)
                 if priority == 0:
-                    priority = max((row.LINE_PRIORITY for row in _line_queryset(similar)), default=0) + 1
+                    priority = max((row.LINE_PRIORITY for row in _line_queryset(factory, similar)), default=0) + 1
+            record.fty_text = factory
             record.Similar_text = similar
             record.style = None
             record.line_name = line_name
@@ -600,11 +589,12 @@ def line_style_delete_line_api(request):
     data = _json_body(request)
     if data is None:
         return JsonResponse({"error": "JSON 格式錯誤"}, status=400)
+    factory = str(data.get("fty_text") or "").strip()
     similar = str(data.get("Similar_text") or "").strip()
     try:
-        record = _line_queryset(similar).get(pk=int(data.get("id")))
+        record = _line_queryset(factory, similar).get(pk=int(data.get("id")))
     except (ProductionLineStyle.DoesNotExist, TypeError, ValueError):
         return JsonResponse({"error": "找不到要刪除的產線設定"}, status=404)
     line_name = record.line_name
-    _line_queryset(similar).filter(line_name=line_name).delete()
+    _line_queryset(factory, similar).filter(line_name=line_name).delete()
     return JsonResponse({"ok": True, "message": "產線設定已刪除"})

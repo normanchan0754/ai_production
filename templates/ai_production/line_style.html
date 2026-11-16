@@ -15,7 +15,7 @@
 {% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
-  <div><div class="small text-primary fw-bold text-uppercase mb-1">Configuration</div><h3 class="fw-bold mb-1">LINE_STYLE 維護</h3><div class="text-secondary">工廠：<strong class="text-primary">{{ factory_text|default:"未指定" }}</strong>；只顯示此工廠 POUNPLAN 的款號。</div></div>
+  <div><div class="small text-primary fw-bold text-uppercase mb-1">Configuration</div><h3 class="fw-bold mb-1">LINE_STYLE 維護</h3><div class="text-secondary">依工廠、季度、訂單最晚貨期及最晚下單日期篩選；預設顯示全部。</div></div>
 </div>
 <div id="lsAlert" class="alert d-none py-2" role="alert"></div>
 <section class="ap-card p-3 mb-4">
@@ -23,8 +23,8 @@
   <div class="row g-2 mb-3">
   <div class="col-6 col-md-3"><label class="form-label small mb-1">工廠</label><select id="filterFactory" class="form-select form-select-sm"><option value="">全部</option>{% for value in factories %}<option value="{{ value|escape }}">{{ value }}</option>{% endfor %}</select></div>
   <div class="col-6 col-md-2"><label class="form-label small mb-1">季度</label><select id="filterSeason" class="form-select form-select-sm"><option value="">全部</option>{% for value in seasons %}<option value="{{ value|escape }}">{{ value }}</option>{% endfor %}</select></div>
-  <div class="col-6 col-md-3"><label class="form-label small mb-1">訂單最晚貨期</label><select id="filterCrd" class="form-select form-select-sm"><option value="">全部</option>{% for value in crd_dates %}<option value="{{ value|date:"Y-m-d" }}">{{ value|date:"Y-m-d" }}</option>{% endfor %}</select></div>
-  <div class="col-6 col-md-3"><label class="form-label small mb-1">最晚下單日期</label><select id="filterBuyDate" class="form-select form-select-sm"><option value="">全部</option>{% for value in buy_dates %}<option value="{{ value|date:"Y-m-d" }}">{{ value|date:"Y-m-d" }}</option>{% endfor %}</select></div>
+  <div class="col-6 col-md-3"><label class="form-label small mb-1">訂單最晚貨期</label><select id="filterCrd" class="form-select form-select-sm"><option value="">全部</option>{% for value in crd_dates %}<option value='{{ value|date:"Y-m-d" }}'>{{ value|date:"Y-m-d" }}</option>{% endfor %}</select></div>
+  <div class="col-6 col-md-3"><label class="form-label small mb-1">最晚下單日期</label><select id="filterBuyDate" class="form-select form-select-sm"><option value="">全部</option>{% for value in buy_dates %}<option value='{{ value|date:"Y-m-d" }}'>{{ value|date:"Y-m-d" }}</option>{% endfor %}</select></div>
   <div class="col-12 col-md-1 d-flex align-items-end"><button id="resetFilters" class="btn btn-sm btn-outline-secondary w-100">重設</button></div>
   </div>
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><div class="ls-toolbar"><input id="styleSearch" class="form-control form-control-sm" placeholder="搜尋 Similar_text"><span id="styleCount" class="small text-secondary"></span></div></div>
@@ -33,7 +33,6 @@
     <tbody id="styleTbody"><tr><td colspan="8" class="text-center text-secondary py-4">載入中…</td></tr></tbody>
   </table></div>
 </section>
-<div class="d-flex justify-content-end mb-4"><button id="saveAllStylesBtn" class="btn btn-primary px-4">SAVE</button></div>
 <section class="ap-card p-3">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div><h6 class="fw-bold mb-1">02　LINE 設定</h6><div class="small text-secondary">選取款號：<strong id="selectedStyle" class="text-primary">尚未選擇</strong></div></div>
@@ -62,6 +61,7 @@
     <tbody id="lineTbody"><tr><td colspan="12" class="text-center text-secondary py-4">請先選擇上方款號</td></tr></tbody>
   </table></div>
 </section>
+<div class="d-flex justify-content-end mt-4 mb-4"><button id="saveAllStylesBtn" class="btn btn-primary px-5">SAVE</button></div>
 {% endblock %}
 {% block extra_js %}
 <script>
@@ -113,7 +113,6 @@
     $("styleTbody").querySelectorAll(".delete-style").forEach(btn=>btn.addEventListener("click",deleteStyle));
   }
   async function loadStyles(){
-    if(!factoryText){alertBox("缺少工廠條件，請由 APS Configuration 的 06 Line Style 進入。","danger");return;}
     const params=new URLSearchParams({fty_text:$("filterFactory").value,season_text:$("filterSeason").value,pocrd_date:$("filterCrd").value,buy_date:$("filterBuyDate").value});
     const data=await api(urls.styles+"?"+params.toString());styles=data.rows||[];renderStyles();
   }
@@ -207,7 +206,6 @@
   $("addLineBtn").addEventListener("click",addLine);
   $("cancelLineBtn").addEventListener("click",hideEditor);
   $("lineForm").addEventListener("submit",submitLine);
-  if(factoryText)$("filterFactory").value=factoryText;
   loadStyles().catch(e=>alertBox(e.message,"danger"));
 })();
 </script>

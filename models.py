@@ -128,7 +128,7 @@ class POUNPLAN(models.Model):
     mpo_text = models.CharField(max_length=20, blank=True, verbose_name="MPO")
     Similar_text = models.CharField(max_length=50, blank=True, verbose_name="同款")
     Material_date = models.DateField(null=True, blank=True, verbose_name="標准到廠期")
-    MaterialPO_date = models.DateField(null=True, blank=True, verbose_name="預計到廠期")
+    MaterialPO_date = models.CharField(max_length=30, null=True, blank=True, verbose_name="預計到廠期")
     upplanamt_float = models.FloatField(default=0, verbose_name="未排FOB")
     fobamt_float = models.FloatField(default=0, verbose_name="訂單FOB")
     fob_float = models.FloatField(default=0, null=True, blank=True, verbose_name="FOBUNIT")

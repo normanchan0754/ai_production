@@ -14,13 +14,13 @@ from .models import POUNPLAN, ProductionLineStyle, StyleSchedulingSetting
 
 
 def line_style_page(request):
-    factories = list(POUNPLAN.objects.exclude(fty_text="").values_list("fty_text", flat=True).distinct().order_by("fty_text"))
-    seasons = list(POUNPLAN.objects.exclude(season_text="").values_list("season_text", flat=True).distinct().order_by("season_text"))
-    crd_dates = list(POUNPLAN.objects.exclude(pocrd_date__isnull=True).values_list("pocrd_date", flat=True).distinct().order_by("pocrd_date"))
-    buy_dates = list(POUNPLAN.objects.exclude(buy_date__isnull=True).values_list("buy_date", flat=True).distinct().order_by("buy_date"))
+    factory = (request.GET.get("fty_text") or "").strip()
+    orders = POUNPLAN.objects.filter(fty_text=factory) if factory else POUNPLAN.objects.none()
+    seasons = list(orders.exclude(season_text="").values_list("season_text", flat=True).distinct().order_by("season_text"))
+    crd_dates = list(orders.exclude(pocrd_date__isnull=True).values_list("pocrd_date", flat=True).distinct().order_by("pocrd_date"))
+    buy_dates = list(orders.exclude(buy_date__isnull=True).values_list("buy_date", flat=True).distinct().order_by("buy_date"))
     return render(request, "ai_production/line_style.html", {
-        "factory_text": (request.GET.get("fty_text") or "").strip(),
-        "factories": factories, "seasons": seasons,
+        "factory_text": factory, "seasons": seasons,
         "crd_dates": crd_dates, "buy_dates": buy_dates,
     })
 
@@ -303,6 +303,44 @@ def line_style_save_line_api(request):
     data = _json_body(request)
     if data is None:
         return JsonResponse({"error": "JSON 格式錯誤"}, status=400)
+    if isinstance(data.get("rows"), list):
+        similar = str(data.get("Similar_text") or "").strip()
+        if not similar:
+            return JsonResponse({"error": "缺少 Similar_text"}, status=400)
+        parsed = []
+        try:
+            for item in data["rows"]:
+                record_id = int(item.get("id"))
+                values = {
+                    "line_name": str(item.get("line_name") or "").strip(),
+                    "workers": int(item.get("workers", 0)),
+                    "capacity_per_hour": int(item.get("capacity_per_hour", 0)),
+                    "switch_time": int(item.get("switch_time", 0)),
+                    "LINE_PRIORITY": int(item.get("LINE_PRIORITY", 0)),
+                    "ie_rate": Decimal(str(item.get("ie_rate") or "0")),
+                    "style_available_date": date.fromisoformat(item["style_available_date"]) if item.get("style_available_date") else None,
+                    "optimize": bool(item.get("optimize")),
+                }
+                if not values["line_name"] or len(values["line_name"]) > 20 or min(values["workers"], values["capacity_per_hour"], values["switch_time"], values["LINE_PRIORITY"]) < 0 or values["ie_rate"] < 0:
+                    raise ValueError
+                parsed.append((record_id, values))
+        except (TypeError, ValueError, InvalidOperation):
+            return JsonResponse({"error": "請檢查產線名稱、日期及數值欄位"}, status=400)
+        try:
+            with transaction.atomic():
+                records = []
+                for record_id, values in parsed:
+                    records.append((_line_queryset(similar).select_for_update().get(pk=record_id), values))
+                for record, values in records:
+                    for field, value in values.items():
+                        setattr(record, field, value)
+                    record.Similar_text = similar
+                    record.style = None
+                    record.save()
+        except ProductionLineStyle.DoesNotExist:
+            return JsonResponse({"error": "產線清單已變更，請重新載入"}, status=409)
+        return JsonResponse({"ok": True, "count": len(parsed), "message": f"已儲存 {len(parsed)} 條產線設定"})
+
     similar = str(data.get("Similar_text") or "").strip()
     if not similar:
         return JsonResponse({"error": "缺少 Similar_text"}, status=400)

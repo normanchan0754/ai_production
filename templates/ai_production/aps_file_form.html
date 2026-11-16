@@ -97,6 +97,8 @@
         </div>
         {% for error in form.updatepo_bool.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
       </div>
+    </div>
+    <div class="row g-3 mt-1">
       <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.minqty_int %}</div>
       <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.pocrd_last_date %}</div>
       <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.buydate_last_date %}</div>

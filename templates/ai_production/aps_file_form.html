@@ -46,7 +46,7 @@
     <h6 class="fw-bold mb-3">02　訂單範圍</h6>
     <div class="row g-3 align-items-center">
       <div class="col-md-4">
-        <div class="d-flex align-items-center gap-3 pt-2 flex-wrap">
+        <div class="pt-2">
           <div class="form-check form-switch mb-0 d-none">
             {{ form.updatepo_bool }}
             <label class="visually-hidden" for="{{ form.updatepo_bool.id_for_label }}">{{ form.updatepo_bool.label }}</label>
@@ -97,6 +97,8 @@
         </div>
         {% for error in form.updatepo_bool.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
       </div>
+    </div>
+    <div class="row g-3 mt-1">
       <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.minqty_int %}</div>
       <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.pocrd_last_date %}</div>
       <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.buydate_last_date %}</div>

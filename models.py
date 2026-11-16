@@ -22,6 +22,39 @@ class CMTMaintenance(models.Model):
 from decimal import Decimal, ROUND_HALF_UP
 
 
+class StyleSchedulingSetting(models.Model):
+    # 款號層級設定：同一 style_text 跨季節共用一份
+    style_text = models.CharField(max_length=30, unique=True, verbose_name="款號")
+    IE = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="IE",
+    )
+    STYLE_IMPORTANCE = models.IntegerField(default=0, verbose_name="款式重要性級別")
+    IS_CAPACITY_PRIORITY = models.BooleanField(
+        default=False,
+        verbose_name="最早有產能優先",
+    )
+    IS_ASCENDING = models.BooleanField(
+        default=False,
+        verbose_name="是否正序排產",
+    )
+    grace_period = models.IntegerField(default=0, verbose_name="寬限期")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="建立時間")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="更新時間")
+
+    class Meta:
+        db_table = "ai_production_style_scheduling_setting"
+        verbose_name = "款號排程設定"
+        verbose_name_plural = verbose_name
+        ordering = ["style_text"]
+
+    def __str__(self):
+        return self.style_text
+
+
 class ProductionLineStyle(models.Model):
     line_name = models.CharField(
         max_length=20,
@@ -53,13 +86,6 @@ class ProductionLineStyle(models.Model):
         editable=False,
         verbose_name="加班後每日產能",
     )
-    IE = models.DecimalField(
-        max_digits=8,
-        decimal_places=2,
-        null=True,
-        blank=True,
-        verbose_name="IE",
-    )
     ie_rate = models.DecimalField(
         max_digits=6,
         decimal_places=2,
@@ -69,16 +95,6 @@ class ProductionLineStyle(models.Model):
     )
     switch_time = models.IntegerField(default=0, verbose_name="轉款時間")
     LINE_PRIORITY = models.IntegerField(default=0, verbose_name="生產優先級")
-    STYLE_IMPORTANCE = models.IntegerField(default=0, verbose_name="款式重要性級別")
-    IS_CAPACITY_PRIORITY = models.BooleanField(
-        default=False,
-        verbose_name="最早有產能優先",
-    )
-    IS_ASCENDING = models.BooleanField(
-        default=False,
-        verbose_name="是否正序排產",
-    )
-    grace_period = models.IntegerField(default=0, verbose_name="寬限期")
     optimize = models.BooleanField(default=False, verbose_name="是否參與優化")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="建立時間")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="更新時間")

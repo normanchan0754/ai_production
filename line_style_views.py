@@ -431,6 +431,9 @@ def line_style_bulk_add_lines_api(request):
                 Similar_text=similar,
                 style=None,
                 line_name=group,
+                style_available_date=date.today(),
+                capacity_per_hour=Decimal("9.9"),
+                switch_time=350,
                 LINE_PRIORITY=next_priority,
             )
             next_priority += 1
@@ -456,7 +459,7 @@ def line_style_lines_api(request):
             "id": item.pk, "Similar_text": similar, "line_name": item.line_name,
             "workers": item.workers,
             "style_available_date": item.style_available_date.isoformat() if item.style_available_date else "",
-            "capacity_per_hour": item.capacity_per_hour, "capacity_per_day": item.capacity_per_day,
+            "capacity_per_hour": str(item.capacity_per_hour), "capacity_per_day": item.capacity_per_day,
             "capacity_per_dayOT": item.capacity_per_dayOT, "ie_rate": str(item.ie_rate),
             "switch_time": item.switch_time, "LINE_PRIORITY": item.LINE_PRIORITY,
             "optimize": item.optimize,
@@ -503,7 +506,7 @@ def line_style_save_line_api(request):
                 values = {
                     "line_name": str(item.get("line_name") or "").strip(),
                     "workers": int(item.get("workers", 0)),
-                    "capacity_per_hour": int(item.get("capacity_per_hour", 0)),
+                    "capacity_per_hour": Decimal(str(item.get("capacity_per_hour", "9.9"))),
                     "switch_time": int(item.get("switch_time", 0)),
                     "LINE_PRIORITY": int(item.get("LINE_PRIORITY", 0)),
                     "ie_rate": Decimal(str(item.get("ie_rate") or "0")),
@@ -536,12 +539,12 @@ def line_style_save_line_api(request):
     try:
         line_name = str(data.get("line_name") or "").strip()
         workers = int(data.get("workers", 0))
-        capacity = int(data.get("capacity_per_hour", 0))
-        switch_time = int(data.get("switch_time", 0))
+        capacity = Decimal(str(data.get("capacity_per_hour", "9.9")))
+        switch_time = int(data.get("switch_time", 350))
         priority = int(data.get("LINE_PRIORITY", 0))
         ie_rate = Decimal(str(data.get("ie_rate") or "0"))
         raw_date = str(data.get("style_available_date") or "").strip()
-        available = date.fromisoformat(raw_date) if raw_date else None
+        available = date.fromisoformat(raw_date) if raw_date else date.today()
         if not line_name or len(line_name) > 20:
             raise ValueError
         if min(workers, capacity, switch_time, priority) < 0 or ie_rate < 0:

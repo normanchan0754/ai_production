@@ -176,7 +176,7 @@ def aps_file_update_capacities(request, pk):
             sheet.delete_rows(3, sheet.max_row - 2)
         for row_index, item in enumerate(line_rows, start=3):
             setting = setting_map.get(item.Similar_text)
-            style_value = getattr(item.style, "style_text", "") if item.style_id else ""
+            style_value = (getattr(item.style, "style_text", "") or str(item.style)) if item.style_id else ""
             values = [
                 item.line_name,
                 item.workers,

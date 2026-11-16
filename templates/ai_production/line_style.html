@@ -19,15 +19,21 @@
 </div>
 <div id="lsAlert" class="alert d-none py-2" role="alert"></div>
 <section class="ap-card p-3 mb-4">
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <div><h6 class="fw-bold mb-1">01　STYLE 設定</h6><div class="small text-secondary">同一款號跨季節共用一份設定</div></div>
-    <div class="ls-toolbar"><input id="styleSearch" class="form-control form-control-sm" placeholder="搜尋款號"><span id="styleCount" class="small text-secondary"></span></div>
+  <div class="mb-3"><h6 class="fw-bold mb-1">01　STYLE 設定</h6><div class="small text-secondary">相同 Similar_text 合併為一筆；篩選條件預設全部。</div></div>
+  <div class="row g-2 mb-3">
+  <div class="col-6 col-md-3"><label class="form-label small mb-1">工廠</label><select id="filterFactory" class="form-select form-select-sm"><option value="">全部</option>{% for value in factories %}<option value="{{ value|escape }}">{{ value }}</option>{% endfor %}</select></div>
+  <div class="col-6 col-md-2"><label class="form-label small mb-1">季度</label><select id="filterSeason" class="form-select form-select-sm"><option value="">全部</option>{% for value in seasons %}<option value="{{ value|escape }}">{{ value }}</option>{% endfor %}</select></div>
+  <div class="col-6 col-md-3"><label class="form-label small mb-1">訂單最晚貨期</label><select id="filterCrd" class="form-select form-select-sm"><option value="">全部</option>{% for value in crd_dates %}<option value="{{ value|date:"Y-m-d" }}">{{ value|date:"Y-m-d" }}</option>{% endfor %}</select></div>
+  <div class="col-6 col-md-3"><label class="form-label small mb-1">最晚下單日期</label><select id="filterBuyDate" class="form-select form-select-sm"><option value="">全部</option>{% for value in buy_dates %}<option value="{{ value|date:"Y-m-d" }}">{{ value|date:"Y-m-d" }}</option>{% endfor %}</select></div>
+  <div class="col-12 col-md-1 d-flex align-items-end"><button id="resetFilters" class="btn btn-sm btn-outline-secondary w-100">重設</button></div>
   </div>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><div class="ls-toolbar"><input id="styleSearch" class="form-control form-control-sm" placeholder="搜尋 Similar_text"><span id="styleCount" class="small text-secondary"></span></div></div>
   <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="styleTable">
-    <thead><tr><th data-sort="style_text">款號 ↕</th><th>IE</th><th data-sort="STYLE_IMPORTANCE">STYLE_IMPORTANCE ↕</th><th data-sort="IS_CAPACITY_PRIORITY">IS_CAPACITY_PRIORITY ↕</th><th data-sort="IS_ASCENDING">IS_ASCENDING ↕</th><th data-sort="grace_period">grace_period ↕</th><th>操作</th></tr></thead>
-    <tbody id="styleTbody"><tr><td colspan="7" class="text-center text-secondary py-4">載入中…</td></tr></tbody>
+    <thead><tr><th data-sort="Similar_text">Similar_text ↕</th><th data-sort="unplan_qty">UNPLAN 總數量 ↕</th><th>IE</th><th data-sort="STYLE_IMPORTANCE">STYLE_IMPORTANCE ↕</th><th data-sort="IS_CAPACITY_PRIORITY">IS_CAPACITY_PRIORITY ↕</th><th data-sort="IS_ASCENDING">IS_ASCENDING ↕</th><th data-sort="grace_period">grace_period ↕</th><th>操作</th></tr></thead>
+    <tbody id="styleTbody"><tr><td colspan="8" class="text-center text-secondary py-4">載入中…</td></tr></tbody>
   </table></div>
 </section>
+<div class="d-flex justify-content-end mb-4"><button id="saveAllStylesBtn" class="btn btn-primary px-4">SAVE</button></div>
 <section class="ap-card p-3">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div><h6 class="fw-bold mb-1">02　LINE 設定</h6><div class="small text-secondary">選取款號：<strong id="selectedStyle" class="text-primary">尚未選擇</strong></div></div>
@@ -63,13 +69,14 @@
   const urls={
     styles:"{% url 'ai_production:line_style_styles_api' %}",
     saveStyle:"{% url 'ai_production:line_style_save_style_api' %}",
+    deleteStyle:"{% url 'ai_production:line_style_delete_style_api' %}",
     lines:"{% url 'ai_production:line_style_lines_api' %}",
     saveLine:"{% url 'ai_production:line_style_save_line_api' %}",
     deleteLine:"{% url 'ai_production:line_style_delete_line_api' %}"
   };
   const factoryText="{{ factory_text|escapejs }}";
   let styles=[], lines=[], seasons=[], selectedStyle="";
-  let styleSort={key:"style_text",dir:1}, lineSort={key:"line_name",dir:1};
+  let styleSort={key:"Similar_text",dir:1}, lineSort={key:"line_name",dir:1};
   function sortedRows(rows,sort){return [...rows].sort((a,b)=>{let x=a[sort.key]??"",y=b[sort.key]??"";if(typeof x==="boolean"||typeof y==="boolean"){x=Number(x);y=Number(y);}else if(x!==""&&y!==""&&!Number.isNaN(Number(x))&&!Number.isNaN(Number(y))){x=Number(x);y=Number(y);}else{x=String(x).toLowerCase();y=String(y).toLowerCase();}return (x<y?-1:x>y?1:0)*sort.dir;});}
   const $=id=>document.getElementById(id);
   function alertBox(message,kind="success"){
@@ -89,24 +96,26 @@
   function esc(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
   function renderStyles(){
     const q=$("styleSearch").value.trim().toLowerCase();
-    const rows=sortedRows(styles.filter(r=>r.style_text.toLowerCase().includes(q)),styleSort);
+    const rows=sortedRows(styles.filter(r=>r.Similar_text.toLowerCase().includes(q)),styleSort);
     $("styleCount").textContent=rows.length+" / "+styles.length+" 款";
     $("styleTbody").innerHTML=rows.map(r=>`
-      <tr data-style="${esc(r.style_text)}" class="${selectedStyle===r.style_text?"ls-selected":""}">
-        <td><button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold choose-style">${esc(r.style_text)}</button></td>
+      <tr data-style="${esc(r.Similar_text)}" class="${selectedStyle===r.Similar_text?"ls-selected":""}">
+        <td><button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold choose-style">${esc(r.Similar_text)}</button></td>
+        <td class="text-end">${Number(r.unplan_qty||0).toLocaleString()}</td>
         <td><input class="form-control form-control-sm style-ie" type="number" min="0" step="0.01" value="${esc(r.IE)}" placeholder="—"></td>
         <td><input class="form-control form-control-sm style-importance" type="number" min="0" step="1" value="${r.STYLE_IMPORTANCE}"></td>
         <td class="text-center"><input class="form-check-input style-capacity" type="checkbox" ${r.IS_CAPACITY_PRIORITY?"checked":""}></td>
         <td class="text-center"><input class="form-check-input style-ascending" type="checkbox" ${r.IS_ASCENDING?"checked":""}></td>
         <td><input class="form-control form-control-sm style-grace" type="number" min="0" step="1" value="${r.grace_period}"></td>
-        <td><button type="button" class="btn btn-outline-primary btn-sm save-style">儲存</button></td>
-      </tr>`).join("")||'<tr><td colspan="7" class="text-center text-secondary py-4">沒有符合的款號</td></tr>';
+        <td><button type="button" class="btn btn-outline-danger btn-sm delete-style">刪除</button></td>
+      </tr>`).join("")||'<tr><td colspan="8" class="text-center text-secondary py-4">沒有符合的 Similar_text</td></tr>';
     $("styleTbody").querySelectorAll(".choose-style").forEach(btn=>btn.addEventListener("click",()=>selectStyle(btn.closest("tr").dataset.style)));
-    $("styleTbody").querySelectorAll(".save-style").forEach(btn=>btn.addEventListener("click",saveStyle));
+    $("styleTbody").querySelectorAll(".delete-style").forEach(btn=>btn.addEventListener("click",deleteStyle));
   }
   async function loadStyles(){
     if(!factoryText){alertBox("缺少工廠條件，請由 APS Configuration 的 06 Line Style 進入。","danger");return;}
-    const data=await api(urls.styles+"?fty_text="+encodeURIComponent(factoryText));styles=data.rows||[];renderStyles();
+    const params=new URLSearchParams({fty_text:$("filterFactory").value,season_text:$("filterSeason").value,pocrd_date:$("filterCrd").value,buy_date:$("filterBuyDate").value});
+    const data=await api(urls.styles+"?"+params.toString());styles=data.rows||[];renderStyles();
   }
   async function selectStyle(style){
     selectedStyle=style;$("selectedStyle").textContent=style;
@@ -115,21 +124,28 @@
   }
   async function loadLines(){
     if(!selectedStyle)return;
-    const data=await api(urls.lines+"?style_text="+encodeURIComponent(selectedStyle));
+    const data=await api(urls.lines+"?Similar_text="+encodeURIComponent(selectedStyle));
     lines=data.rows||[];seasons=data.seasons||[];renderLines();
   }
-  async function saveStyle(event){
-    const tr=event.currentTarget.closest("tr"),style=tr.dataset.style;
-    try{
-      await api(urls.saveStyle,{method:"POST",body:JSON.stringify({
-        fty_text:factoryText,style_text:style,IE:tr.querySelector(".style-ie").value,
-        STYLE_IMPORTANCE:tr.querySelector(".style-importance").value,
-        IS_CAPACITY_PRIORITY:tr.querySelector(".style-capacity").checked,
-        IS_ASCENDING:tr.querySelector(".style-ascending").checked,
-        grace_period:tr.querySelector(".style-grace").value
-      })});
-      alertBox(style+" 款號設定已儲存");await loadStyles();
-    }catch(e){alertBox(e.message,"danger");}
+  async function saveAllStyles(){
+    const rows=Array.from($("styleTbody").querySelectorAll("tr[data-style]")).map(tr=>({
+      Similar_text:tr.dataset.style,IE:tr.querySelector(".style-ie").value,
+      STYLE_IMPORTANCE:tr.querySelector(".style-importance").value,
+      IS_CAPACITY_PRIORITY:tr.querySelector(".style-capacity").checked,
+      IS_ASCENDING:tr.querySelector(".style-ascending").checked,
+      grace_period:tr.querySelector(".style-grace").value
+    }));
+    try{const result=await api(urls.saveStyle,{method:"POST",body:JSON.stringify({fty_text:$("filterFactory").value,rows})});alertBox(result.message||"STYLE 設定已儲存");await loadStyles();}
+    catch(err){alertBox(err.message,"danger");}
+  }
+  async function deleteStyle(event){
+    const tr=event.currentTarget.closest("tr"),similar=tr.dataset.style;
+    if(!window.confirm("確定刪除「"+similar+"」的 STYLE 排程設定？POUNPLAN 訂單資料不會刪除。"))return;
+    try{await api(urls.deleteStyle,{method:"POST",body:JSON.stringify({Similar_text:similar})});
+      styles=styles.filter(row=>row.Similar_text!==similar);
+      if(selectedStyle===similar){selectedStyle="";$("selectedStyle").textContent="尚未選擇";lines=[];seasons=[];renderLines();}
+      renderStyles();alertBox(similar+" 的 STYLE 設定已刪除，訂單資料保留");
+    }catch(err){alertBox(err.message,"danger");}
   }
   function renderLines(){
     const q=$("lineSearch").value.trim().toLowerCase();
@@ -166,7 +182,7 @@
   async function submitLine(event){
     event.preventDefault();
     const body={
-      id:$("lineId").value||null,style_text:selectedStyle,style_id:$("lineStyleId").value,
+      id:$("lineId").value||null,Similar_text:selectedStyle,style_id:$("lineStyleId").value,
       line_name:$("lineName").value,workers:$("workers").value,
       style_available_date:$("availableDate").value,capacity_per_hour:$("capacityHour").value,
       ie_rate:$("ieRate").value,switch_time:$("switchTime").value,
@@ -177,17 +193,21 @@
   }
   async function deleteLine(id){
     if(!window.confirm("確定刪除此產線配置？"))return;
-    try{await api(urls.deleteLine,{method:"POST",body:JSON.stringify({id,style_text:selectedStyle})});alertBox("產線設定已刪除");await loadLines();}
+    try{await api(urls.deleteLine,{method:"POST",body:JSON.stringify({id,Similar_text:selectedStyle})});alertBox("產線設定已刪除");await loadLines();}
     catch(e){alertBox(e.message,"danger");}
   }
 
   $("styleSearch").addEventListener("input",renderStyles);
+  ["filterFactory","filterSeason","filterCrd","filterBuyDate"].forEach(id=>$(id).addEventListener("change",()=>loadStyles().catch(err=>alertBox(err.message,"danger"))));
+  $("resetFilters").addEventListener("click",()=>{["filterFactory","filterSeason","filterCrd","filterBuyDate"].forEach(id=>$(id).value="");loadStyles().catch(err=>alertBox(err.message,"danger"));});
+  $("saveAllStylesBtn").addEventListener("click",saveAllStyles);
   $("styleTable").querySelectorAll("th[data-sort]").forEach(th=>th.addEventListener("click",()=>{const key=th.dataset.sort;styleSort={key,dir:styleSort.key===key?-styleSort.dir:1};renderStyles();}));
   $("lineTable").querySelectorAll("th[data-sort]").forEach(th=>th.addEventListener("click",()=>{const key=th.dataset.sort;lineSort={key,dir:lineSort.key===key?-lineSort.dir:1};renderLines();}));
   $("lineSearch").addEventListener("input",renderLines);
   $("addLineBtn").addEventListener("click",addLine);
   $("cancelLineBtn").addEventListener("click",hideEditor);
   $("lineForm").addEventListener("submit",submitLine);
+  if(factoryText)$("filterFactory").value=factoryText;
   loadStyles().catch(e=>alertBox(e.message,"danger"));
 })();
 </script>

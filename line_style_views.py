@@ -17,24 +17,25 @@ def line_style_page(request):
     factory = (request.GET.get("fty_text") or "").strip()
     orders = POUNPLAN.objects.filter(fty_text=factory) if factory else POUNPLAN.objects.none()
     seasons = list(orders.exclude(season_text="").values_list("season_text", flat=True).distinct().order_by("season_text"))
-    buy_dates = list(orders.exclude(buy_date__isnull=True).values_list("buy_date", flat=True).distinct().order_by("buy_date"))
     customers = list(orders.exclude(customer_text="").values_list("customer_text", flat=True).distinct().order_by("customer_text"))
     aps_file_id = request.GET.get("aps_file_id", "").strip()
     crd_month_from = ""
     crd_month_to = ""
+    buy_month = ""
     if aps_file_id:
         try:
             APSFile = apps.get_model("pki", "APS_File")
             aps_record = APSFile.objects.get(pk=int(aps_file_id))
             crd_month_from = aps_record.planstart_date.strftime("%Y-%m") if aps_record.planstart_date else ""
             crd_month_to = aps_record.pocrd_last_date.strftime("%Y-%m") if aps_record.pocrd_last_date else ""
+            buy_month = aps_record.buydate_last_date.strftime("%Y-%m") if aps_record.buydate_last_date else ""
         except (APSFile.DoesNotExist, TypeError, ValueError):
             pass
     return render(request, "ai_production/line_style.html", {
         "factory_text": factory, "seasons": seasons,
-        "buy_dates": buy_dates, "customers": customers,
-        "aps_file_id": aps_file_id,
+        "customers": customers, "aps_file_id": aps_file_id,
         "crd_month_from": crd_month_from, "crd_month_to": crd_month_to,
+        "buy_month": buy_month,
     })
 
 
@@ -94,7 +95,7 @@ def line_style_styles_api(request):
     customer = (request.GET.get("customer_text") or "").strip()
     crd_month_from = (request.GET.get("crd_month_from") or "").strip()
     crd_month_to = (request.GET.get("crd_month_to") or "").strip()
-    buy = (request.GET.get("buy_date") or "").strip()
+    buy_month = (request.GET.get("buy_month") or "").strip()
     qs = qs.filter(fty_text=factory)
     if customer:
         qs = qs.filter(customer_text=customer)
@@ -109,8 +110,13 @@ def line_style_styles_api(request):
             qs = qs.filter(pocrd_date__lt=next_month)
     except ValueError:
         return JsonResponse({"error": "貨期月份格式錯誤"}, status=400)
-    if buy:
-        qs = qs.filter(buy_date=buy)
+    try:
+        if buy_month:
+            month_start = date.fromisoformat(buy_month + "-01")
+            next_month = date(month_start.year + (month_start.month == 12), 1 if month_start.month == 12 else month_start.month + 1, 1)
+            qs = qs.filter(buy_date__gte=month_start, buy_date__lt=next_month)
+    except ValueError:
+        return JsonResponse({"error": "下單月份格式錯誤"}, status=400)
     aggregates = qs.values("Similar_text").annotate(
         unplan_qty=Sum("unplanqty_int"),
         latest_crd=Max("pocrd_date"),
@@ -123,8 +129,18 @@ def line_style_styles_api(request):
         key = item["Similar_text"]
         setting = setting_map.get(key)
         photo_url, photo_season = _latest_photo(key)
+        PlanERP = apps.get_model("pki", "Plan_erp")
+        FcsDaily = apps.get_model("pki", "Fcs_Dialy")
+        old_groups = list(PlanERP.objects.filter(
+            ftyname_text=factory, Similar_text=key
+        ).exclude(group_text="").values_list("group_text", flat=True).distinct().order_by("group_text"))
+        new_groups = list(FcsDaily.objects.filter(
+            fty_text=factory, Similar_text=key
+        ).exclude(group_text="").values_list("group_text", flat=True).distinct().order_by("group_text"))
         rows.append({
             "Similar_text": key,
+            "old_groups": old_groups,
+            "new_groups": new_groups,
             "unplan_qty": item["unplan_qty"] or 0,
             "latest_crd": item["latest_crd"].isoformat() if item["latest_crd"] else "",
             "latest_buy_date": item["latest_buy_date"].isoformat() if item["latest_buy_date"] else "",

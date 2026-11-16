@@ -124,3 +124,85 @@ def aps_file_clear_fcs_aps(request, pk):
         f"已清除工廠 {factory} 的 Fcs_Dialy_APS 資料，共刪除 {deleted_count:,} 筆。",
     )
     return redirect("ai_production:aps_file_edit", pk=record.pk)
+
+
+@require_POST
+def aps_file_update_capacities(request, pk):
+    import os
+    from openpyxl import load_workbook
+    from django.http import JsonResponse
+    from .models import StyleSchedulingSetting
+
+    record = get_object_or_404(APSFile, pk=pk)
+    factory = (record.fty_text or "").strip()
+    if not factory:
+        return JsonResponse({"error": "APS FILE 尚未設定工廠。"}, status=400)
+    if not record.F_file:
+        return JsonResponse({"error": "APS FILE 尚未附加 Excel 文件。"}, status=400)
+    try:
+        file_path = record.F_file.path
+        if not os.path.isfile(file_path):
+            return JsonResponse({"error": "找不到 APS FILE 文件。"}, status=404)
+        keep_vba = os.path.splitext(file_path)[1].lower() == ".xlsm"
+        workbook = load_workbook(file_path, keep_vba=keep_vba)
+        if "capacities" not in workbook.sheetnames:
+            return JsonResponse({"error": "文件內找不到 capacities SHEET。"}, status=400)
+        sheet = workbook["capacities"]
+        expected_headers = [
+            "line_name", "workers", "style", "style_available_date",
+            "capacity_per_hour", "TBA", "capacity_per_day", "capacity_per_dayOT",
+            "IE", "ie_rate", "LINE_PRIORITY", "switch_time", "STYLE_IMPORTANCE",
+            "grace_period", "IS_CAPACITY_PRIORITY", "IS_ASCENDING",
+        ]
+        actual_headers = [sheet.cell(row=2, column=index).value for index in range(1, len(expected_headers) + 1)]
+        if actual_headers != expected_headers:
+            return JsonResponse({
+                "error": "capacities 第二行欄位名稱與指定格式不一致，為避免寫錯欄位已停止更新。",
+                "actual_headers": actual_headers,
+            }, status=400)
+
+        line_rows = list(
+            ProductionLineStyle.objects.filter(fty_text=factory)
+            .select_related("style")
+            .order_by("line_name", "LINE_PRIORITY", "Similar_text", "pk")
+        )
+        similar_values = {item.Similar_text for item in line_rows if item.Similar_text}
+        setting_map = {
+            item.Similar_text: item
+            for item in StyleSchedulingSetting.objects.filter(fty_text=factory, Similar_text__in=similar_values)
+        }
+
+        if sheet.max_row >= 3:
+            sheet.delete_rows(3, sheet.max_row - 2)
+        for row_index, item in enumerate(line_rows, start=3):
+            setting = setting_map.get(item.Similar_text)
+            style_value = getattr(item.style, "style_text", "") if item.style_id else ""
+            values = [
+                item.line_name,
+                item.workers,
+                style_value,
+                item.style_available_date,
+                float(item.capacity_per_hour) if item.capacity_per_hour is not None else None,
+                None,  # TBA 保持空白
+                item.capacity_per_day,
+                item.capacity_per_dayOT,
+                float(setting.IE) if setting and setting.IE is not None else None,
+                float(item.ie_rate) if item.ie_rate is not None else None,
+                item.LINE_PRIORITY,
+                item.switch_time,
+                setting.STYLE_IMPORTANCE if setting else 0,
+                setting.grace_period if setting else 0,
+                1 if setting and setting.IS_CAPACITY_PRIORITY else 0,
+                1 if setting and setting.IS_ASCENDING else 0,
+            ]
+            for column_index, value in enumerate(values, start=1):
+                sheet.cell(row=row_index, column=column_index, value=value)
+
+        workbook.save(file_path)
+        return JsonResponse({
+            "ok": True,
+            "count": len(line_rows),
+            "message": f"capacities 已更新：工廠 {factory}，共 {len(line_rows)} 筆。",
+        }, json_dumps_params={"ensure_ascii": False})
+    except Exception as exc:
+        return JsonResponse({"error": f"更新 capacities 失敗：{exc}"}, status=500)

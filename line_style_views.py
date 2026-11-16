@@ -17,14 +17,24 @@ def line_style_page(request):
     factory = (request.GET.get("fty_text") or "").strip()
     orders = POUNPLAN.objects.filter(fty_text=factory) if factory else POUNPLAN.objects.none()
     seasons = list(orders.exclude(season_text="").values_list("season_text", flat=True).distinct().order_by("season_text"))
-    crd_dates = list(orders.exclude(pocrd_date__isnull=True).values_list("pocrd_date", flat=True).distinct().order_by("pocrd_date"))
     buy_dates = list(orders.exclude(buy_date__isnull=True).values_list("buy_date", flat=True).distinct().order_by("buy_date"))
     customers = list(orders.exclude(customer_text="").values_list("customer_text", flat=True).distinct().order_by("customer_text"))
     aps_file_id = request.GET.get("aps_file_id", "").strip()
+    crd_month_from = ""
+    crd_month_to = ""
+    if aps_file_id:
+        try:
+            APSFile = apps.get_model("pki", "APS_File")
+            aps_record = APSFile.objects.get(pk=int(aps_file_id))
+            crd_month_from = aps_record.planstart_date.strftime("%Y-%m") if aps_record.planstart_date else ""
+            crd_month_to = aps_record.pocrd_last_date.strftime("%Y-%m") if aps_record.pocrd_last_date else ""
+        except (APSFile.DoesNotExist, TypeError, ValueError):
+            pass
     return render(request, "ai_production/line_style.html", {
         "factory_text": factory, "seasons": seasons,
-        "crd_dates": crd_dates, "buy_dates": buy_dates,
-        "customers": customers, "aps_file_id": aps_file_id,
+        "buy_dates": buy_dates, "customers": customers,
+        "aps_file_id": aps_file_id,
+        "crd_month_from": crd_month_from, "crd_month_to": crd_month_to,
     })
 
 
@@ -82,15 +92,23 @@ def line_style_styles_api(request):
         return JsonResponse({"rows": []}, json_dumps_params={"ensure_ascii": False})
     seasons = [value.strip() for value in request.GET.getlist("season_text") if value.strip()]
     customer = (request.GET.get("customer_text") or "").strip()
-    crd = (request.GET.get("pocrd_date") or "").strip()
+    crd_month_from = (request.GET.get("crd_month_from") or "").strip()
+    crd_month_to = (request.GET.get("crd_month_to") or "").strip()
     buy = (request.GET.get("buy_date") or "").strip()
     qs = qs.filter(fty_text=factory)
     if customer:
         qs = qs.filter(customer_text=customer)
     if seasons:
         qs = qs.filter(season_text__in=seasons)
-    if crd:
-        qs = qs.filter(pocrd_date=crd)
+    try:
+        if crd_month_from:
+            qs = qs.filter(pocrd_date__gte=date.fromisoformat(crd_month_from + "-01"))
+        if crd_month_to:
+            month_start = date.fromisoformat(crd_month_to + "-01")
+            next_month = date(month_start.year + (month_start.month == 12), 1 if month_start.month == 12 else month_start.month + 1, 1)
+            qs = qs.filter(pocrd_date__lt=next_month)
+    except ValueError:
+        return JsonResponse({"error": "貨期月份格式錯誤"}, status=400)
     if buy:
         qs = qs.filter(buy_date=buy)
     aggregates = qs.values("Similar_text").annotate(

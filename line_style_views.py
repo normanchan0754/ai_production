@@ -341,7 +341,24 @@ def line_style_save_style_api(request):
     with transaction.atomic():
         for similar, defaults in parsed:
             StyleSchedulingSetting.objects.update_or_create(fty_text=factory, Similar_text=similar, defaults=defaults)
-    return JsonResponse({"ok": True, "count": len(parsed), "message": f"已儲存 {len(parsed)} 個 Similar_text 設定"})
+
+        # SAVE 後按目前 STYLE_IMPORTANCE 由小到大重新編號，確保工廠內從 1 開始連續排列。
+        ordered_settings = list(
+            StyleSchedulingSetting.objects.select_for_update()
+            .filter(fty_text=factory)
+            .order_by("STYLE_IMPORTANCE", "Similar_text", "pk")
+        )
+        for index, setting in enumerate(ordered_settings, start=1):
+            if setting.STYLE_IMPORTANCE != index:
+                setting.STYLE_IMPORTANCE = index
+        changed_settings = [
+            setting for index, setting in enumerate(ordered_settings, start=1)
+            if setting.STYLE_IMPORTANCE == index
+        ]
+        if changed_settings:
+            StyleSchedulingSetting.objects.bulk_update(changed_settings, ["STYLE_IMPORTANCE"])
+
+    return JsonResponse({"ok": True, "count": len(parsed), "message": f"已儲存 {len(parsed)} 個 Similar_text 設定，IMPORTANCE 已由小到大重新編號"})
 
 
 @require_POST

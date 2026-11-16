@@ -5,12 +5,6 @@
 <div class="d-flex justify-content-between align-items-end gap-3 mb-4">
   <div><div class="small text-primary fw-bold text-uppercase mb-1">APS Configuration</div><h3 class="fw-bold mb-1">{% if is_create %}新增 APS FILE{% else %}{{ record.plan_text }}{% endif %}</h3><div class="text-secondary">維護 APS_FILE 的基本資料及排程參數。</div></div>
   <div class="d-flex gap-2">
-    {% if not is_create and record.fty_text %}
-    <button type="button" id="newFactoryStylesBtn" class="btn btn-success"
-      data-new-url="{% url 'ai_production:line_style_new_styles_api' %}"
-      data-add-url="{% url 'ai_production:line_style_add_new_styles_api' %}"
-      data-factory="{{ record.fty_text|escape }}">NEW</button>
-    {% endif %}
     <a href="{% url 'ai_production:aps_file_list' %}" class="btn btn-outline-secondary">返回列表</a>
   </div>
 </div>
@@ -208,43 +202,6 @@
   }
   checkboxes.forEach(item => item.addEventListener("change", updateSeasonSummary));
   updateSeasonSummary();
-
-  const newFactoryStylesBtn = document.getElementById("newFactoryStylesBtn");
-  if (newFactoryStylesBtn) {
-    newFactoryStylesBtn.addEventListener("click", async function () {
-      const button = this;
-      const factory = button.dataset.factory;
-      button.disabled = true;
-      try {
-        const response = await fetch(button.dataset.newUrl + "?fty_text=" + encodeURIComponent(factory));
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "查詢款號失敗");
-        const candidates = data.rows || [];
-        if (!candidates.length) {
-          window.alert(factory + "：PO_UNPLAN 沒有尚未加入 STYLE 設定的款號。");
-          return;
-        }
-        const message = factory + " 工廠以下款號尚未加入 STYLE 設定：\n\n" +
-          candidates.map((style, index) => (index + 1) + ". " + style).join("\n") +
-          "\n\n是否新增以上全部 " + candidates.length + " 個款號？";
-        if (!window.confirm(message)) return;
-        const csrfCookie = document.cookie.split("; ").find(item => item.startsWith("csrftoken="));
-        const csrfToken = csrfCookie ? decodeURIComponent(csrfCookie.split("=")[1]) : "";
-        const addResponse = await fetch(button.dataset.addUrl, {
-          method: "POST",
-          headers: {"Content-Type": "application/json", "X-CSRFToken": csrfToken},
-          body: JSON.stringify({fty_text: factory, styles: candidates})
-        });
-        const result = await addResponse.json();
-        if (!addResponse.ok) throw new Error(result.error || "新增款號失敗");
-        window.alert(result.message + "。新增後可到 LINE_STYLE 維護頁編輯款號設定。");
-      } catch (error) {
-        window.alert(error.message || "NEW 執行失敗");
-      } finally {
-        button.disabled = false;
-      }
-    });
-  }
 
   const busyOverlay = document.getElementById("pageBusyOverlay");
   const busyText = document.getElementById("pageBusyText");

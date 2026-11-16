@@ -220,13 +220,11 @@ def line_style_new_styles_api(request):
     if not factory_text:
         return JsonResponse({"error": "缺少工廠條件，無法查詢 NEW 款號"}, status=400)
 
+    # NEW 的排除條件只看款號設定表；Style_fty 是季節款式主檔，
+    # 款號即使已存在於 Style_fty，仍可能尚未建立 StyleSchedulingSetting。
     existing_styles = set(
-        _style_model().objects.exclude(style_text__isnull=True)
-        .exclude(style_text="")
-        .values_list("style_text", flat=True)
-        .distinct()
+        StyleSchedulingSetting.objects.values_list("style_text", flat=True)
     )
-    existing_styles.update(StyleSchedulingSetting.objects.values_list("style_text", flat=True))
     candidates = (
         POUNPLAN.objects.filter(fty_text=factory_text)
         .exclude(style_text__isnull=True)
@@ -253,14 +251,10 @@ def line_style_add_new_styles_api(request):
         return JsonResponse({"error": "沒有選擇要新增的款號"}, status=400)
 
     requested = sorted({str(style).strip() for style in requested if str(style).strip()})
-    StyleFty = _style_model()
+    # 只排除已建立款號排程設定的款號，不以 Style_fty 主檔作為已新增判斷。
     existing_styles = set(
-        StyleFty.objects.exclude(style_text__isnull=True)
-        .exclude(style_text="")
-        .values_list("style_text", flat=True)
-        .distinct()
+        StyleSchedulingSetting.objects.values_list("style_text", flat=True)
     )
-    existing_styles.update(StyleSchedulingSetting.objects.values_list("style_text", flat=True))
     valid_unplan_styles = set(
         POUNPLAN.objects.filter(fty_text=factory_text)
         .exclude(style_text__isnull=True)

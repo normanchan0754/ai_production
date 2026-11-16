@@ -3,7 +3,10 @@
 {% block breadcrumb %}維護 / LINE_STYLE{% endblock %}
 {% block extra_head %}
 <style>
-  .ls-grid-wrap{max-height:42vh;overflow:auto}
+  #line-style-page{font-size:14px}
+  #line-style-page .small{font-size:12px}
+  #line-style-page .form-control-sm,#line-style-page .form-select-sm,#line-style-page .btn-sm{font-size:12px}
+  .ls-grid-wrap{max-height:65vh;overflow:auto}
   .ls-grid th{position:sticky;top:0;z-index:2;background:#edf2f7;white-space:nowrap}
   .ls-grid td{vertical-align:middle;white-space:nowrap}
   .ls-grid input.form-control{min-width:76px}
@@ -20,6 +23,7 @@
 </style>
 {% endblock %}
 {% block content %}
+<div id="line-style-page">
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
   <div><div class="small text-primary fw-bold text-uppercase mb-1">Configuration</div><h3 class="fw-bold mb-1">LINE_STYLE 維護</h3><div class="text-secondary">依工廠、季度、訂單最晚貨期及最晚下單日期篩選；預設顯示全部。</div></div>
 </div>
@@ -72,6 +76,7 @@
   </table></div>
 </section>
 <div class="d-flex justify-content-end mt-4 mb-4"><button id="saveAllStylesBtn" class="btn btn-primary px-5">SAVE</button></div>
+</div>
 {% endblock %}
 {% block extra_js %}
 <script>
@@ -127,7 +132,7 @@
     $("styleTbody").querySelectorAll("tr[data-style]").forEach(tr=>{
       tr.addEventListener("dragstart",e=>{if(!styleReorderEnabled()){e.preventDefault();return;}draggedStyle=tr;tr.classList.add("ls-dragging");e.dataTransfer.effectAllowed="move";});
       tr.addEventListener("dragover",e=>{if(!draggedStyle||draggedStyle===tr)return;e.preventDefault();const rect=tr.getBoundingClientRect();tr.parentNode.insertBefore(draggedStyle,e.clientY<rect.top+rect.height/2?tr:tr.nextSibling);});
-      tr.addEventListener("dragend",async()=>{if(!draggedStyle)return;draggedStyle.classList.remove("ls-dragging");draggedStyle=null;const items=Array.from($("styleTbody").querySelectorAll("tr[data-style]")).map(x=>x.dataset.style);try{await api(urls.reorderStyles,{method:"POST",body:JSON.stringify({items})});styles.sort((a,b)=>items.indexOf(a.Similar_text)-items.indexOf(b.Similar_text));alertBox("同款顯示順序已儲存");}catch(e){alertBox(e.message,"danger");await loadStyles();}});
+      tr.addEventListener("dragend",async()=>{if(!draggedStyle)return;draggedStyle.classList.remove("ls-dragging");draggedStyle=null;const items=Array.from($("styleTbody").querySelectorAll("tr[data-style]")).map(x=>x.dataset.style);try{await api(urls.reorderStyles,{method:"POST",body:JSON.stringify({items})});styles.sort((a,b)=>items.indexOf(a.Similar_text)-items.indexOf(b.Similar_text));}catch(e){alertBox(e.message,"danger");await loadStyles();}});
     });
   }
   async function loadStyles(){
@@ -180,7 +185,7 @@
     $("lineTbody").querySelectorAll("tr[data-id]").forEach(tr=>{
       tr.addEventListener("dragstart",e=>{if(!lineReorderEnabled()){e.preventDefault();return;}draggedLine=tr;tr.classList.add("ls-dragging");e.dataTransfer.effectAllowed="move";});
       tr.addEventListener("dragover",e=>{if(!draggedLine||draggedLine===tr)return;e.preventDefault();const rect=tr.getBoundingClientRect();tr.parentNode.insertBefore(draggedLine,e.clientY<rect.top+rect.height/2?tr:tr.nextSibling);});
-      tr.addEventListener("dragend",async()=>{if(!draggedLine)return;draggedLine.classList.remove("ls-dragging");draggedLine=null;const ids=Array.from($("lineTbody").querySelectorAll("tr[data-id]")).map(x=>Number(x.dataset.id));try{await api(urls.reorderLines,{method:"POST",body:JSON.stringify({Similar_text:selectedStyle,ids})});await loadLines();alertBox("LINE_PRIORITY 已更新");}catch(e){alertBox(e.message,"danger");await loadLines();}});
+      tr.addEventListener("dragend",async()=>{if(!draggedLine)return;draggedLine.classList.remove("ls-dragging");draggedLine=null;const ids=Array.from($("lineTbody").querySelectorAll("tr[data-id]")).map(x=>Number(x.dataset.id));try{await api(urls.reorderLines,{method:"POST",body:JSON.stringify({Similar_text:selectedStyle,ids})});await loadLines();}catch(e){alertBox(e.message,"danger");await loadLines();}});
     });
   }
   function hideEditor(){$("lineEditor").classList.add("d-none");$("lineForm").reset();$("lineId").value="";}

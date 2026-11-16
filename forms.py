@@ -16,8 +16,8 @@ class APSFileForm(forms.ModelForm):
     season_text = forms.MultipleChoiceField(
         label="季節",
         choices=(),
-        widget=forms.Select(attrs={"class": "form-select", "multiple": True, "size": 5}),
-        help_text="可按住 Ctrl（Mac 使用 Command）選擇多個季節。",
+        widget=forms.CheckboxSelectMultiple,
+        help_text="可在下拉選單中勾選多個季節。",
     )
 
     class Meta:
@@ -42,10 +42,13 @@ class APSFileForm(forms.ModelForm):
             "hours_per_day_int": forms.NumberInput(attrs={"class": "form-control"}),
             "pre_leadtime_int": forms.NumberInput(attrs={"class": "form-control"}),
             "priority_crd_int": forms.NumberInput(attrs={"class": "form-control"}),
-            "ascending_int": forms.Select(attrs={"class": "form-select"}),
-            "material_priority_int": forms.Select(attrs={"class": "form-select"}),
-            "lineselect_int": forms.Select(attrs={"class": "form-select"}),
-            "updatepo_bool": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+            "ascending_int": forms.RadioSelect(attrs={"class": "form-check-input"}),
+            "material_priority_int": forms.RadioSelect(attrs={"class": "form-check-input"}),
+            "lineselect_int": forms.RadioSelect(attrs={"class": "form-check-input"}),
+            "updatepo_bool": forms.CheckboxInput(attrs={
+                "class": "form-check-input",
+                "role": "switch",
+            }),
             "updateplan_bool": forms.CheckboxInput(attrs={"class": "form-check-input"}),
             "optimize_bool": forms.CheckboxInput(attrs={"class": "form-check-input"}),
             "memo_text": forms.Textarea(attrs={"class": "form-control", "rows": 3}),

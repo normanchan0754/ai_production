@@ -298,4 +298,8 @@ from .line_style_views import (
     line_style_lines_api,
     line_style_save_line_api,
     line_style_delete_line_api,
+    line_style_groups_api,
+    line_style_bulk_add_lines_api,
+    line_style_reorder_styles_api,
+    line_style_reorder_lines_api,
 )

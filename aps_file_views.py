@@ -223,3 +223,62 @@ def aps_file_update_capacities(request, pk):
         }, json_dumps_params={"ensure_ascii": False})
     except Exception as exc:
         return JsonResponse({"error": f"更新 capacities 失敗：{exc}"}, status=500)
+
+
+
+@require_POST
+def aps_file_update_line(request, pk):
+    from django.db import transaction
+    from django.http import JsonResponse
+
+    record = get_object_or_404(APSFile, pk=pk)
+    factory = (record.fty_text or "").strip()
+    if not factory:
+        return JsonResponse({"error": "APS FILE 尚未設定工廠。"}, status=400)
+
+    Group = apps.get_model("pki", "Group")
+    group_rows = Group.objects.all().values("name", "dept_text", "worker_int")
+    workers_by_line = {}
+    for item in group_rows:
+        if (item["dept_text"] or "").strip() != factory:
+            continue
+        line_name = (item["name"] or "").strip()
+        if line_name:
+            workers_by_line[line_name] = int(item["worker_int"] or 0)
+
+    line_rows = list(
+        ProductionLineStyle.objects.filter(fty_text=factory).only("pk", "line_name")
+    )
+    updates_by_workers = {}
+    matched_lines = set()
+    unmatched_line_count = 0
+    for item in line_rows:
+        line_name = (item.line_name or "").strip()
+        if line_name not in workers_by_line:
+            unmatched_line_count += 1
+            continue
+        workers = workers_by_line[line_name]
+        updates_by_workers.setdefault(workers, []).append(item.pk)
+        matched_lines.add(line_name)
+
+    updated_count = 0
+    with transaction.atomic():
+        for workers, ids in updates_by_workers.items():
+            updated_count += ProductionLineStyle.objects.filter(pk__in=ids).update(
+                workers=workers
+            )
+
+    unmatched_group_count = len(set(workers_by_line) - matched_lines)
+    return JsonResponse({
+        "ok": True,
+        "updated_count": updated_count,
+        "matched_group_count": len(matched_lines),
+        "unmatched_group_count": unmatched_group_count,
+        "unmatched_line_count": unmatched_line_count,
+        "message": (
+            f"UPDATE LINE 完成：工廠 {factory}，更新 {updated_count:,} 筆 LINE_STYLE；"
+            f"對應班組 {len(matched_lines):,} 個；"
+            f"未對應班組 {unmatched_group_count:,} 個；"
+            f"未找到班組的 LINE_STYLE {unmatched_line_count:,} 筆。"
+        ),
+    }, json_dumps_params={"ensure_ascii": False})

@@ -246,6 +246,38 @@ def line_style_styles_api(request):
 
 
 @require_POST
+def line_style_refresh_style_api(request):
+    data = _json_body(request)
+    if data is None:
+        return JsonResponse({"error": "JSON 格式錯誤"}, status=400)
+    factory = str(data.get("fty_text") or "").strip()
+    similar = str(data.get("Similar_text") or "").strip()
+    if not factory or not similar:
+        return JsonResponse({"error": "缺少工廠或 Similar_text"}, status=400)
+    if not POUNPLAN.objects.filter(fty_text=factory, Similar_text=similar).exists():
+        return JsonResponse({"error": "款號不在目前工廠訂單範圍"}, status=400)
+
+    # IE 按 Similar_text 對應的實際 STYLE 及最新季度重新查找；
+    # OLD GROUP / FCS GROUP 由前端重新讀取來源資料。
+    ie = _latest_sewing_ie(similar)
+    with transaction.atomic():
+        setting, created = StyleSchedulingSetting.objects.get_or_create(
+            fty_text=factory,
+            Similar_text=similar,
+            defaults={"IE": ie},
+        )
+        if not created:
+            setting.IE = ie
+            setting.save(update_fields=["IE", "updated_at"])
+
+    return JsonResponse({
+        "ok": True,
+        "IE": str(ie) if ie is not None else "",
+        "message": f"{similar} 的 IE 已更新",
+    })
+
+
+@require_POST
 def line_style_reorder_styles_api(request):
     data = _json_body(request)
     if data is None:

@@ -87,14 +87,13 @@
         <div class="d-flex justify-content-between align-items-center gap-2 mb-2"><strong>選擇 GROUP</strong><span id="groupFactoryLabel" class="small text-secondary"></span></div>
         <div id="groupList" class="ls-group-list mb-3"></div>
         <div class="d-flex justify-content-end gap-2"><button type="button" id="cancelGroupBtn" class="btn btn-sm btn-outline-secondary" title="取消" aria-label="取消"><span class="visually-hidden">取消</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m3 3 10 10M13 3 3 13"/></svg></button><button type="button" id="bulkAddBtn" class="btn btn-sm btn-primary" title="批量新增" aria-label="批量新增"><span class="visually-hidden">批量新增</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 2v12M2 8h12"/></svg></button></div>
-      </div></div></div>
+      </div><button id="saveAllStylesBtn" type="button" class="btn btn-sm btn-primary" title="儲存" aria-label="儲存"><span class="visually-hidden">儲存</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2h10l2 2v10H2z"/><path d="M5 2v4h6V2M5 14V9h6v5"/></svg></button></div></div>
   </div>
   <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="lineTable">
     <thead><tr><th>GROUP / 生產線</th><th>工人人數</th><th>可生產日期</th><th>每小時產能</th><th>每日產能</th><th>加班每日產能</th><th>IE Rate (%)</th><th>效率小時產量</th><th>轉款系數</th><th>Optimize</th><th>操作</th></tr></thead>
     <tbody id="lineTbody"><tr><td colspan="11" class="text-center text-secondary py-4">請先選擇上方同款</td></tr></tbody>
   </table></div>
 </section>
-<div class="d-flex justify-content-end mt-4 mb-4"><button id="saveAllStylesBtn" class="btn btn-primary" title="儲存" aria-label="儲存"><span class="visually-hidden">儲存</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2h10l2 2v10H2z"/><path d="M5 2v4h6V2M5 14V9h6v5"/></svg></button></div>
 </div>
 {% endblock %}
 {% block extra_js %}

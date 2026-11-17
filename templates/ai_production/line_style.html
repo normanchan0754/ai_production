@@ -126,9 +126,24 @@
   }
   function esc(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
   function styleReorderEnabled(){return true;}
+  function clearSelectedStyle(){
+    selectedStyle="";
+    lines=[];
+    $("selectedStyle").textContent="尚未選擇";
+    $("selectedStylePhoto").removeAttribute("src");
+    $("selectedStylePhoto").classList.add("d-none");
+    $("lineSearch").value="";
+    $("lineSearch").disabled=true;
+    $("addLineBtn").disabled=true;
+    renderLines();
+  }
   function renderStyles(){
     const q=$("styleSearch").value.trim().toLowerCase();
     const rows=styles.filter(r=>r.Similar_text.toLowerCase().includes(q));
+    // 搜尋或篩選後，若目前選取款已不在 01 GRID 可見範圍，清除 02 GRID 舊資料。
+    if(selectedStyle && !rows.some(r=>r.Similar_text===selectedStyle)){
+      clearSelectedStyle();
+    }
     $("styleCount").textContent=rows.length+" / "+styles.length+" 款";
     $("styleTbody").innerHTML=rows.map(r=>`
       <tr data-style="${esc(r.Similar_text)}" class="${selectedStyle===r.Similar_text?"ls-selected":""} ${!r.exists?"ls-new-style":""} ${styleReorderEnabled()?"ls-drag":""}" draggable="${styleReorderEnabled()?"true":"false"}">
@@ -211,9 +226,15 @@
     selectedStyle=style;$("selectedStyle").textContent=style;const selected=styles.find(row=>row.Similar_text===style);const photo=$("selectedStylePhoto");if(selected&&selected.photo_url){photo.src=selected.photo_url;photo.title="圖片季度："+(selected.photo_season||"");photo.classList.remove("d-none");}else{photo.removeAttribute("src");photo.classList.add("d-none");}$("lineSearch").disabled=false;$("addLineBtn").disabled=false;
     renderStyles();hideGroupPanel();await loadLines();
   }
+  let lineLoadVersion=0;
   async function loadLines(){
-    if(!selectedStyle)return;
-    const data=await api(urls.lines+"?fty_text="+encodeURIComponent($("filterFactory").value)+"&Similar_text="+encodeURIComponent(selectedStyle));lines=data.rows||[];renderLines();
+    const requestVersion=++lineLoadVersion;
+    const styleAtRequest=selectedStyle;
+    if(!styleAtRequest){lines=[];renderLines();return;}
+    const data=await api(urls.lines+"?fty_text="+encodeURIComponent($("filterFactory").value)+"&Similar_text="+encodeURIComponent(styleAtRequest));
+    // 避免快速切換款號時，較慢的舊 API 回應覆蓋目前 02 GRID。
+    if(requestVersion!==lineLoadVersion || selectedStyle!==styleAtRequest)return;
+    lines=data.rows||[];renderLines();
   }
   async function saveAllStyles(){
     const styleRows=Array.from($("styleTbody").querySelectorAll("tr[data-style]")).map(tr=>({
@@ -260,7 +281,7 @@
         <td><input class="form-control form-control-sm line-switch" type="number" min="0" value="${r.switch_time??350}"></td>
           <td class="text-center"><input class="form-check-input line-optimize" type="checkbox" ${r.optimize?"checked":""}></td>
         <td><button class="btn btn-outline-danger btn-sm delete-line" data-id="${r.id}" title="刪除產線" aria-label="刪除產線"><span class="visually-hidden">刪除產線</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h12M6 4V2h4v2m-6 0 1 10h6l1-10M7 7v4m2-4v4"/></svg></button></td>
-      </tr>`).join("")||'<tr><td colspan="10" class="text-center text-secondary py-4">此同款尚未設定產線</td></tr>';
+      </tr>`).join("")||'<tr><td colspan="10" class="text-center text-secondary py-4">'+(selectedStyle?'此同款尚未設定產線':'請先在 01 GRID 選擇同款')+'</td></tr>';
     $("lineTbody").querySelectorAll(".delete-line").forEach(b=>b.addEventListener("click",()=>deleteLine(Number(b.dataset.id))));
     $("lineTbody").querySelectorAll(".line-capacity").forEach(input=>input.addEventListener("blur",()=>{
       const hourly=Number(input.value);

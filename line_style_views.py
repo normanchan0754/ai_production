@@ -525,6 +525,7 @@ def line_style_bulk_add_lines_api(request):
                 line_name=group,
                 style_available_date=date.today(),
                 capacity_per_hour=Decimal("9.9"),
+                ie_rate=Decimal("60.00"),
                 switch_time=350,
                 LINE_PRIORITY=next_priority,
             )

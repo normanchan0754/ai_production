@@ -417,8 +417,14 @@
     }
     allowLeave=true;
   });
+  let previousLineSearch="";
   $("lineSearch").addEventListener("input",()=>{
-    if(lineGridDirty&&!confirmDiscardLineChanges())return;
+    const value=$("lineSearch").value;
+    if(lineGridDirty&&value!==previousLineSearch&&!confirmDiscardLineChanges()){
+      $("lineSearch").value=previousLineSearch;
+      return;
+    }
+    previousLineSearch=value;
     renderLines();
   });
   $("addLineBtn").addEventListener("click",showGroups);

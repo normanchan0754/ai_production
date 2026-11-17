@@ -88,6 +88,24 @@ def _latest_photo(similar):
             continue
     return "", ""
 
+def _latest_sewing_ie(similar):
+    """按季度由新到舊，取同款第一筆大於 0 的 Style_FOBIE.ie_float。"""
+    StyleFty = _style_model()
+    style_numbers = set(
+        StyleFty.objects.filter(Similar_text=similar)
+        .exclude(style_text__isnull=True).exclude(style_text="")
+        .values_list("style_text", flat=True)
+    )
+    style_numbers.add(similar)
+    StyleFOBIE = apps.get_model("pki", "Style_FOBIE")
+    candidates = list(
+        StyleFOBIE.objects.filter(style_text__in=style_numbers, ie_float__gt=0)
+        .select_related("season_text")
+        .only("id", "season_text", "ie_float")
+    )
+    candidates.sort(key=_season_sort_key, reverse=True)
+    return Decimal(str(candidates[0].ie_float)) if candidates else None
+
 
 def _line_queryset(factory, similar):
     return ProductionLineStyle.objects.filter(fty_text=factory, Similar_text=similar).select_related("style")
@@ -155,6 +173,7 @@ def line_style_styles_api(request):
             if setting is None:
                 rows_to_create.append(StyleSchedulingSetting(
                     fty_text=factory, Similar_text=similar,
+                    IE=_latest_sewing_ie(similar),
                     STYLE_IMPORTANCE=next_importance,
                 ))
                 next_importance += 1

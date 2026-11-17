@@ -411,17 +411,15 @@ def line_style_delete_style_api(request):
     if not factory:
         return JsonResponse({"error": "缺少工廠資料"}, status=400)
     with transaction.atomic():
-        deleted_orders, _ = POUNPLAN.objects.filter(
-            fty_text=factory, Similar_text=similar
-        ).delete()
+        # 刪除 STYLE 設定及 02 LINE 設定，但保留 POUNPLAN 訂單數量；
+        # 下次 REFRESH 時，仍可由 POUNPLAN 重新建立 STYLE 設定。
         deleted_lines, _ = _line_queryset(factory, similar).delete()
         deleted_settings, _ = StyleSchedulingSetting.objects.filter(fty_text=factory, Similar_text=similar).delete()
     return JsonResponse({
         "ok": True,
-        "deleted_orders": deleted_orders,
         "deleted_lines": deleted_lines,
         "deleted_settings": deleted_settings,
-        "message": f"{factory} 工廠 {similar} 的訂單及 STYLE／02 LINE 設定已刪除",
+        "message": f"{factory} 工廠 {similar} 的 STYLE／02 LINE 設定已刪除，POUNPLAN 訂單資料已保留",
     })
 
 

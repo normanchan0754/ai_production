@@ -19,20 +19,27 @@ def line_style_page(request):
     crd_month_from = ""
     crd_month_to = ""
     buy_month = ""
+    aps_seasons = []
     if aps_file_id:
         try:
-            APSFile = apps.get_model("pki", "APS_File")
+            APSFile = apps.get_model("pki", "APS_FILE")
             aps_record = APSFile.objects.get(pk=int(aps_file_id))
-            # APS FILE 是工廠及預設篩選條件的權威來源，避免重新整理時
-            # URL 參數遺失或不一致，令 01 STYLE API 收到空工廠。
+            # APS FILE 是工廠及篩選條件的權威來源。
             factory = (aps_record.fty_text or "").strip()
             crd_month_from = aps_record.planstart_date.strftime("%Y-%m") if aps_record.planstart_date else ""
             crd_month_to = aps_record.pocrd_last_date.strftime("%Y-%m") if aps_record.pocrd_last_date else ""
             buy_month = aps_record.buydate_last_date.strftime("%Y-%m") if aps_record.buydate_last_date else ""
+            aps_seasons = list(dict.fromkeys(
+                item.strip() for item in (aps_record.season_text or "").split(",") if item.strip()
+            ))
         except (APSFile.DoesNotExist, TypeError, ValueError):
             pass
     orders = POUNPLAN.objects.filter(fty_text=factory) if factory else POUNPLAN.objects.none()
-    seasons = list(orders.exclude(season_text="").values_list("season_text", flat=True).distinct().order_by("season_text"))
+    # 有 APS FILE 時，季度選項必須跟隨該 APS FILE 的 season_text；
+    # 沒有 aps_file_id（直接進入頁面）才退回使用工廠訂單中的季度。
+    seasons = aps_seasons or list(
+        orders.exclude(season_text="").values_list("season_text", flat=True).distinct().order_by("season_text")
+    )
     customers = list(orders.exclude(customer_text="").values_list("customer_text", flat=True).distinct().order_by("customer_text"))
     return render(request, "ai_production/line_style.html", {
         "factory_text": factory, "seasons": seasons,

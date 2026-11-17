@@ -75,7 +75,7 @@
     <tbody id="styleTbody"><tr><td colspan="11" class="text-center text-secondary py-4">載入中…</td></tr></tbody>
   </table></div>
 </section>
-<section class="ap-card p-3">
+<section id="lineSettingSection" class="ap-card p-3">
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div class="d-flex align-items-center justify-content-between gap-3 flex-grow-1">
       <div><h6 class="fw-bold mb-1">02　LINE 設定</h6><div class="small text-secondary">選取同款：<strong id="selectedStyle" class="text-primary">尚未選擇</strong></div></div>
@@ -198,7 +198,7 @@
       </tr>`).join("")||'<tr><td colspan="11" class="text-center text-secondary py-4">沒有符合的 Similar_text</td></tr>';
     $("styleTbody").querySelectorAll(".choose-style").forEach(b=>{
       b.addEventListener("click",()=>selectStyle(b.closest("tr").dataset.style));
-      b.addEventListener("dblclick",()=>{$("lineTable").scrollIntoView({behavior:"smooth",block:"start"});});
+      b.addEventListener("dblclick",()=>{$("lineSettingSection").scrollIntoView({behavior:"smooth",block:"start"});});
       b.addEventListener("contextmenu",e=>{e.preventDefault();showStyleContextMenu(e,b.closest("tr").dataset.style);});
     });
     $("styleTbody").querySelectorAll(".refresh-style").forEach(b=>b.addEventListener("click",refreshStyle));

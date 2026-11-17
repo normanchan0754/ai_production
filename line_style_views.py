@@ -89,23 +89,35 @@ def _latest_photo(similar):
     return "", ""
 
 def _latest_sewing_ie(similar):
-    """按季度由新到舊，取同款第一筆大於 0 的 Style_FOBIE.ie_float。"""
+    """先按 Similar_text 找出最新季度的實際 STYLE，再逐款查 Style_FOBIE.ie_float。"""
     StyleFty = _style_model()
-    style_numbers = set(
+    style_rows = list(
         StyleFty.objects.filter(Similar_text=similar)
         .exclude(style_text__isnull=True).exclude(style_text="")
-        .values_list("style_text", flat=True)
+        .only("id", "season_text", "style_text")
     )
-    style_numbers.add(similar)
-    StyleFOBIE = apps.get_model("pki", "Style_FOBIE")
-    candidates = list(
-        StyleFOBIE.objects.filter(style_text__in=style_numbers, ie_float__gt=0)
-        .select_related("season_text")
-        .only("id", "season_text", "ie_float")
-    )
-    candidates.sort(key=_season_sort_key, reverse=True)
-    return Decimal(str(candidates[0].ie_float)) if candidates else None
+    # 同一個 STYLE 可能出現在多個季度，只保留其最新季度位置。
+    latest_style_season = {}
+    for item in sorted(style_rows, key=_season_sort_key, reverse=True):
+        latest_style_season.setdefault(item.style_text.strip(), item)
 
+    StyleFOBIE = apps.get_model("pki", "Style_FOBIE")
+    # 依 Similar STYLE 對應的季度由新到舊逐款查找；
+    # 某款在 FOBIE 沒有有效 IE，便繼續嘗試下一款。
+    ordered_styles = sorted(
+        latest_style_season.values(),
+        key=_season_sort_key,
+        reverse=True,
+    )
+    for style_item in ordered_styles:
+        candidates = list(
+            StyleFOBIE.objects.filter(style_text=style_item.style_text, ie_float__gt=0)
+            .only("id", "season_text", "ie_float")
+        )
+        if candidates:
+            candidates.sort(key=_season_sort_key, reverse=True)
+            return Decimal(str(candidates[0].ie_float))
+    return None
 
 def _line_queryset(factory, similar):
     return ProductionLineStyle.objects.filter(fty_text=factory, Similar_text=similar).select_related("style")

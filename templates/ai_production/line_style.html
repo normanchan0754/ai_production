@@ -297,6 +297,7 @@
     }catch(err){alertBox(err.message,"danger");}
   }
   async function deleteStyle(event){
+    if(!confirmDiscardLineChanges())return;
     const similar=event.currentTarget.closest("tr").dataset.style;
     if(!window.confirm("確定刪除「"+similar+"」？將同時刪除目前工廠的 POUNPLAN 訂單，以及 STYLE 排程設定和 02 LINE 資料。此操作無法復原。"))return;
     try{await api(urls.deleteStyle,{method:"POST",body:JSON.stringify({Similar_text:similar,fty_text:$("filterFactory").value})});styles=styles.filter(r=>r.Similar_text!==similar);
@@ -437,6 +438,7 @@
     const target = styles.find(row => row.Similar_text === focusSimilar);
     if (target) {
       $("styleSearch").value = focusSimilar;
+      previousStyleSearch = focusSimilar;
       renderStyles();
       await selectStyle(focusSimilar);
       const targetRow = $("styleTbody").querySelector('tr[data-style="'+CSS.escape(focusSimilar)+'"]');

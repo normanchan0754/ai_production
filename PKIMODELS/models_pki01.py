@@ -2709,6 +2709,7 @@ class PO_erp(models.Model):
     proctype_text = models.CharField(max_length=10, blank=True, unique=False, verbose_name='加工類型', default='TBA')
     schcode_text = models.CharField(max_length=2, blank=True, verbose_name='前置編號', default='T4')
     podesc_text = models.CharField(max_length=100, blank=True, default='',verbose_name='訂單備注說明')
+    styledesc_text = models.CharField(max_length=100, blank=True, default='',verbose_name='中文品名')
     objects = PO_erpManager()
 
     class Meta:

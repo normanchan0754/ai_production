@@ -509,6 +509,11 @@ def line_style_bulk_add_lines_api(request):
     invalid = [group for group in groups if group not in allowed]
     if invalid:
         return JsonResponse({"error": "以下 GROUP 不屬於所選工廠：" + ", ".join(invalid)}, status=400)
+    Group = apps.get_model("pki", "Group")
+    group_workers = dict(
+        Group.objects.filter(dept_text=factory, name__in=groups)
+        .values_list("name", "worker_int")
+    )
     created = 0
     skipped = 0
     with transaction.atomic():
@@ -523,6 +528,7 @@ def line_style_bulk_add_lines_api(request):
                 fty_text=factory, Similar_text=similar,
                 style=None,
                 line_name=group,
+                workers=group_workers.get(group, 0),
                 style_available_date=date.today(),
                 capacity_per_hour=Decimal("9.9"),
                 ie_rate=Decimal("60.00"),

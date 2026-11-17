@@ -7,6 +7,7 @@ urlpatterns = [
     path("", views.index, name="index"),
     path("line-style/", views.line_style_page, name="line_style"),
     path("line-style/api/styles/", views.line_style_styles_api, name="line_style_styles_api"),
+    path("line-style/api/styles/refresh/", views.line_style_refresh_style_api, name="line_style_refresh_style_api"),
     path("line-style/api/styles/save/", views.line_style_save_style_api, name="line_style_save_style_api"),
     path("line-style/api/styles/delete/", views.line_style_delete_style_api, name="line_style_delete_style_api"),
     path("line-style/api/styles/reorder/", views.line_style_reorder_styles_api, name="line_style_reorder_styles_api"),

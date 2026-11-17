@@ -233,6 +233,13 @@
         <input id="lineStyleSearch" type="search" class="form-control form-control-sm" style="width:220px;max-width:100%" placeholder="SEARCH STYLE" aria-label="SEARCH STYLE" autocomplete="off">
         <button id="toggleLineStyleList" class="btn btn-outline-secondary" type="button" title="列表／收起" aria-label="列表／收起"
                 aria-expanded="false" aria-controls="lineStyleListGrid"><span class="visually-hidden">列表／收起</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5 3h9M5 8h9M5 13h9M2 3h.01M2 8h.01M2 13h.01"/></svg></button>
+        <button id="updateLineButton" class="btn btn-outline-primary" type="button"
+                title="UPDATE LINE" aria-label="UPDATE LINE">
+          <span class="visually-hidden">UPDATE LINE</span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 4h12M2 8h12M2 12h12"/><path d="m5 2-3 2 3 2m6 4 3 2-3 2"/>
+          </svg>
+        </button>
         <button id="updateCapacitiesButton" class="btn btn-outline-success" type="button"
                 title="UPDATE capacities" aria-label="UPDATE capacities">
           <span class="visually-hidden">UPDATE capacities</span>
@@ -346,6 +353,26 @@
 
   const lineStyleToggle = document.getElementById("toggleLineStyleList");
   const lineStyleGrid = document.getElementById("lineStyleListGrid");
+  const updateLineButton = document.getElementById("updateLineButton");
+  updateLineButton.addEventListener("click", async function () {
+    if (!window.confirm("確定從 Group 更新目前工廠的 LINE_STYLE 工人人數？\\n對應方式：Group.dept_text = 工廠、Group.name = 生產線。只更新 workers，不更改其他排程設定。")) return;
+    const button = this;
+    button.disabled = true;
+    try {
+      const response = await fetch("{% url 'ai_production:aps_file_update_line' record.pk %}", {
+        method: "POST",
+        headers: {"X-CSRFToken": csrfToken}
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "UPDATE LINE 失敗");
+      window.alert(result.message);
+    } catch (error) {
+      window.alert(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
   const updateCapacitiesButton = document.getElementById("updateCapacitiesButton");
   updateCapacitiesButton.addEventListener("click", async function () {
     if (!window.confirm("確定更新目前 APS FILE 的 capacities SHEET？\\n第二行欄位名稱會保留，第三行起所有舊資料將被清除並改寫為目前工廠的 LINE_STYLE MODEL 資料。")) return;

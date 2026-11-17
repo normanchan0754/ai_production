@@ -28,7 +28,7 @@
   .line-drag-handle{cursor:grab;font-size:16px;line-height:1}
   .ls-dragging{opacity:.35}
   .ls-drop-target{outline:2px dashed #6c9bd2;outline-offset:-3px}
-  .ls-group-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px}
+  .ls-group-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
   .ls-group-old{background:#d1e7dd;border-radius:4px;padding:3px 5px}
   .ls-style-menu{position:fixed;z-index:1080;min-width:150px;background:#fff;border:1px solid #ced4da;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.15);padding:4px}
   .ls-style-menu button{display:block;width:100%;border:0;background:transparent;text-align:left;padding:7px 12px;font-size:12px}
@@ -82,7 +82,7 @@
     </div>
     <div class="ls-toolbar"><input id="lineSearch" class="form-control form-control-sm" placeholder="搜尋產線" disabled><div class="dropdown">
       <button id="addLineBtn" class="btn btn-sm btn-primary dropdown-toggle" type="button" title="新增產線" aria-label="新增產線" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" disabled><span class="visually-hidden">新增產線</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 2v12M2 8h12"/></svg></button>
-      <div id="groupPanel" class="dropdown-menu dropdown-menu-end p-3 shadow" style="min-width:280px;max-height:55vh;overflow-y:auto">
+      <div id="groupPanel" class="dropdown-menu dropdown-menu-end p-3 shadow" style="min-width:320px;max-height:55vh;overflow-y:auto">
         <div class="d-flex justify-content-between align-items-center gap-2 mb-2"><strong>選擇 GROUP</strong><span id="groupFactoryLabel" class="small text-secondary"></span></div>
         <div id="groupList" class="ls-group-list mb-3"></div>
         <div class="d-flex justify-content-end gap-2"><button type="button" id="cancelGroupBtn" class="btn btn-sm btn-outline-secondary" title="取消" aria-label="取消"><span class="visually-hidden">取消</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m3 3 10 10M13 3 3 13"/></svg></button><button type="button" id="bulkAddBtn" class="btn btn-sm btn-primary" title="批量新增" aria-label="批量新增"><span class="visually-hidden">批量新增</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 2v12M2 8h12"/></svg></button></div>

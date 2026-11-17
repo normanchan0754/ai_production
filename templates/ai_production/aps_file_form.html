@@ -229,7 +229,8 @@
         <div class="fw-semibold">LINE_STYLE 設定</div>
         <div class="small text-secondary">維護款號層級排程參數及各季節生產線產能配置。</div>
       </div>
-      <div class="d-flex gap-2">
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <input id="lineStyleSearch" type="search" class="form-control form-control-sm" style="width:220px;max-width:100%" placeholder="SEARCH STYLE" aria-label="SEARCH STYLE" autocomplete="off">
         <button id="toggleLineStyleList" class="btn btn-outline-secondary" type="button" title="列表／收起" aria-label="列表／收起"
                 aria-expanded="false" aria-controls="lineStyleListGrid"><span class="visually-hidden">列表／收起</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5 3h9M5 8h9M5 13h9M2 3h.01M2 8h.01M2 13h.01"/></svg></button>
         <button id="updateCapacitiesButton" class="btn btn-outline-success" type="button"
@@ -383,6 +384,40 @@
     this.setAttribute("aria-expanded", String(!expanded));
     lineStyleGrid.classList.toggle("d-none", expanded);
     this.textContent = expanded ? "列表" : "收起";
+  });
+
+  // SEARCH STYLE：依「同款」欄位即時篩選本廠 LINE_STYLE GRID。
+  const lineStyleSearch = document.getElementById("lineStyleSearch");
+  lineStyleSearch.addEventListener("input", function () {
+    const keyword = this.value.trim().toLocaleLowerCase();
+    const rows = Array.from(lineTbody.querySelectorAll("tr"))
+      .filter(row => row.cells.length === sortableHeaders.length);
+    let visibleCount = 0;
+    rows.forEach(row => {
+      const style = (row.cells[3].textContent || "").trim().toLocaleLowerCase();
+      const matched = !keyword || style.includes(keyword);
+      row.hidden = !matched;
+      if (matched) visibleCount += 1;
+    });
+
+    let noMatchRow = lineTbody.querySelector(".line-style-no-match");
+    if (keyword && visibleCount === 0 && rows.length > 0) {
+      if (!noMatchRow) {
+        noMatchRow = document.createElement("tr");
+        noMatchRow.className = "line-style-no-match";
+        noMatchRow.innerHTML = '<td colspan="14" class="text-center text-secondary py-3">沒有符合的 STYLE</td>';
+        lineTbody.appendChild(noMatchRow);
+      }
+      noMatchRow.hidden = false;
+    } else if (noMatchRow) {
+      noMatchRow.remove();
+    }
+
+    if (keyword && lineStyleGrid.classList.contains("d-none")) {
+      lineStyleGrid.classList.remove("d-none");
+      lineStyleToggle.setAttribute("aria-expanded", "true");
+      lineStyleToggle.textContent = "收起";
+    }
   });
 
   // 本廠 LINE_STYLE：點擊欄位標題排序，重複點擊切換升冪／降冪。

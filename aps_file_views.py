@@ -54,6 +54,7 @@ def aps_file_edit(request, pk):
     season_list = [
         item.strip() for item in (record.season_text or "").split(",") if item.strip()
     ]
+    season_count = len(season_list)
     pounplan_qty_map = {}
     if season_list:
         pounplan_qty_map = dict(
@@ -71,6 +72,7 @@ def aps_file_edit(request, pk):
         "form": form,
         "record": record,
         "unplan_total": unplan_total,
+        "season_count": season_count,
         "line_style_rows": line_style_rows,
         "pounplan_qty_map": pounplan_qty_map,
         "is_create": False,

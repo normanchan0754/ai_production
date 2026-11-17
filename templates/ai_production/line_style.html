@@ -113,6 +113,8 @@
   };
   let styles=[],lines=[],selectedStyle="",draggedStyle=null,dropTargetStyle=null,draggedLine=null;
   let hasUnsavedChanges=false,allowLeave=false;
+  let styleGridDirty=false,lineGridDirty=false;
+  let appliedFilterState=null;
   const newlyAddedLines=new Set();
   const $=id=>document.getElementById(id);
   function alertBox(message,kind="success"){
@@ -120,6 +122,38 @@
     window.scrollTo({top:0,behavior:"smooth"});
   }
   function csrf(){const item=document.cookie.split("; ").find(v=>v.startsWith("csrftoken="));return item?decodeURIComponent(item.split("=")[1]):"";}
+  function readFilterState(){
+    return {
+      customer:$("filterCustomer").value,crdFrom:$("filterCrdFrom").value,
+      crdTo:$("filterCrdTo").value,buyMonth:$("filterBuyMonth").value,
+      unassigned:$("filterUnassigned").checked,
+      seasons:Array.from(document.querySelectorAll(".season-option")).map(x=>x.checked),
+      styleSearch:$("styleSearch").value
+    };
+  }
+  function restoreFilterState(state){
+    if(!state)return;
+    $("filterCustomer").value=state.customer;
+    $("filterCrdFrom").value=state.crdFrom;
+    $("filterCrdTo").value=state.crdTo;
+    $("filterBuyMonth").value=state.buyMonth;
+    $("filterUnassigned").checked=state.unassigned;
+    document.querySelectorAll(".season-option").forEach((x,i)=>x.checked=!!state.seasons[i]);
+    $("styleSearch").value=state.styleSearch;
+    syncSeasonFilter();
+  }
+  function confirmDiscardLineChanges(){
+    if(!lineGridDirty)return true;
+    if(!window.confirm("02 GRID 有未 SAVE 的修改，確定放棄並繼續？"))return false;
+    lineGridDirty=false;
+    hasUnsavedChanges=styleGridDirty;
+    return true;
+  }
+  function beforeFilterChange(){
+    if(confirmDiscardLineChanges())return true;
+    restoreFilterState(appliedFilterState);
+    return false;
+  }
   async function api(url,options={}){
     const response=await fetch(url,{...options,headers:{"Content-Type":"application/json","X-CSRFToken":csrf(),...(options.headers||{})}});
     const data=await response.json();if(!response.ok)throw new Error(data.error||"操作失敗");return data;
@@ -135,6 +169,8 @@
     $("lineSearch").value="";
     $("lineSearch").disabled=true;
     $("addLineBtn").disabled=true;
+    lineGridDirty=false;
+    hasUnsavedChanges=styleGridDirty;
     renderLines();
   }
   function renderStyles(){
@@ -220,9 +256,10 @@
   async function loadStyles(){
     const params=new URLSearchParams({fty_text:$("filterFactory").value,customer_text:$("filterCustomer").value,crd_month_from:$("filterCrdFrom").value,crd_month_to:$("filterCrdTo").value,buy_month:$("filterBuyMonth").value,unassigned_only:$("filterUnassigned").checked?"1":"0"});
     Array.from(document.querySelectorAll(".season-option:checked")).forEach(option=>params.append("season_text",option.value));
-    const data=await api(urls.styles+"?"+params.toString());styles=data.rows||[];renderStyles();
+    const data=await api(urls.styles+"?"+params.toString());styles=data.rows||[];renderStyles();appliedFilterState=readFilterState();
   }
   async function selectStyle(style){
+    if(style!==selectedStyle&&!confirmDiscardLineChanges())return;
     selectedStyle=style;$("selectedStyle").textContent=style;const selected=styles.find(row=>row.Similar_text===style);const photo=$("selectedStylePhoto");if(selected&&selected.photo_url){photo.src=selected.photo_url;photo.title="圖片季度："+(selected.photo_season||"");photo.classList.remove("d-none");}else{photo.removeAttribute("src");photo.classList.add("d-none");}$("lineSearch").disabled=false;$("addLineBtn").disabled=false;
     renderStyles();hideGroupPanel();await loadLines();
   }
@@ -255,7 +292,7 @@
       if(styleRows.length) await api(urls.saveStyle,{method:"POST",body:JSON.stringify({fty_text:$("filterFactory").value,rows:styleRows})});
       if(lineRows.length) await api(urls.saveLine,{method:"POST",body:JSON.stringify({fty_text:$("filterFactory").value,Similar_text:selectedStyle,rows:lineRows})});
       await Promise.all([loadStyles(),loadLines()]);
-      hasUnsavedChanges=false;
+      styleGridDirty=false;lineGridDirty=false;hasUnsavedChanges=false;
       alertBox("STYLE 及 LINE 設定已儲存");
     }catch(err){alertBox(err.message,"danger");}
   }
@@ -300,7 +337,7 @@
   }
   function bindLineDrag(){
     $("lineTbody").querySelectorAll("tr[data-id]").forEach(tr=>{
-      tr.addEventListener("dragstart",e=>{if(!lineReorderEnabled()){e.preventDefault();return;}draggedLine=tr;tr.classList.add("ls-dragging");e.dataTransfer.effectAllowed="move";});
+      tr.addEventListener("dragstart",e=>{if(!lineReorderEnabled()||!confirmDiscardLineChanges()){e.preventDefault();return;}draggedLine=tr;tr.classList.add("ls-dragging");e.dataTransfer.effectAllowed="move";});
       tr.addEventListener("dragover",e=>{if(!draggedLine||draggedLine===tr)return;e.preventDefault();const rect=tr.getBoundingClientRect();tr.parentNode.insertBefore(draggedLine,e.clientY<rect.top+rect.height/2?tr:tr.nextSibling);});
       tr.addEventListener("dragend",async()=>{if(!draggedLine)return;draggedLine.classList.remove("ls-dragging");draggedLine=null;const ids=Array.from($("lineTbody").querySelectorAll("tr[data-id]")).map(x=>Number(x.dataset.id));try{await api(urls.reorderLines,{method:"POST",body:JSON.stringify({fty_text:$("filterFactory").value,Similar_text:selectedStyle,ids})});await loadLines();}catch(e){alertBox(e.message,"danger");await loadLines();}});
     });
@@ -317,17 +354,19 @@
     }catch(e){alertBox(e.message,"danger");}
   }
   async function bulkAdd(){
+    if(!confirmDiscardLineChanges())return;
     const groups=Array.from($("groupList").querySelectorAll(".group-check:checked")).map(x=>x.value);
     if(!groups.length){alertBox("請至少勾選一個 GROUP。","warning");return;}
     try{
       const existingNames=new Set(lines.map(row=>row.line_name));
       const result=await api(urls.bulkAdd,{method:"POST",body:JSON.stringify({Similar_text:selectedStyle,fty_text:$("filterFactory").value,groups})});
       groups.forEach(group=>{if(!existingNames.has(group))newlyAddedLines.add(group);});
-      hideGroupPanel();await loadLines();alertBox(result.message);
+      hideGroupPanel();lineGridDirty=false;hasUnsavedChanges=styleGridDirty;await loadLines();alertBox(result.message+"（新增資料已即時 SAVE）");
     }catch(e){alertBox(e.message,"danger");}
   }
 
   async function deleteLine(id){
+    if(!confirmDiscardLineChanges())return;
     if(!window.confirm("確定刪除此產線設定？"))return;
     try{await api(urls.deleteLine,{method:"POST",body:JSON.stringify({id,fty_text:$("filterFactory").value,Similar_text:selectedStyle})});await loadLines();alertBox("產線設定已刪除");}
     catch(e){alertBox(e.message,"danger");}
@@ -338,15 +377,36 @@
     $("seasonSelectAll").checked=selected.length===0||selected.length===checks.length;
     $("filterSeasonBtn").querySelector(".filter-season-label").textContent=selected.length===0||selected.length===checks.length?"全部季度":selected.length+" 個季度";
   }
-  $("seasonSelectAll").addEventListener("change",()=>{document.querySelectorAll(".season-option").forEach(x=>x.checked=$("seasonSelectAll").checked);syncSeasonFilter();loadStyles().catch(e=>alertBox(e.message,"danger"));});
-  document.querySelectorAll(".season-option").forEach(x=>x.addEventListener("change",()=>{syncSeasonFilter();loadStyles().catch(e=>alertBox(e.message,"danger"));}));
-  $("styleSearch").addEventListener("input",renderStyles);
-  ["filterCustomer","filterCrdFrom","filterCrdTo","filterBuyMonth","filterUnassigned"].forEach(id=>$(id).addEventListener("change",()=>loadStyles().catch(e=>alertBox(e.message,"danger"))));
-  $("saveAllStylesBtn").addEventListener("click",saveAllStyles);
-  ["styleTbody","lineTbody"].forEach(id=>{
-    $(id).addEventListener("input",()=>{hasUnsavedChanges=true;});
-    $(id).addEventListener("change",()=>{hasUnsavedChanges=true;});
+  $("seasonSelectAll").addEventListener("change",()=>{
+    if(!beforeFilterChange())return;
+    document.querySelectorAll(".season-option").forEach(x=>x.checked=$("seasonSelectAll").checked);
+    syncSeasonFilter();loadStyles().catch(e=>alertBox(e.message,"danger"));
   });
+  document.querySelectorAll(".season-option").forEach(x=>x.addEventListener("change",()=>{
+    if(!beforeFilterChange())return;
+    syncSeasonFilter();loadStyles().catch(e=>alertBox(e.message,"danger"));
+  }));
+  let previousStyleSearch="";
+  $("styleSearch").addEventListener("input",()=>{
+    const value=$("styleSearch").value;
+    const hidesSelected=selectedStyle&&!selectedStyle.toLowerCase().includes(value.trim().toLowerCase());
+    if(hidesSelected&&!confirmDiscardLineChanges()){
+      $("styleSearch").value=previousStyleSearch;
+      return;
+    }
+    previousStyleSearch=value;
+    renderStyles();
+  });
+  const handleFilterChange=()=>{
+    if(!beforeFilterChange())return;
+    loadStyles().catch(e=>alertBox(e.message,"danger"));
+  };
+  ["filterCustomer","filterCrdFrom","filterCrdTo","filterBuyMonth","filterUnassigned"].forEach(id=>$(id).addEventListener("change",handleFilterChange));
+  $("saveAllStylesBtn").addEventListener("click",saveAllStyles);
+  $("styleTbody").addEventListener("input",()=>{styleGridDirty=true;hasUnsavedChanges=true;});
+  $("styleTbody").addEventListener("change",()=>{styleGridDirty=true;hasUnsavedChanges=true;});
+  $("lineTbody").addEventListener("input",()=>{lineGridDirty=true;hasUnsavedChanges=true;});
+  $("lineTbody").addEventListener("change",()=>{lineGridDirty=true;hasUnsavedChanges=true;});
   window.addEventListener("beforeunload",event=>{
     if(hasUnsavedChanges&&!allowLeave){event.preventDefault();event.returnValue="";}
   });
@@ -357,7 +417,10 @@
     }
     allowLeave=true;
   });
-  $("lineSearch").addEventListener("input",renderLines);
+  $("lineSearch").addEventListener("input",()=>{
+    if(lineGridDirty&&!confirmDiscardLineChanges())return;
+    renderLines();
+  });
   $("addLineBtn").addEventListener("click",showGroups);
   $("cancelGroupBtn").addEventListener("click",hideGroupPanel);
   $("bulkAddBtn").addEventListener("click",bulkAdd);

@@ -33,6 +33,7 @@
   .ls-style-menu{position:fixed;z-index:1080;min-width:150px;background:#fff;border:1px solid #ced4da;border-radius:6px;box-shadow:0 4px 14px rgba(0,0,0,.15);padding:4px}
   .ls-style-menu button{display:block;width:100%;border:0;background:transparent;text-align:left;padding:7px 12px;font-size:12px}
   .ls-style-menu button:hover{background:#edf2f7}
+  #lsAlert{position:fixed;top:12px;right:20px;z-index:2000;width:min(520px,calc(100vw - 40px));box-shadow:0 4px 14px rgba(0,0,0,.12)}
 </style>
 {% endblock %}
 {% block content %}
@@ -120,7 +121,6 @@
   const $=id=>document.getElementById(id);
   function alertBox(message,kind="success"){
     const el=$("lsAlert");el.className="alert alert-"+kind+" py-2";el.textContent=message;
-    window.scrollTo({top:0,behavior:"smooth"});
   }
   function csrf(){const item=document.cookie.split("; ").find(v=>v.startsWith("csrftoken="));return item?decodeURIComponent(item.split("=")[1]):"";}
   function readFilterState(){

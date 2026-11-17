@@ -695,6 +695,7 @@ class Group(models.Model):
     name = models.CharField(max_length=8, blank=False, help_text='', verbose_name='班',
                             unique=True)
     dept_text = models.CharField(max_length=10, blank=True, help_text='', verbose_name='部門')
+    worker_int = models.IntegerField(default=0, verbose_name='出勤')
     catolog_text = models.CharField(max_length=10, blank=True, help_text='', verbose_name='類別')
     sunriseline_text = models.CharField(max_length=3, blank=True, help_text='', verbose_name='吊掛線')
     memo_text = models.TextField(blank=True, help_text='', verbose_name='備注')

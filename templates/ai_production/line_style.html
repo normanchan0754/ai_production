@@ -90,7 +90,7 @@
   </div>
   <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="lineTable">
     <thead><tr><th>GROUP / 生產線</th><th>工人人數</th><th>可生產日期</th><th>每小時產能</th><th>每日產能</th><th>加班每日產能</th><th>IE Rate (%)</th><th>效率小時產量</th><th>轉款系數</th><th>Optimize</th><th>操作</th></tr></thead>
-    <tbody id="lineTbody"><tr><td colspan="10" class="text-center text-secondary py-4">請先選擇上方同款</td></tr></tbody>
+    <tbody id="lineTbody"><tr><td colspan="11" class="text-center text-secondary py-4">請先選擇上方同款</td></tr></tbody>
   </table></div>
 </section>
 <div class="d-flex justify-content-end mt-4 mb-4"><button id="saveAllStylesBtn" class="btn btn-primary" title="儲存" aria-label="儲存"><span class="visually-hidden">儲存</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2h10l2 2v10H2z"/><path d="M5 2v4h6V2M5 14V9h6v5"/></svg></button></div>
@@ -352,7 +352,7 @@
         <td><input class="form-control form-control-sm line-switch" type="number" min="0" value="${r.switch_time??350}"></td>
           <td class="text-center"><input class="form-check-input line-optimize" type="checkbox" ${r.optimize?"checked":""}></td>
         <td><button class="btn btn-outline-danger btn-sm delete-line" data-id="${r.id}" title="刪除產線" aria-label="刪除產線"><span class="visually-hidden">刪除產線</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h12M6 4V2h4v2m-6 0 1 10h6l1-10M7 7v4m2-4v4"/></svg></button></td>
-      </tr>`).join("")||'<tr><td colspan="10" class="text-center text-secondary py-4">'+(selectedStyle?'此同款尚未設定產線':'請先在 01 GRID 選擇同款')+'</td></tr>';
+      </tr>`).join("")||'<tr><td colspan="11" class="text-center text-secondary py-4">'+(selectedStyle?'此同款尚未設定產線':'請先在 01 GRID 選擇同款')+'</td></tr>';
     $("lineTbody").querySelectorAll("tr[data-id]").forEach(row=>{
       updateLineHourlyOutput(row);
       row.querySelectorAll(".line-workers,.line-ie").forEach(input=>input.addEventListener("input",()=>updateLineHourlyOutput(row)));

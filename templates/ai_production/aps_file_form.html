@@ -150,6 +150,7 @@
               <div>季節數：{{ season_count|default:0 }}</div>
               <div>未排數：{{ unplan_total|default:0 }}</div>
             </div>
+          {% endif %}
         </div>
         {% for error in form.updatepo_bool.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
       </div>

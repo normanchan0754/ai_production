@@ -293,6 +293,7 @@ def cmt_maintenance_confirm(request):
 from .line_style_views import (
     line_style_page,
     line_style_styles_api,
+    line_style_refresh_style_api,
     line_style_save_style_api,
     line_style_delete_style_api,
     line_style_lines_api,

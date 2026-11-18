@@ -235,6 +235,7 @@ def line_style_styles_api(request):
             "STYLE_IMPORTANCE": setting.STYLE_IMPORTANCE if setting else 0,
             "IS_CAPACITY_PRIORITY": setting.IS_CAPACITY_PRIORITY if setting else False,
             "IS_ASCENDING": setting.IS_ASCENDING if setting else False,
+            "locked_bool": setting.locked_bool if setting else False,
             "grace_period": setting.grace_period if setting else 0,
             "sort_order": setting.sort_order if setting and setting.sort_order > 0 else None,
             "photo_url": photo_url,
@@ -697,3 +698,31 @@ def line_style_delete_line_api(request):
         return JsonResponse({"error": "找不到要刪除的產線設定"}, status=404)
     record.delete()
     return JsonResponse({"ok": True, "message": "該筆產線設定已刪除"})
+
+
+@require_POST
+def line_style_lock_api(request):
+    """只更新工廠 + Similar_text 的 LINE_STYLE LOCK 標記，不觸碰排程資料。"""
+    data = _json_body(request)
+    if data is None:
+        return JsonResponse({"error": "JSON 格式錯誤"}, status=400)
+    factory = str(data.get("fty_text") or "").strip()
+    similar = str(data.get("Similar_text") or "").strip()
+    locked = data.get("locked_bool")
+    if not factory or not similar or not isinstance(locked, bool):
+        return JsonResponse({"error": "缺少工廠、Similar_text 或有效 LOCK 狀態"}, status=400)
+    if not POUNPLAN.objects.filter(fty_text=factory, Similar_text=similar).exists():
+        return JsonResponse({"error": "款式不屬於目前工廠訂單"}, status=404)
+    setting, _ = StyleSchedulingSetting.objects.get_or_create(
+        fty_text=factory,
+        Similar_text=similar,
+    )
+    if setting.locked_bool != locked:
+        setting.locked_bool = locked
+        setting.save(update_fields=["locked_bool", "updated_at"])
+    return JsonResponse({
+        "ok": True,
+        "fty_text": factory,
+        "Similar_text": similar,
+        "locked_bool": setting.locked_bool,
+    }, json_dumps_params={"ensure_ascii": False})

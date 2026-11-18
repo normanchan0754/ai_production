@@ -21,7 +21,7 @@
 - APS Engine 與 Django Model、前端及 Fcs_Dialy 管理分離。
 - 新系統以 Django Model 作為主要資料來源及結果保存位置。
 - 第一階段可由 Adapter 產生 APS 現有格式或暫存檔，保留 `FILENAME` 相容性；確認運作後，再評估是否移除檔案依賴。
-- CONFIG SHEET 暫時忽略。
+- 保留讀取 CONFIG SHEET；目前 `ONLY_STYLE` 為空字串，因此不篩選款式、全部 PO 均可進入排程。若日後填入一個或多個 Similar_text，必須繼續執行原有篩選功能。
 
 ## 02. 資料來源
 
@@ -60,7 +60,7 @@ LINE_STYLE GRID 每一行代表一個 **GROUP + STYLE** 組合，不是單純一
 - OPTIMIZE
 - FCSAPS
 
-CONFIG SHEET 暫時不接入。
+CONFIG SHEET 必須保留讀取；`ONLY_STYLE` 空白時排程全部款式，非空時按原有邏輯篩選指定款式。
 
 ## 04. NEW POAPS — LINE_STYLE GRID 操作
 
@@ -247,6 +247,16 @@ FCS DAILY MANAGEMENT 與 NEW POAPS 必須共用相同的鎖定及排產規則，
 - 追蹤 `FCSAPS` True / False 的實際程式分支。
 - 使用可還原的測試資料比較兩種模式。
 - 確認 Fcs_Dialy 讀取、保留及更新行為。
+
+**目前程式檢查結果（2026-11-18）：**
+
+- `poplanaps.py` 的 `allocate_orders()` 讀取 `cfg.FCSAPS`，按 `line_name + prod_date + sequence` 排序。
+- 現有 FCSAPS 會把每筆 `hours_used` 累加至產線每日已用工時，並以有實際產量的款式恢復產線目前款式及歷史款式。
+- 排程輸出階段會把舊 FCSAPS 記錄合併回 DAILY。
+- **現有引擎沒有按 `order_id` 將 FCSAPS 已排數量從 PO PLAN 需求扣除，也沒有處理 `Fcs_Dialy.locked_bool`。** 因此 FCSAPS 現階段只提供產能占用及款式歷史承接，不能視為已完成的 PO 數量續排或 LOCK 保護。
+- `Fcs_Dialy` 已有 POAPS 所需欄位：`order_id`、`quantity_int`、`aps_qty_int`、`sequence`、`hours_used`、`switch_time` 及 `locked_bool` 等；新 Adapter 應以此 Model 為目前排程來源，不使用舊 `Fcs_Dialy_APS` 取代。
+- `Fcs_Dialy.qty_int` 保留原有業務意義；APS 排程數量使用 `aps_qty_int`，不可混用。
+- 下一步先建立 PO 訂單數量核對及 FCSAPS 輸入轉換規則，再加入兩層 LOCK；未完成前不可直接把目前 FCSAPS 模式用於正式更新。
 
 ### 第二階段：建立新架構
 

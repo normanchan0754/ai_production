@@ -53,6 +53,20 @@ def fcs_daily_rows_api(request):
         "order_id", "locked_bool", "locked_at", "locked_by",
     )[:2000])
 
+    # LINE_STYLE LOCK 的識別範圍是工廠 + Similar_text，不包含 GROUP。
+    StyleSetting = apps.get_model("ai_production", "StyleSchedulingSetting")
+    lock_settings = {
+        (item["fty_text"], item["Similar_text"]): item["locked_bool"]
+        for item in StyleSetting.objects.filter(
+            fty_text__in={row["fty_text"] for row in rows},
+            Similar_text__in={row["Similar_text"] for row in rows},
+        ).values("fty_text", "Similar_text", "locked_bool")
+    }
+    for row in rows:
+        row["line_style_locked_bool"] = lock_settings.get(
+            (row["fty_text"], row["Similar_text"]), False
+        )
+
     for row in rows:
         if row["prod_date"]:
             row["prod_date"] = row["prod_date"].isoformat()

@@ -931,6 +931,13 @@ class APS_File(models.Model):  # 用於存取各種結果文件給下載
     plan_text = models.CharField(max_length=20, unique=False,verbose_name='名稱')
     F_file = models.FileField(verbose_name='文件名', upload_to='logfile', blank=True,
                               null=True)
+    only_style_text = models.CharField(
+        max_length=1000,
+        blank=True,
+        default="",
+        verbose_name="ONLY STYLE",
+        help_text="多個 Similar_text 用逗號分隔；留空代表全部款式。",
+    )
     fty_text=models.CharField(max_length=30, blank=False, help_text='一次一個',verbose_name='工廠')
 
     updatepo_bool = models.BooleanField(default=False, verbose_name='更新訂單或清除FCS_APS')

@@ -110,7 +110,6 @@ def aps_file_update_pounplan(request, pk):
 
 @require_POST
 def aps_file_preview(request, pk):
-    from django.core.exceptions import ValidationError
     from .poaps_runner import POAPSRunner
 
     record = get_object_or_404(APSFile, pk=pk)
@@ -126,7 +125,8 @@ def aps_file_preview(request, pk):
                 switch_type = item.get("switch_type")
                 switch_summary.append({
                     "switch_type": (
-                        "BLANK" if switch_type is None or str(switch_type).strip() == ""
+                        "BLANK"
+                        if switch_type is None or str(switch_type).strip().lower() in ("", "nan", "none")
                         else str(switch_type)
                     ),
                     "count": int(item["count"]),

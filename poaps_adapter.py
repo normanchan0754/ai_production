@@ -25,7 +25,7 @@ class POAPSAdapter:
         "capacity_per_hour", "capacity_per_day", "capacity_per_dayOT",
         "IE", "ie_rate", "LINE_PRIORITY", "switch_time",
         "STYLE_IMPORTANCE", "grace_period", "IS_CAPACITY_PRIORITY",
-        "IS_ASCENDING", "optimize",
+        "IS_ASCENDING", "LINE_STYLE_LOCK", "optimize",
     ]
 
     def __init__(self, aps_file):
@@ -183,6 +183,7 @@ class POAPSAdapter:
                 "grace_period": int(setting.grace_period) if setting else 0,
                 "IS_CAPACITY_PRIORITY": bool(setting.IS_CAPACITY_PRIORITY) if setting else False,
                 "IS_ASCENDING": bool(setting.IS_ASCENDING) if setting else False,
+                "LINE_STYLE_LOCK": bool(setting.locked_bool) if setting else False,
                 "optimize": bool(row["optimize"]),
             })
 
@@ -198,6 +199,37 @@ class POAPSAdapter:
                 "以下 LINE_STYLE 的每小時產能必須大於 0：" +
                 ", ".join(f"{r.line_name}/{r.style}" for r in invalid.itertuples())
             )
+        return df
+
+    def build_fcs_context(self):
+        """
+        讀取目前 Fcs_Dialy，供 POAPS Service 計算兩層 LOCK。
+        此資料不會作為 FCSAPS 傳入 APS Engine。
+        """
+        Fcs_Dialy = apps.get_model("pki", "Fcs_Dialy")
+        rows = list(
+            Fcs_Dialy.objects.filter(
+                fty_text=self.factory,
+                season_text__in=self.seasons,
+            ).order_by("group_text", "prod_date", "sequence", "id").values(
+                "id", "fty_text", "group_text", "style_text", "Similar_text",
+                "buy_text", "mpo_text", "season_text", "prod_date",
+                "sequence", "qty_int", "order_id", "quantity_int",
+                "aps_qty_int", "hours_used", "switch_time", "locked_bool",
+            )
+        )
+        df = pd.DataFrame.from_records(rows)
+        if df.empty:
+            return df
+
+        setting_locks = dict(
+            StyleSchedulingSetting.objects.filter(fty_text=self.factory)
+            .values_list("Similar_text", "locked_bool")
+        )
+        df["line_style_locked_bool"] = (
+            df["Similar_text"].fillna("").astype(str).str.strip()
+            .map(setting_locks).fillna(False).astype(bool)
+        )
         return df
 
     def build_holidays(self):

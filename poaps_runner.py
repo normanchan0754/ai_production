@@ -131,13 +131,23 @@ class POAPSRunner:
         if not factory or not seasons:
             raise ValidationError("APS FILE 工廠或季別設定不完整，停止寫入。")
 
-        # 所有輸出列（包括 BLANK / SWITCH）均須屬於本次 APS 工廠及季別。
+        # BLANK 是 APS 產生的空檔產能列：工廠歸屬本次 APS FILE，
+        # 不屬於任何訂單季別，因此保留空白季別；其他列仍嚴格驗證。
         check = daily_df.copy()
+        check_style = check["款號"].fillna("").astype(str).str.strip().str.upper()
+        blank_mask = check_style.eq("BLANK")
+        check_factory = check["工廠"].fillna("").astype(str).str.strip()
+        check_season = check["季節"].fillna("").astype(str).str.strip()
+
+        check.loc[blank_mask & check_factory.eq(""), "工廠"] = factory
+        check.loc[blank_mask, "季節"] = ""
+
         check_factory = check["工廠"].fillna("").astype(str).str.strip()
         check_season = check["季節"].fillna("").astype(str).str.strip()
         if not check_factory.eq(factory).all():
             raise ValidationError("DAILY 輸出包含其他工廠資料，停止寫入。")
-        if not check_season.isin(seasons).all():
+        non_blank_rows = ~blank_mask
+        if not check_season.loc[non_blank_rows].isin(seasons).all():
             raise ValidationError("DAILY 輸出包含 APS FILE 未選取的季別，停止寫入。")
 
         # LOCK 合併尚未完成前，禁止寫入，以免重複排入已鎖定數量。
@@ -175,8 +185,11 @@ class POAPSRunner:
             buy_text = str(self._value(row["BUY"], "") or "").strip()
             season_text = str(self._value(row["季節"], "") or "").strip()
             mpo_text = str(self._value(row["MPO"], "") or "").strip()
-            # BLANK / SWITCH 是 APS 的合法排程列，BUY / MPO 可為空字串。
-            if not style_text or not season_text:
+            # BLANK 是空檔產能列，寫入目前工廠，季別保持空白。
+            is_blank_style = style_text.upper() == "BLANK"
+            if is_blank_style:
+                season_text = ""
+            if not style_text or (not season_text and not is_blank_style):
                 raise ValidationError(
                     f"DAILY 第 {index + 1} 筆的款號或季別空白，停止寫入。"
                 )

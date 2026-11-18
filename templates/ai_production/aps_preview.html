@@ -24,6 +24,34 @@
   <div class="col-md-2"><div class="ap-card p-3"><div class="small text-secondary">DAILY LOCK</div><div class="fs-4 fw-bold">{{ summary.fcs_locked_rows }}</div></div></div>
   <div class="col-md-2"><div class="ap-card p-3"><div class="small text-secondary">LINE STYLE LOCK</div><div class="fs-4 fw-bold">{{ summary.line_style_locked_rows }}</div></div></div>
 </div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-6">
+    <div class="ap-card p-3 h-100">
+      <h6 class="fw-bold mb-3">APS 季節值（完整 DAILY）</h6>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>季節</th><th class="text-end">筆數</th></tr></thead>
+          <tbody>{% for item in season_values %}
+            <tr><td>{% if item.is_empty %}<span class="text-danger fw-semibold">{{ item.value }}</span>{% else %}{{ item.value }}{% endif %}</td><td class="text-end">{{ item.count }}</td></tr>
+          {% empty %}<tr><td colspan="2" class="text-center text-secondary">沒有季節欄位</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="ap-card p-3 h-100">
+      <h6 class="fw-bold mb-3">APS 客戶值（完整 DAILY）</h6>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>客戶</th><th class="text-end">筆數</th></tr></thead>
+          <tbody>{% for item in customer_values %}
+            <tr><td>{% if item.is_empty %}<span class="text-danger fw-semibold">{{ item.value }}</span>{% else %}{{ item.value }}{% endif %}</td><td class="text-end">{{ item.count }}</td></tr>
+          {% empty %}<tr><td colspan="2" class="text-center text-secondary">沒有客戶欄位</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
 <div class="ap-card p-3 mb-3">
   <h6 class="fw-bold mb-3">排程類型分布</h6>
   <div class="table-responsive">

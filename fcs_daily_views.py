@@ -103,12 +103,25 @@ def fcs_daily_lock_api(request):
         return JsonResponse({"ok": False, "error": f"參數錯誤：{exc}"}, status=400)
 
     FcsDaily = _fcs_model()
+    StyleSetting = apps.get_model("ai_production", "StyleSchedulingSetting")
     with transaction.atomic():
         row = FcsDaily.objects.select_for_update().filter(
             pk=row_id, fty_text=factory
         ).first()
         if row is None:
             return JsonResponse({"ok": False, "error": "找不到這筆 FCS DAILY 記錄。"}, status=404)
+
+        # FCS DAILY LOCK 必須建立在同工廠 + Similar_text 的 LINE_STYLE LOCK 之上。
+        setting = StyleSetting.objects.select_for_update().filter(
+            fty_text=row.fty_text,
+            Similar_text=row.Similar_text,
+        ).first()
+        line_style_locked = bool(setting and setting.locked_bool)
+        if locked and not line_style_locked:
+            return JsonResponse({
+                "ok": False,
+                "error": "必須先啟用此款式的 LINE_STYLE LOCK，才能 LOCK FCS DAILY。",
+            }, status=409)
 
         row.locked_bool = locked
         row.locked_at = timezone.now() if locked else None

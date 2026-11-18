@@ -4906,6 +4906,17 @@ def _APS_impl(**kwargs):
         ]
     )
 
+    # APS DAILY 輸出統一補齊空白分類：
+    # BLANK / UNPLAN 等非訂單排程列在建立時沒有客戶及季節，
+    # 在 APS 引擎輸出前統一使用 PKI，確保 Preview 與 FCS 寫入一致。
+    for _field in ("季節", "客戶"):
+        if _field in result_df.columns:
+            result_df[_field] = (
+                result_df[_field]
+                .replace(r"^\\s*$", np.nan, regex=True)
+                .fillna("PKI")
+            )
+
     # ============================================================
     # 14. 最終排序
     # ============================================================

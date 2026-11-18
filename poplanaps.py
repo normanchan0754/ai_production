@@ -4285,68 +4285,48 @@ def _APS_impl(**kwargs):
     )
 
     FILENAME = kwargs.get("FILENAME", "APS.xlsx")
+    dataframe_mode = isinstance(kwargs.get("ORDERS"), pd.DataFrame) and isinstance(
+        kwargs.get("LINES"), pd.DataFrame
+    )
 
-    # progress.log(cfg)
     print(f"START_DATE = {cfg.START_DATE}")
-    print(f"[APS] 輸入檔案：{FILENAME}｜HOURS_PER_DAY={cfg.HOURS_PER_DAY}")
-
-
-    # ============================================================
-    # 2. 讀取 Excel
-    # ============================================================
-    try:
-        orders = pd.read_excel(FILENAME, sheet_name="PO PLAN", header=0, na_values=["NA"], )
-        lines = pd.read_excel(FILENAME, sheet_name="capacities", header=1, na_values=["NA"], )
-        # ========================================================
-        # 讀取 CONFIG
-        #
-        # Excel:
-        #   CONFIG
-        #
-        #   參數          值
-        #   ONLY_STYLE    NF0A87WT
-        #
-        # CONFIG 不存在時，維持原本全部排程
-        # ========================================================
+    if dataframe_mode:
+        orders = kwargs["ORDERS"].copy()
+        lines = kwargs["LINES"].copy()
+        ONLY_STYLE = str(kwargs.get("ONLY_STYLE", "") or "").strip()
+        print(
+            f"[APS] Database DataFrame：PO PLAN={len(orders):,} 筆，"
+            f"capacities={len(lines):,} 筆"
+        )
+    else:
+        # 舊 Excel 入口暫時保留相容；POAPS 新流程使用上面的 DataFrame 入口。
+        print(f"[APS] 輸入檔案：{FILENAME}｜HOURS_PER_DAY={cfg.HOURS_PER_DAY}")
         try:
-            config_df = pd.read_excel(FILENAME, sheet_name="CONFIG", header=0, na_values=["NA"], )
-            config = {}
-            if config_df.shape[1] >= 2:
-                for _, row in config_df.iterrows():
-                    key = str(row.iloc[0]).strip()
-                    if not key or key.lower() == "nan":
-                        continue
-                    value = row.iloc[1]
-                    if pd.isna(value):
-                        value = ""
-                    config[key] = str(value).strip()
-        except ValueError:
-            # CONFIG sheet 不存在
-            config = {}
-    except FileNotFoundError:
-        raise Exception(FILENAME)
-
-    print(f"[APS] Excel 讀取完成：PO PLAN={len(orders):,} 筆，capacities={len(lines):,} 筆")
-
-    # ============================================================
-    # 2.1 CONFIG：只排指定同款
-    # ============================================================
-    # ONLY_STYLE = config.get("ONLY_STYLE", "").strip()
-    # progress.log(f'####################################### 開始: {now}')
-    # if ONLY_STYLE:
-    #     progress.log(f'同款: {ONLY_STYLE}')
-    #     if "同款" not in orders.columns:
-    #         progress.log("PO PLAN 找不到「同款」欄位，無法使用 ONLY_STYLE")
-    #         raise ValueError("PO PLAN 找不到「同款」欄位，無法使用 ONLY_STYLE")
-    #
-    #     orders["_ONLY_STYLE"] = (orders["同款"].fillna("").astype(str).str.strip())
-    #
-    #     before_count = len(orders)
+            orders = pd.read_excel(FILENAME, sheet_name="PO PLAN", header=0, na_values=["NA"])
+            lines = pd.read_excel(FILENAME, sheet_name="capacities", header=1, na_values=["NA"])
+            try:
+                config_df = pd.read_excel(FILENAME, sheet_name="CONFIG", header=0, na_values=["NA"])
+                config = {}
+                if config_df.shape[1] >= 2:
+                    for _, row in config_df.iterrows():
+                        key = str(row.iloc[0]).strip()
+                        if not key or key.lower() == "nan":
+                            continue
+                        value = row.iloc[1]
+                        config[key] = "" if pd.isna(value) else str(value).strip()
+            except ValueError:
+                config = {}
+        except FileNotFoundError:
+            raise Exception(FILENAME)
+        ONLY_STYLE = str(config.get("ONLY_STYLE", "") or "").strip()
+        print(
+            f"[APS] Excel 讀取完成：PO PLAN={len(orders):,} 筆，"
+            f"capacities={len(lines):,} 筆"
+        )
 
     # ============================================================
-    # 2.1 CONFIG：只排指定同款,用逗號分開
+    # 2.1 ONLY_STYLE：只排指定同款
     # ============================================================
-    ONLY_STYLE = config.get("ONLY_STYLE", "").strip()
     progress.log(f'同款: {ONLY_STYLE}')
     if ONLY_STYLE:
 
@@ -4379,6 +4359,13 @@ def _APS_impl(**kwargs):
         logger.info("CONFIG ONLY_STYLE 未設定，排程全部同款")
         print("CONFIG ONLY_STYLE 未設定，排程全部同款")
 
+
+    # ============================================================
+    # 2.2 DataFrame 模式：回傳 APS 排程結果，不執行 Sewing / Excel 輸出
+    # ============================================================
+    if dataframe_mode and kwargs.get("RETURN_DATAFRAME", False):
+        # 實際 return 放在 DAILY 核心後處理完成的位置，讓原有排程計算保持一致。
+        pass
 
     # ============================================================
     # 3. capacities 欄位標準化
@@ -5070,6 +5057,16 @@ def _APS_impl(**kwargs):
             ],
             kind="stable",
         ).drop(columns=["_final_sort_style"]).reset_index(drop=True)
+
+    # ============================================================
+    # Database DataFrame 模式：只返回 DAILY 排程結果
+    # Sewing 與 Excel 輸出完全不參與此模式。
+    # ============================================================
+    if dataframe_mode and kwargs.get("RETURN_DATAFRAME", False):
+        result_df = result_df.copy()
+        result_df.reset_index(drop=True, inplace=True)
+        progress.log(f"DataFrame 模式完成：{len(result_df):,} 筆 DAILY")
+        return result_df
 
     # ============================================================
     # 1. Sewing Data

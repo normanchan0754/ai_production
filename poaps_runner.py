@@ -192,8 +192,9 @@ class POAPSRunner:
                     f"DAILY 第 {index + 1} 筆的班組、款號、BUY、MPO 或客戶超出 Fcs_Dialy 欄位長度。"
                 )
 
-            quantity = self._int_value(row["quantity"])
-            target_qty = self._int_value(row.get("目標數", 0))
+            # APS 的 DAILY quantity 必須原樣以浮點數保存，不可截斷小數。
+            quantity = self._float_value(row["quantity"])
+            target_qty = self._float_value(row.get("目標數", 0))
             sequence = self._int_value(
                 row.get("_allocation_seq", index + 1)
             )
@@ -210,10 +211,8 @@ class POAPSRunner:
                 mpo_text=mpo_text,
                 sequence=sequence,
                 order_id=str(self._value(row.get("order_id"), "") or "")[:50],
-                qty_int=target_qty,
+                qty_int=quantity,
                 dailyqty_int=target_qty,
-                quantity_int=quantity,
-                aps_qty_int=quantity,
                 capacity_per_hour=self._float_value(row.get("capacity_per_hour")),
                 target_qty=self._float_value(row.get("目標數")),
                 days=self._float_value(row.get("天數")),
@@ -255,5 +254,5 @@ class POAPSRunner:
             "seasons": seasons,
             "deleted_rows": deleted_count,
             "created_rows": len(objects),
-            "written_qty": sum(obj.aps_qty_int for obj in objects),
+            "written_qty": sum(obj.qty_int for obj in objects),
         }

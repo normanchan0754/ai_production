@@ -1821,6 +1821,33 @@ class Fcs_Dialy(models.Model):
     planno1_int = models.IntegerField(default=0, verbose_name='planno1')
     planno2_int = models.IntegerField(default=0, verbose_name='planno2')
 
+    # POAPS 排程資料；保留原有 qty_int 的業務意義
+    sequence = models.IntegerField(default=0, verbose_name='APS排程順序')
+    order_id = models.CharField(max_length=50, blank=True, default='', verbose_name='APS訂單識別')
+    quantity_int = models.IntegerField(default=0, verbose_name='APS原始安排數')
+    aps_qty_int = models.IntegerField(default=0, verbose_name='APS已排數量')
+    capacity_per_hour = models.FloatField(default=0, verbose_name='每小時目標數')
+    target_qty = models.FloatField(default=0, verbose_name='APS目標數')
+    days = models.FloatField(default=0, verbose_name='APS天數')
+    efficiency = models.FloatField(default=0, verbose_name='APS效率')
+    pcs = models.FloatField(default=0, verbose_name='APS件數')
+    package_text = models.CharField(max_length=50, blank=True, default='', verbose_name='配套期')
+    latest_crd_date = models.DateField(null=True, blank=True, verbose_name='最新交期')
+    standard_arrival_date = models.DateField(null=True, blank=True, verbose_name='標准到廠期')
+    expected_arrival_date = models.CharField(max_length=50, blank=True, default='', verbose_name='預計到廠期')
+    target_fob = models.FloatField(null=True, blank=True, verbose_name='目標FOB')
+    unplanned_fob = models.FloatField(null=True, blank=True, verbose_name='未排FOB')
+    order_fob = models.FloatField(null=True, blank=True, verbose_name='訂單FOB')
+    fob_unit = models.FloatField(null=True, blank=True, verbose_name='FOBUNIT')
+    crd_month = models.CharField(max_length=20, blank=True, default='', verbose_name='交期年月')
+    hours_used = models.FloatField(default=0, verbose_name='使用工時')
+    switch_time = models.FloatField(default=0, verbose_name='換款時間')
+
+    # POAPS 鎖定資料
+    locked_bool = models.BooleanField(default=False, verbose_name='已鎖定')
+    locked_at = models.DateTimeField(null=True, blank=True, verbose_name='鎖定時間')
+    locked_by = models.CharField(max_length=150, blank=True, default='', verbose_name='鎖定操作人')
+
     objects = Fcs_DialyManager()
 
     class Meta:
@@ -1829,6 +1856,7 @@ class Fcs_Dialy(models.Model):
 
     def __str__(self):
         return self.group_text
+
 class Fcs_Dialy_APS(models.Model):
     fty_text = models.CharField(max_length=20, blank=True, verbose_name='工廠', )
     season_text = models.CharField(max_length=50, blank=True, default='', verbose_name='季節', )

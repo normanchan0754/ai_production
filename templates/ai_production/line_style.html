@@ -71,7 +71,7 @@
     <span class="small text-secondary text-end">拖曳款號可互換 IMP 值（篩選時只互換畫面內款號）</span>
   </div>
   <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="styleTable">
-    <thead><tr><th>pic</th><th>STYLE ↕</th><th>IMP</th><th>Old Group</th><th>FCS GROUP</th><th class="text-end">QTY</th><th>IE</th><th>DELAY</th><th>IS_CAPACITY</th><th>IS_ASC</th><th></th></tr></thead>
+    <thead><tr><th>pic</th><th>STYLE ↕</th><th>IMP</th><th>Old Group</th><th>FCS GROUP</th><th class="text-end">QTY</th><th>IE</th><th>DELAY</th><th>IS_CAPACITY</th><th>IS_ASC</th><th>LOCK</th><th></th></tr></thead>
     <tbody id="styleTbody"><tr><td colspan="11" class="text-center text-secondary py-4">載入中…</td></tr></tbody>
   </table></div>
 </section>
@@ -105,6 +105,7 @@
     saveStyle:"{% url 'ai_production:line_style_save_style_api' %}",
     deleteStyle:"{% url 'ai_production:line_style_delete_style_api' %}",
     reorderStyles:"{% url 'ai_production:line_style_reorder_styles_api' %}",
+    lockStyle:"{% url 'ai_production:line_style_lock_api' %}",
     lines:"{% url 'ai_production:line_style_lines_api' %}",
     saveLine:"{% url 'ai_production:line_style_save_line_api' %}",
     deleteLine:"{% url 'ai_production:line_style_delete_line_api' %}",
@@ -193,6 +194,7 @@
         <td><input class="form-control form-control-sm style-grace" type="number" min="0" step="1" value="${r.grace_period}"></td>
         <td class="text-center"><input class="form-check-input style-capacity" type="checkbox" ${r.IS_CAPACITY_PRIORITY?"checked":""}></td>
         <td class="text-center"><input class="form-check-input style-ascending" type="checkbox" ${r.IS_ASCENDING?"checked":""}></td>
+        <td class="text-center"><input class="form-check-input style-lock" type="checkbox" ${r.locked_bool?"checked":""} title="LINE_STYLE LOCK：工廠 + Similar_text"></td>
         <td><button type="button" class="btn btn-outline-secondary btn-sm refresh-style me-1" title="REFRESH IE / OLD GROUP / FCS GROUP" aria-label="REFRESH IE / OLD GROUP / FCS GROUP"><span class="visually-hidden">REFRESH IE / OLD GROUP / FCS GROUP</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.5v4h-4"/><path d="M13.1 7.5A5.5 5.5 0 1 0 14 10"/></svg></button><button type="button" class="btn btn-outline-danger btn-sm delete-style" title="刪除 STYLE" aria-label="刪除 STYLE"><span class="visually-hidden">刪除 STYLE</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h12M6 4V2h4v2m-6 0 1 10h6l1-10M7 7v4m2-4v4"/></svg></button></td>
       </tr>`).join("")||'<tr><td colspan="11" class="text-center text-secondary py-4">沒有符合的 Similar_text</td></tr>';
     $("styleTbody").querySelectorAll(".choose-style").forEach(b=>{
@@ -200,6 +202,21 @@
       b.addEventListener("dblclick",()=>{$("lineSettingSection").scrollIntoView({behavior:"smooth",block:"start"});});
       b.addEventListener("contextmenu",e=>{e.preventDefault();showStyleContextMenu(e,b.closest("tr").dataset.style);});
     });
+    $("styleTbody").querySelectorAll(".style-lock").forEach(input=>input.addEventListener("change",async()=>{
+      const row=input.closest("tr"), similar=row.dataset.style, locked=input.checked;
+      input.disabled=true;
+      try{
+        await api(urls.lockStyle,{method:"POST",body:JSON.stringify({
+          fty_text:$("filterFactory").value,Similar_text:similar,locked_bool:locked
+        })});
+        const item=styles.find(x=>x.Similar_text===similar);
+        if(item)item.locked_bool=locked;
+        alertBox(similar+" LINE_STYLE "+(locked?"LOCK":"UNLOCK")+" 已保存");
+      }catch(e){
+        input.checked=!locked;
+        alertBox(e.message,"danger");
+      }finally{input.disabled=false;}
+    }));
     $("styleTbody").querySelectorAll(".refresh-style").forEach(b=>b.addEventListener("click",refreshStyle));
     $("styleTbody").querySelectorAll(".delete-style").forEach(b=>b.addEventListener("click",deleteStyle));
     bindStyleDrag();

@@ -99,6 +99,22 @@ class POAPSRunner:
             return float(default)
         return number if math.isfinite(number) else float(default)
 
+    @classmethod
+    def _nullable_float_value(cls, value):
+        """數值欄位的空值保留為 None，不把 NONE/空字串轉成 0。"""
+        value = cls._value(value)
+        if value is None:
+            return None
+        if isinstance(value, str) and value.strip().upper() in {
+            "", "NONE", "NULL", "NAN"
+        }:
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            raise ValidationError(f"APS 數值欄位包含非數字內容：{value!r}")
+        return number if math.isfinite(number) else None
+
     def confirm(self, preview_result):
         """
         將已驗證的 Preview 寫入 Fcs_Dialy。
@@ -238,10 +254,10 @@ class POAPSRunner:
                 expected_arrival_date=str(
                     self._value(row.get("預計到廠期"), "") or ""
                 )[:50],
-                target_fob=self._value(row.get("目標FOB")),
-                unplanned_fob=self._value(row.get("未排FOB")),
-                order_fob=self._value(row.get("訂單FOB")),
-                fob_unit=self._value(row.get("FOBUNIT")),
+                target_fob=self._nullable_float_value(row.get("目標FOB")),
+                unplanned_fob=self._nullable_float_value(row.get("未排FOB")),
+                order_fob=self._nullable_float_value(row.get("訂單FOB")),
+                fob_unit=self._nullable_float_value(row.get("FOBUNIT")),
                 fob_float=self._float_value(row.get("FOBUNIT")),
                 fobamt_float=self._float_value(row.get("訂單FOB")),
                 hours_used=self._float_value(row.get("hours_used")),

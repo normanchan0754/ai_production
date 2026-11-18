@@ -50,7 +50,7 @@ class POAPSAdapter:
             raise ValidationError("APS FILE 結束日期不可早於開始日期。")
 
     def build_orders(self):
-        """POUNPLAN -> APS PO PLAN DataFrame。"""
+        """POUNPLAN -> APS PO PLAN DataFrame，按訂單 KEY 合併。"""
         qs = POUNPLAN.objects.filter(
             fty_text=self.factory,
             season_text__in=self.seasons,
@@ -72,40 +72,76 @@ class POAPSAdapter:
             )
 
         df = pd.DataFrame.from_records(rows)
-        df["MPO"] = df["mpo_text"].fillna("").astype(str).str.strip()
-        df["工廠"] = df["fty_text"].fillna("").astype(str).str.strip()
 
-        if (df["工廠"] == "").any() or (df["MPO"] == "").any():
+        # 標準化 KEY 欄位
+        df["工廠"] = df["fty_text"].fillna("").astype(str).str.strip()
+        df["MPO"] = df["mpo_text"].fillna("").astype(str).str.strip()
+        df["style_text"] = df["style_text"].fillna("").astype(str).str.strip()
+
+        if df["工廠"].eq("").any() or df["MPO"].eq("").any():
             raise ValidationError("POUNPLAN 存在工廠或 MPO 空白的資料，已停止排程。")
 
-        # 訂單識別：工廠 + MPO + 貨期 + STYLE；下單日不參與 KEY。
-        df["_貨期KEY"] = pd.to_datetime(df["pocrd_date"], errors="coerce").dt.strftime("%Y%m%d").fillna("")
-        order_key_columns = ["工廠", "MPO", "_貨期KEY", "style_text"]
-        duplicate_order = df.duplicated(subset=order_key_columns, keep=False)
-        if duplicate_order.any():
-            duplicates = (
-                df.loc[duplicate_order, order_key_columns]
-                .drop_duplicates()
-                .head(10)
-                .apply(
-                    lambda row: f"{row['工廠']}|{row['MPO']}|{row['_貨期KEY']}|{row['style_text']}",
-                    axis=1,
-                )
-                .tolist()
-            )
-            raise ValidationError(
-                "POUNPLAN 存在重複的工廠 + MPO + 貨期 + STYLE 組合："
-                + ", ".join(duplicates)
-            )
+        df["_貨期KEY"] = (
+            pd.to_datetime(df["pocrd_date"], errors="coerce")
+            .dt.strftime("%Y%m%d").fillna("")
+        )
 
+        # KEY：工廠 + MPO + 最新交期 + 款號
+        key_columns = ["工廠", "MPO", "_貨期KEY", "style_text"]
+
+        # 其他描述欄位必須一致；下單日及預計到廠期忽略
+        check_columns = [
+            "buy_text", "customer_text", "season_text",
+            "crdmon_text", "Similar_text", "Material_date",
+        ]
+
+        grouped = df.groupby(key_columns, dropna=False, sort=False)
+
+        for column in check_columns:
+            inconsistent = grouped[column].nunique(dropna=False)
+            inconsistent = inconsistent[inconsistent > 1]
+            if not inconsistent.empty:
+                examples = [
+                    " | ".join(str(value) for value in key)
+                    for key in inconsistent.index[:10]
+                ]
+                raise ValidationError(
+                    f"POUNPLAN 同一訂單 KEY 的欄位「{column}」內容不一致："
+                    + ", ".join(examples)
+                )
+
+        # 數量及金額欄位加總
+        sum_columns = [
+            "unplanqty_int", "poqty_int", "planqty_int",
+            "upplanamt_float", "fobamt_float",
+        ]
+        for column in sum_columns:
+            df[column] = pd.to_numeric(
+                df[column], errors="coerce"
+            ).fillna(0)
+
+        agg_rules = {column: "sum" for column in sum_columns}
+        for column in df.columns:
+            if column not in key_columns and column not in agg_rules:
+                agg_rules[column] = "first"
+
+        df = grouped.agg(agg_rules).reset_index()
+
+        # FOBUNIT = 合併後訂單 FOB / 合併後訂單件數
+        denominator = df["poqty_int"].where(df["poqty_int"] != 0)
+        df["fob_float"] = (
+            df["fobamt_float"].div(denominator).fillna(0)
+        )
+
+        # 建立唯一訂單號
         df["訂單號"] = (
             df["工廠"] + "|" + df["MPO"] + "|"
-            + df["_貨期KEY"] + "|" + df["style_text"].fillna("").astype(str).str.strip()
+            + df["_貨期KEY"] + "|" + df["style_text"]
         )
-        df = df.drop(columns=["_貨期KEY"])
-        too_long = df["訂單號"].str.len() > 50
-        if too_long.any():
-            raise ValidationError("order_id 超過 Fcs_Dialy.order_id 的 50 字元限制。")
+        if df["訂單號"].str.len().gt(50).any():
+            raise ValidationError(
+                "order_id 超過 Fcs_Dialy.order_id 的 50 字元限制。"
+            )
 
         df = df.rename(columns={
             "style_text": "款號",
@@ -131,12 +167,14 @@ class POAPSAdapter:
 
         df["款號"] = df["款號"].fillna("").astype(str).str.strip()
         df["同款"] = df["同款"].fillna("").astype(str).str.strip()
-        df["未排件数"] = pd.to_numeric(df["未排件数"], errors="coerce").fillna(0)
-        df["未排件数"] = df["未排件数"].astype(int)
+        df["未排件数"] = pd.to_numeric(
+            df["未排件数"], errors="coerce"
+        ).fillna(0).astype(int)
 
-        missing_style = df["同款"].eq("")
-        if missing_style.any():
-            raise ValidationError("POUNPLAN 有空白 Similar_text，無法送入 APS。")
+        if df["同款"].eq("").any():
+            raise ValidationError(
+                "POUNPLAN 有空白 Similar_text，無法送入 APS。"
+            )
 
         return df.reindex(columns=self.ORDER_COLUMNS).copy()
 

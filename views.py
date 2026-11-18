@@ -303,4 +303,5 @@ from .line_style_views import (
     line_style_bulk_add_lines_api,
     line_style_reorder_styles_api,
     line_style_reorder_lines_api,
+    line_style_lock_api,
 )

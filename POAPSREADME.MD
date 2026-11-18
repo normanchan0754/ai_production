@@ -255,7 +255,7 @@ FCS DAILY MANAGEMENT 與 NEW POAPS 必須共用相同的鎖定及排產規則，
 - 排程輸出階段會把舊 FCSAPS 記錄合併回 DAILY。
 - **現有引擎沒有按 `order_id` 將 FCSAPS 已排數量從 PO PLAN 需求扣除，也沒有處理 `Fcs_Dialy.locked_bool`。** 因此 FCSAPS 現階段只提供產能占用及款式歷史承接，不能視為已完成的 PO 數量續排或 LOCK 保護。
 - `Fcs_Dialy` 已有 POAPS 所需欄位：`order_id`、`quantity_int`、`aps_qty_int`、`sequence`、`hours_used`、`switch_time` 及 `locked_bool` 等；新 Adapter 應以此 Model 為目前排程來源，不使用舊 `Fcs_Dialy_APS` 取代。
-- `Fcs_Dialy.qty_int` 保留原有業務意義；APS 排程數量使用 `aps_qty_int`，不可混用。
+- `Fcs_Dialy.qty_int` 保存 APS 每日實際排產數量（`DAILY.quantity`），使用 FloatField 並保留小數；`dailyqty_int` 保存 APS 的「目標數」，同樣使用 FloatField。寫入時不得轉整數或截斷小數。欄位名稱維持不變。`quantity_int` / `aps_qty_int` 不作為本流程每日排產數量的來源。
 - 下一步先建立 PO 訂單數量核對及 FCSAPS 輸入轉換規則，再加入兩層 LOCK；未完成前不可直接把目前 FCSAPS 模式用於正式更新。
 
 ### 第二階段：建立新架構

@@ -702,7 +702,10 @@ def line_style_delete_line_api(request):
 
 @require_POST
 def line_style_lock_api(request):
-    """只更新工廠 + Similar_text 的 LINE_STYLE LOCK 標記，不觸碰排程資料。"""
+    """
+    LINE_STYLE LOCK 是 FCS DAILY LOCK 的前提。
+    UNLOCK LINE_STYLE 時，同工廠 + Similar_text 的所有 FCS DAILY LOCK 一併解除。
+    """
     data = _json_body(request)
     if data is None:
         return JsonResponse({"error": "JSON 格式錯誤"}, status=400)
@@ -713,16 +716,33 @@ def line_style_lock_api(request):
         return JsonResponse({"error": "缺少工廠、Similar_text 或有效 LOCK 狀態"}, status=400)
     if not POUNPLAN.objects.filter(fty_text=factory, Similar_text=similar).exists():
         return JsonResponse({"error": "款式不屬於目前工廠訂單"}, status=404)
-    setting, _ = StyleSchedulingSetting.objects.get_or_create(
-        fty_text=factory,
-        Similar_text=similar,
-    )
-    if setting.locked_bool != locked:
-        setting.locked_bool = locked
-        setting.save(update_fields=["locked_bool", "updated_at"])
+
+    FcsDaily = apps.get_model("pki", "Fcs_Dialy")
+    unlocked_fcs_count = 0
+    with transaction.atomic():
+        setting, _ = StyleSchedulingSetting.objects.select_for_update().get_or_create(
+            fty_text=factory,
+            Similar_text=similar,
+        )
+        if setting.locked_bool != locked:
+            setting.locked_bool = locked
+            setting.save(update_fields=["locked_bool", "updated_at"])
+
+        if not locked:
+            unlocked_fcs_count = FcsDaily.objects.filter(
+                fty_text=factory,
+                Similar_text=similar,
+                locked_bool=True,
+            ).update(
+                locked_bool=False,
+                locked_at=None,
+                locked_by="",
+            )
+
     return JsonResponse({
         "ok": True,
         "fty_text": factory,
         "Similar_text": similar,
         "locked_bool": setting.locked_bool,
+        "unlocked_fcs_count": unlocked_fcs_count,
     }, json_dumps_params={"ensure_ascii": False})

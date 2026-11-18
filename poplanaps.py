@@ -148,7 +148,16 @@ def preprocess_data(orders: pd.DataFrame, lines: pd.DataFrame):
             orders[col] = pd.to_datetime(
                 orders[col],
                 errors='coerce'
-            )
+            ).dt.normalize()
+
+    # LINE_STYLE.style_available_date 來自 Django DateField，
+    # 可能是 datetime.date；APS 內部其他日期已是 pandas.Timestamp。
+    # 在入口統一型別，避免 max()/bisect 日期比較混用。
+    if 'style_available_date' in lines.columns:
+        lines['style_available_date'] = pd.to_datetime(
+            lines['style_available_date'],
+            errors='coerce'
+        ).dt.normalize()
 
     # ============================================================
     # 2. 日期限制

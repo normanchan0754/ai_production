@@ -264,9 +264,12 @@ class POAPSRunner:
 
         # 先鎖定舊資料，再刪除本次工廠/季別的未鎖定排程並批次新增。
         with transaction.atomic():
+            # 本次寫入會把空季節統一存成 PKI；清理舊資料時也必須包含
+            # 歷史空季節與 PKI，否則舊的空白 FCS_DAILY 會殘留在資料庫。
+            write_seasons = list(seasons) + ["PKI", ""]
             old_qs = Fcs_Dialy.objects.select_for_update().filter(
                 fty_text=factory,
-                season_text__in=seasons,
+                season_text__in=write_seasons,
             )
             if old_qs.filter(locked_bool=True).exists():
                 raise ValidationError(

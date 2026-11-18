@@ -1,0 +1,241 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+import pandas as pd
+from django.apps import apps
+from django.core.exceptions import ValidationError
+
+from .models import POUNPLAN, ProductionLineStyle, StyleSchedulingSetting
+
+
+class POAPSAdapter:
+    """
+    將 Django POAPS 資料轉成 poplanaps.APS() 的 DataFrame 輸入。
+    第一階段固定 FCSAPS=False，不讀取或寫入 Excel。
+    """
+
+    ORDER_COLUMNS = [
+        "款號", "BUY", "客戶", "季節", "交期年月", "最新交期",
+        "未排件数", "目標數", "天數", "效率", "件數", "已排數量",
+        "工廠", "MPO", "同款", "標准到廠期", "預計到廠期",
+        "未排FOB", "訂單FOB", "FOBUNIT", "下單日", "訂單號",
+    ]
+
+    LINE_COLUMNS = [
+        "line_name", "workers", "style", "style_available_date",
+        "capacity_per_hour", "capacity_per_day", "capacity_per_dayOT",
+        "IE", "ie_rate", "LINE_PRIORITY", "switch_time",
+        "STYLE_IMPORTANCE", "grace_period", "IS_CAPACITY_PRIORITY",
+        "IS_ASCENDING", "optimize",
+    ]
+
+    def __init__(self, aps_file):
+        self.aps_file = aps_file
+        self.factory = (aps_file.fty_text or "").strip()
+        self.seasons = [
+            value.strip()
+            for value in (aps_file.season_text or "").split(",")
+            if value.strip()
+        ]
+
+    def _validate_config(self):
+        if not self.factory:
+            raise ValidationError("APS FILE 尚未設定工廠。")
+        if not self.seasons:
+            raise ValidationError("APS FILE 尚未設定季別。")
+        if not self.aps_file.planstart_date:
+            raise ValidationError("APS FILE 缺少開始排程日期。")
+        if not self.aps_file.planend_date:
+            raise ValidationError("APS FILE 缺少結束排程日期。")
+        if self.aps_file.planend_date < self.aps_file.planstart_date:
+            raise ValidationError("APS FILE 結束日期不可早於開始日期。")
+
+    def build_orders(self):
+        """POUNPLAN -> APS PO PLAN DataFrame。"""
+        qs = POUNPLAN.objects.filter(
+            fty_text=self.factory,
+            season_text__in=self.seasons,
+            unplanqty_int__gt=0,
+        ).order_by("pocrd_date", "style_text", "buy_text", "mpo_text")
+
+        rows = list(qs.values(
+            "style_text", "buy_text", "customer_text", "season_text",
+            "crdmon_text", "pocrd_date", "unplanqty_int", "dailyqty_int",
+            "lt_text", "ierate_float", "poqty_int", "planqty_int",
+            "fty_text", "mpo_text", "Similar_text", "Material_date",
+            "MaterialPO_date", "upplanamt_float", "fobamt_float",
+            "fob_float", "buy_date",
+        ))
+
+        if not rows:
+            raise ValidationError(
+                f"POUNPLAN 找不到工廠 {self.factory}、季別 {', '.join(self.seasons)} 的未排訂單。"
+            )
+
+        df = pd.DataFrame.from_records(rows)
+        df["MPO"] = df["mpo_text"].fillna("").astype(str).str.strip()
+        df["工廠"] = df["fty_text"].fillna("").astype(str).str.strip()
+
+        if (df["工廠"] == "").any() or (df["MPO"] == "").any():
+            raise ValidationError("POUNPLAN 存在工廠或 MPO 空白的資料，已停止排程。")
+
+        # MPO + 工廠是跨 pygen_unplan 重建仍保持不變的訂單識別碼。
+        duplicate_mpo = df.duplicated(subset=["工廠", "MPO"], keep=False)
+        if duplicate_mpo.any():
+            duplicates = (
+                df.loc[duplicate_mpo, ["工廠", "MPO"]]
+                .drop_duplicates()
+                .head(10)
+                .apply(lambda row: f"{row['工廠']}|{row['MPO']}", axis=1)
+                .tolist()
+            )
+            raise ValidationError(
+                "同一工廠存在重複 MPO，無法建立唯一 order_id：" + ", ".join(duplicates)
+            )
+
+        df["訂單號"] = df["工廠"] + "|" + df["MPO"]
+        too_long = df["訂單號"].str.len() > 50
+        if too_long.any():
+            raise ValidationError("order_id 超過 Fcs_Dialy.order_id 的 50 字元限制。")
+
+        df = df.rename(columns={
+            "style_text": "款號",
+            "buy_text": "BUY",
+            "customer_text": "客戶",
+            "season_text": "季節",
+            "crdmon_text": "交期年月",
+            "pocrd_date": "最新交期",
+            "unplanqty_int": "未排件数",
+            "dailyqty_int": "目標數",
+            "lt_text": "天數",
+            "ierate_float": "效率",
+            "poqty_int": "件數",
+            "planqty_int": "已排數量",
+            "Similar_text": "同款",
+            "Material_date": "標准到廠期",
+            "MaterialPO_date": "預計到廠期",
+            "upplanamt_float": "未排FOB",
+            "fobamt_float": "訂單FOB",
+            "fob_float": "FOBUNIT",
+            "buy_date": "下單日",
+        })
+
+        df["款號"] = df["款號"].fillna("").astype(str).str.strip()
+        df["同款"] = df["同款"].fillna("").astype(str).str.strip()
+        df["未排件数"] = pd.to_numeric(df["未排件数"], errors="coerce").fillna(0)
+        df["未排件数"] = df["未排件数"].astype(int)
+
+        missing_style = df["同款"].eq("")
+        if missing_style.any():
+            raise ValidationError("POUNPLAN 有空白 Similar_text，無法送入 APS。")
+
+        return df.reindex(columns=self.ORDER_COLUMNS).copy()
+
+    def build_lines(self):
+        """LINE_STYLE + StyleSchedulingSetting -> APS capacities DataFrame。"""
+        line_rows = list(
+            ProductionLineStyle.objects.filter(fty_text=self.factory)
+            .order_by("LINE_PRIORITY", "line_name", "id")
+            .values(
+                "line_name", "workers", "Similar_text", "style_available_date",
+                "capacity_per_hour", "capacity_per_day", "capacity_per_dayOT",
+                "ie_rate", "LINE_PRIORITY", "switch_time", "optimize",
+            )
+        )
+
+        if not line_rows:
+            raise ValidationError(f"工廠 {self.factory} 沒有 LINE_STYLE 產能設定。")
+
+        similar_values = {
+            str(row["Similar_text"] or "").strip()
+            for row in line_rows
+            if str(row["Similar_text"] or "").strip()
+        }
+        settings = {
+            row.Similar_text: row
+            for row in StyleSchedulingSetting.objects.filter(
+                fty_text=self.factory,
+                Similar_text__in=similar_values,
+            )
+        }
+
+        output = []
+        for row in line_rows:
+            similar = str(row["Similar_text"] or "").strip()
+            if not similar:
+                raise ValidationError(
+                    f"LINE_STYLE {row['line_name']} 存在空白 Similar_text，已停止排程。"
+                )
+
+            setting = settings.get(similar)
+            output.append({
+                "line_name": str(row["line_name"] or "").strip(),
+                "workers": int(row["workers"] or 0),
+                "style": similar,
+                "style_available_date": row["style_available_date"],
+                "capacity_per_hour": float(row["capacity_per_hour"] or 0),
+                "capacity_per_day": int(row["capacity_per_day"] or 0),
+                "capacity_per_dayOT": int(row["capacity_per_dayOT"] or 0),
+                "IE": float(setting.IE) if setting and setting.IE is not None else 0.0,
+                "ie_rate": float(row["ie_rate"] or 0),
+                "LINE_PRIORITY": int(row["LINE_PRIORITY"] or 0),
+                "switch_time": float(row["switch_time"] or 0),
+                "STYLE_IMPORTANCE": int(setting.STYLE_IMPORTANCE) if setting else 0,
+                "grace_period": int(setting.grace_period) if setting else 0,
+                "IS_CAPACITY_PRIORITY": bool(setting.IS_CAPACITY_PRIORITY) if setting else False,
+                "IS_ASCENDING": bool(setting.IS_ASCENDING) if setting else False,
+                "optimize": bool(row["optimize"]),
+            })
+
+        df = pd.DataFrame(output).reindex(columns=self.LINE_COLUMNS)
+        if df["line_name"].eq("").any():
+            raise ValidationError("LINE_STYLE 存在空白 GROUP/LINE_NAME。")
+        if (pd.to_numeric(df["capacity_per_hour"], errors="coerce").fillna(0) <= 0).any():
+            invalid = df.loc[
+                pd.to_numeric(df["capacity_per_hour"], errors="coerce").fillna(0) <= 0,
+                ["line_name", "style"],
+            ].drop_duplicates().head(10)
+            raise ValidationError(
+                "以下 LINE_STYLE 的每小時產能必須大於 0：" +
+                ", ".join(f"{r.line_name}/{r.style}" for r in invalid.itertuples())
+            )
+        return df
+
+    def build_holidays(self):
+        Holiday = apps.get_model("pki", "Holiday")
+        return [
+            value.isoformat()
+            for value in Holiday.objects.order_by("hdate_date")
+            .values_list("hdate_date", flat=True)
+        ]
+
+    def build_engine_kwargs(self):
+        """產生可直接傳給 poplanaps.APS(**kwargs) 的參數。"""
+        self._validate_config()
+
+        end_date = self.aps_file.planend_date
+        pocrd_last_date = self.aps_file.pocrd_last_date or end_date
+        buydate_last_date = self.aps_file.buydate_last_date or end_date
+
+        return {
+            "ORDERS": self.build_orders(),
+            "LINES": self.build_lines(),
+            "ONLY_STYLE": (self.aps_file.only_style_text or "").strip(),
+            "RETURN_DATAFRAME": True,
+            "FCSAPS": pd.DataFrame(),
+            "START_DATE": pd.Timestamp(self.aps_file.planstart_date),
+            "END_DATE": pd.Timestamp(end_date),
+            "MAX_BATCH_SIZE": max(1, int(self.aps_file.minqty_int or 1)),
+            "POCRD_LAST_DATE": pd.Timestamp(pocrd_last_date),
+            "BUYDATE_LAST_DATE": pd.Timestamp(buydate_last_date),
+            "PRE_LEADTIME": int(self.aps_file.pre_leadtime_int or 0),
+            "HOURS_PER_DAY": float(self.aps_file.hours_per_day_int or 9),
+            "IS_ASCENDING": bool(self.aps_file.ascending_int),
+            "MATERIAL_PRIORITY": int(self.aps_file.material_priority_int or 0),
+            "LINES_PRIORITY": int(self.aps_file.lineselect_int or 0),
+            "PRI_CRD_DAY": int(self.aps_file.priority_crd_int or 0),
+            "OPTIMIZE": int(bool(self.aps_file.optimize_bool)),
+            "HOLIDAYS": self.build_holidays(),
+            "FCSAPS": pd.DataFrame(),
+        }

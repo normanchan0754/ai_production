@@ -4258,7 +4258,7 @@ def generate_daily_schedule(
 # 6. 主程序入口
 # ----------------------
 
-from .progress import   Progress
+from pki.progress import Progress
 
 
 # 主程序

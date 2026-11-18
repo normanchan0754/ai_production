@@ -180,10 +180,24 @@ def preprocess_data(orders: pd.DataFrame, lines: pd.DataFrame):
     # ============================================================
     # 4. 保留原始訂單，不在預處理階段拆單
     # ============================================================
-    # MAX_BATCH_SIZE 只會在 allocate_orders() 的內部分批分配中使用；
-    # 此處必須保留每張訂單原始數量及唯一 order_id。
+    # MAX_BATCH_SIZE 只會在 allocate_orders() 的內部分批分配中使用。
+    # POAPS 傳入 order_id 時必須保留，作為跨 PO_UNPLAN / FCS 的持續訂單識別碼；
+    # 舊版 PO PLAN 沒有 order_id 時，才以當前資料列序號補上相容 ID。
     orders = orders.reset_index(drop=True)
-    orders['order_id'] = orders.index
+
+    if "order_id" not in orders.columns:
+        orders["order_id"] = orders.index
+    else:
+        if orders["order_id"].isna().any():
+            raise ValueError("PO PLAN 的 order_id 不可為空")
+        if orders["order_id"].duplicated().any():
+            duplicated_ids = (
+                orders.loc[orders["order_id"].duplicated(keep=False), "order_id"]
+                .astype(str)
+                .unique()
+                .tolist()[:10]
+            )
+            raise ValueError(f"PO PLAN 的 order_id 必須唯一，重複值：{duplicated_ids}")
 
     logger.info(
         f"保留原始訂單：{len(orders):,} 張；"
@@ -4638,32 +4652,21 @@ def _APS_impl(**kwargs):
     # ============================================================
 
     # ============================================================
-    # 5. order_id → 原始 PO order_id
+    # 5. 以原始 order_id Merge PO 資料
     # ============================================================
-    result_df['order_org'] = (
-        result_df['order_id']
-        .astype(str)
-        .str.extract(r'^(\d+)', expand=False)
-    )
-
-    result_df['order_org'] = pd.to_numeric(
-        result_df['order_org'],
-        errors='coerce'
-    ).fillna(0).astype(int)
-
-    # ============================================================
-    # 6. Merge 原始 orders
-    # ============================================================
+    # order_id 在 preprocess_data() 中已保留 POAPS 傳入的原始識別碼；
+    # 不再從字串抽取數字或轉成 int，避免破壞字串型／資料庫型主鍵。
     orders_indexed = orders.set_index('order_id')
 
     result_df = result_df.merge(
         orders_indexed,
         how='left',
-        left_on='order_org',
+        left_on='order_id',
         right_index=True,
         suffixes=('', '_right'),
         sort=False,
         copy=False,
+        validate='many_to_one',
     )
 
 

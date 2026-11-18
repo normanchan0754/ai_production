@@ -44,6 +44,41 @@ def _group_map(queryset, factory_field):
     return {key: "/".join(sorted(groups)) for key, groups in result.items()}
 
 
+def _merge_same_mpo_delivery(df):
+    """
+    Merge rows for the same factory + MPO + delivery date.
+    Quantity and amount fields are summed; descriptive fields must agree.
+    """
+    keys = ["工廠", "MPO", "最新交期"]
+    sum_columns = [
+        "未排件数", "目標數", "件數", "已排數量",
+        "未排FOB", "訂單FOB",
+    ]
+    descriptive_columns = [
+        column for column in df.columns
+        if column not in keys and column not in sum_columns
+    ]
+
+    merged_rows = []
+    for key, group in df.groupby(keys, dropna=False, sort=False):
+        for column in descriptive_columns:
+            values = group[column].dropna().astype(str).str.strip().unique()
+            if len(values) > 1:
+                raise ValidationError(
+                    "同一工廠、MPO、貨期的 UNPLAN 明細，"
+                    f"欄位「{column}」內容不一致，不能安全合併：{key}"
+                )
+
+        row = group.iloc[0].copy()
+        for column in sum_columns:
+            row[column] = pd.to_numeric(
+                group[column], errors="coerce"
+            ).fillna(0).sum()
+        merged_rows.append(row)
+
+    return pd.DataFrame(merged_rows, columns=df.columns).reset_index(drop=True)
+
+
 def update_pounplan_from_aps_file(aps_file):
     """
     Rebuild POUNPLAN for one factory using the existing PKI pygen_unplan pipeline.
@@ -140,6 +175,9 @@ def update_pounplan_from_aps_file(aps_file):
         raise ValidationError(
             "pygen_unplan 回傳資料缺少欄位：" + ", ".join(missing)
         )
+
+    # 同一 MPO 同一貨期合併數量；不同貨期保留獨立排程需求。
+    df_polist = _merge_same_mpo_delivery(df_polist)
 
     erp_groups = _group_map(
         Plan_erp.objects.filter(

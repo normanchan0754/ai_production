@@ -46,10 +46,11 @@ def _group_map(queryset, factory_field):
 
 def _merge_same_mpo_delivery(df):
     """
-    Merge rows for the same factory + MPO + delivery date + buy date.
+    Merge rows for the same factory + MPO + delivery date + buy date + STYLE.
+    Similar_text is only a style category and is not part of the order identity.
     Quantity and amount fields are summed; descriptive fields must agree.
     """
-    keys = ["工廠", "MPO", "最新交期", "下單日"]
+    keys = ["工廠", "MPO", "最新交期", "下單日", "款號"]
     sum_columns = [
         "未排件数", "目標數", "件數", "已排數量",
         "未排FOB", "訂單FOB",
@@ -176,7 +177,7 @@ def update_pounplan_from_aps_file(aps_file):
             "pygen_unplan 回傳資料缺少欄位：" + ", ".join(missing)
         )
 
-    # 同一 MPO、貨期及下單日合併數量；任一日期不同則保留獨立排程需求。
+    # 同一工廠、MPO、貨期、下單日及 STYLE 合併數量；不同 STYLE 保留獨立需求。
     df_polist = _merge_same_mpo_delivery(df_polist)
 
     erp_groups = _group_map(

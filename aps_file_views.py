@@ -133,6 +133,23 @@ def aps_file_preview(request, pk):
                     "total": float(item["total"] or 0),
                 })
 
+        def distinct_values(column):
+            if column not in daily.columns:
+                return []
+            counts = daily[column].value_counts(dropna=False)
+            result_rows = []
+            for value, count in counts.items():
+                is_empty = value is None or str(value).strip().lower() in ("", "nan", "none")
+                result_rows.append({
+                    "value": "(空白)" if is_empty else str(value),
+                    "count": int(count),
+                    "is_empty": is_empty,
+                })
+            return result_rows
+
+        season_values = distinct_values("季節")
+        customer_values = distinct_values("客戶")
+
         columns = [
             field for field in (
                 "date", "班組", "款號", "BUY", "MPO", "quantity", "switch_type"
@@ -143,6 +160,8 @@ def aps_file_preview(request, pk):
             "record": record,
             "summary": result["summary"],
             "switch_summary": switch_summary,
+            "season_values": season_values,
+            "customer_values": customer_values,
             "columns": columns,
             "rows": rows,
             "total_rows": len(daily),

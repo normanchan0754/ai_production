@@ -54,7 +54,7 @@
         <th>生產日期</th><th>SEQ</th><th>每日排產數量</th><th>目標數</th>
         <th>ORDER ID</th><th>LOCK</th><th>鎖定時間</th><th>操作人</th><th class="text-end pe-3">操作</th>
       </tr></thead>
-      <tbody id="fcsRows"><tr><td colspan="14" class="text-center text-secondary py-4">請按「查詢 / 重新載入」</td></tr></tbody>
+      <tbody id="fcsRows"><tr><td colspan="15" class="text-center text-secondary py-4">請按「查詢 / 重新載入」</td></tr></tbody>
     </table>
   </div>
 </div>
@@ -88,7 +88,7 @@
     const visible=cachedRows.filter(x=>!lockedOnly.checked||x.locked_bool);
     if(!visible.length){
       const tr=document.createElement("tr"),td=cell(tr,"沒有符合條件的 FCS DAILY 記錄。");
-      td.colSpan=14;td.className="text-center text-secondary py-4";rowsEl.appendChild(tr);return;
+      td.colSpan=15;td.className="text-center text-secondary py-4";rowsEl.appendChild(tr);return;
     }
     visible.forEach(item=>{
       const tr=document.createElement("tr");

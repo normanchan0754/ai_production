@@ -224,6 +224,11 @@ class POAPSRunner:
             sequence = self._int_value(
                 row.get("_allocation_seq", index + 1)
             )
+            pmon_value = str(
+                self._value(row.get("交期年月"), "") or ""
+            ).strip()
+            if not pmon_value:
+                pmon_value = prod_date.strftime("%Y%m")
 
             objects.append(Fcs_Dialy(
                 fty_text=factory,
@@ -244,7 +249,7 @@ class POAPSRunner:
                 days=self._float_value(row.get("天數")),
                 efficiency=self._float_value(row.get("效率")),
                 pcs=self._float_value(row.get("件數")),
-                pmon_str=str(self._value(row.get("交期年月"), "") or "")[:6],
+                pmon_str=pmon_value[:6],
                 pocrd_date=self._value(row.get("最新交期")),
                 latest_crd_date=self._value(row.get("最新交期")),
                 standard_arrival_date=self._value(row.get("標准到廠期")),

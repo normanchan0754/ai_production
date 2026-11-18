@@ -1800,7 +1800,7 @@ class Fcs_DialyManager(models.Manager):
     switch_time = models.FloatField(default=0, verbose_name='換款時間')
 
 class Fcs_Dialy(models.Model):
-    group_text = models.CharField(max_length=4, blank=True, verbose_name='班組')
+    group_text = models.CharField(max_length=10, blank=True, verbose_name='班組')
     customer_text = models.CharField(max_length=3, blank=True, verbose_name='客戶')
     style_text = models.CharField(u'款號', max_length=30, blank=False, unique=False)
     Similar_text = models.CharField(u'同號', max_length=200, blank=True, unique=False)

@@ -24,6 +24,7 @@ class APSFileForm(forms.ModelForm):
         model = APSFile
         fields = [
             "plan_text", "fty_text", "F_file",
+            "only_style_text",
             "updatepo_bool", "updateplan_bool", "minqty_int",
             "season_text", "pocrd_last_date", "buydate_last_date",
             "planstart_date", "planend_date", "hours_per_day_int",
@@ -34,6 +35,7 @@ class APSFileForm(forms.ModelForm):
         widgets = {
             "plan_text": forms.TextInput(attrs={"class": "form-control"}),
             "F_file": forms.ClearableFileInput(attrs={"class": "form-control"}),
+            "only_style_text": forms.TextInput(attrs={"class": "form-control", "placeholder": "留空＝全部款式；多個同款用逗號分隔"}),
             "minqty_int": forms.NumberInput(attrs={"class": "form-control"}),
             "pocrd_last_date": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
             "buydate_last_date": forms.DateInput(attrs={"class": "form-control", "type": "date"}),

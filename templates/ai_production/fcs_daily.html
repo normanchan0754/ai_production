@@ -50,11 +50,11 @@
   <div class="table-responsive" style="max-height:70vh">
     <table class="table table-sm table-hover align-middle mb-0">
       <thead><tr>
-        <th class="ps-3">ID</th><th>工廠</th><th>GROUP</th><th>STYLE</th><th>SIMILAR</th>
+        <th class="ps-3">ID</th><th>工廠</th><th>GROUP</th><th>STYLE</th><th>SIMILAR</th><th>LINE STYLE LOCK</th>
         <th>生產日期</th><th>SEQ</th><th>目標數</th><th>安排數</th><th>APS數量</th>
         <th>ORDER ID</th><th>LOCK</th><th>鎖定時間</th><th>操作人</th><th class="text-end pe-3">操作</th>
       </tr></thead>
-      <tbody id="fcsRows"><tr><td colspan="15" class="text-center text-secondary py-4">請按「查詢 / 重新載入」</td></tr></tbody>
+      <tbody id="fcsRows"><tr><td colspan="16" class="text-center text-secondary py-4">請按「查詢 / 重新載入」</td></tr></tbody>
     </table>
   </div>
 </div>
@@ -95,6 +95,8 @@
       if(item.locked_bool)tr.classList.add("table-warning");
       cell(tr,item.id,"ps-3");
       cell(tr,item.fty_text);cell(tr,item.group_text);cell(tr,item.style_text);cell(tr,item.Similar_text);
+      const lineLock=cell(tr,item.line_style_locked_bool?"LOCKED":"UNLOCKED");
+      lineLock.innerHTML=item.line_style_locked_bool?'<span class="badge text-bg-danger">LOCKED</span>':'<span class="badge text-bg-light">UNLOCKED</span>';
       cell(tr,item.prod_date);cell(tr,item.sequence);cell(tr,item.qty_int);
       cell(tr,item.quantity_int);cell(tr,item.aps_qty_int);cell(tr,item.order_id);
       const state=cell(tr,item.locked_bool?"LOCKED":"UNLOCKED");

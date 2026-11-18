@@ -175,13 +175,21 @@ class POAPSRunner:
             buy_text = str(self._value(row["BUY"], "") or "").strip()
             season_text = str(self._value(row["季節"], "") or "").strip()
             mpo_text = str(self._value(row["MPO"], "") or "").strip()
-            if not style_text or not season_text or not buy_text or not mpo_text:
+            # BLANK / SWITCH 是 APS 的合法排程列，BUY / MPO 可為空字串。
+            if not style_text or not season_text:
                 raise ValidationError(
-                    f"DAILY 第 {index + 1} 筆的款號、BUY、季別或 MPO 空白，停止寫入。"
+                    f"DAILY 第 {index + 1} 筆的款號或季別空白，停止寫入。"
                 )
-            if len(group_text) > 4 or len(buy_text) > 20 or len(mpo_text) > 20:
+            customer_text = str(self._value(row.get("客戶"), "") or "").strip()
+            if (
+                len(group_text) > 4
+                or len(style_text) > 30
+                or len(buy_text) > 20
+                or len(mpo_text) > 20
+                or len(customer_text) > 3
+            ):
                 raise ValidationError(
-                    f"DAILY 第 {index + 1} 筆的班組、BUY 或 MPO 超出 Fcs_Dialy 欄位長度。"
+                    f"DAILY 第 {index + 1} 筆的班組、款號、BUY、MPO 或客戶超出 Fcs_Dialy 欄位長度。"
                 )
 
             quantity = self._int_value(row["quantity"])
@@ -196,7 +204,7 @@ class POAPSRunner:
                 style_text=style_text,
                 Similar_text=str(self._value(row.get("同款"), "") or "").strip(),
                 buy_text=buy_text,
-                customer_text=str(self._value(row.get("客戶"), "") or "").strip(),
+                customer_text=customer_text,
                 season_text=season_text,
                 prod_date=prod_date,
                 mpo_text=mpo_text,

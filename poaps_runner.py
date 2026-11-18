@@ -195,7 +195,7 @@ class POAPSRunner:
                 )
             customer_text = str(self._value(row.get("客戶"), "") or "").strip()
             if (
-                len(group_text) > 4
+                len(group_text) > 10
                 or len(style_text) > 30
                 or len(buy_text) > 20
                 or len(mpo_text) > 20

@@ -41,6 +41,7 @@ class StyleSchedulingSetting(models.Model):
         default=False,
         verbose_name="是否正序排產",
     )
+    locked_bool = models.BooleanField(default=False, verbose_name="LINE_STYLE LOCK")
     grace_period = models.IntegerField(default=0, verbose_name="寬限期")
     sort_order = models.PositiveIntegerField(default=0, db_index=True, verbose_name="顯示順序")
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="建立時間")

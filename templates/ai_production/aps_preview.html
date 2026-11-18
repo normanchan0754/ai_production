@@ -1,0 +1,52 @@
+{% extends "ai_production/base.html" %}
+{% block title %}APS PREVIEW | AI PRODUCTION{% endblock %}
+{% block breadcrumb %}APS PREVIEW{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+  <div>
+    <div class="small text-success fw-bold text-uppercase mb-1">POAPS</div>
+    <h3 class="fw-bold mb-1">APS PREVIEW</h3>
+    <div class="text-secondary">{{ record.plan_text }}　|　工廠 {{ record.fty_text }}　|　季節 {{ record.season_text }}</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-primary" href="{% url 'ai_production:aps_file_edit' record.pk %}">返回 APS FILE</a>
+    <form method="post" action="{% url 'ai_production:aps_file_preview' record.pk %}" class="m-0">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-success">重新 Preview</button>
+    </form>
+  </div>
+</div>
+<div class="alert alert-info">這是唯讀預覽。此操作沒有寫入或清除任何 FCS DAILY 資料。</div>
+<div class="row g-3 mb-3">
+  <div class="col-md-3"><div class="ap-card p-3"><div class="small text-secondary">DAILY 筆數</div><div class="fs-4 fw-bold">{{ summary.daily_rows }}</div></div></div>
+  <div class="col-md-3"><div class="ap-card p-3"><div class="small text-secondary">DAILY 排程總數</div><div class="fs-4 fw-bold">{{ summary.daily_qty|floatformat:6 }}</div></div></div>
+  <div class="col-md-2"><div class="ap-card p-3"><div class="small text-secondary">現有 FCS rows</div><div class="fs-4 fw-bold">{{ summary.fcs_rows }}</div></div></div>
+  <div class="col-md-2"><div class="ap-card p-3"><div class="small text-secondary">DAILY LOCK</div><div class="fs-4 fw-bold">{{ summary.fcs_locked_rows }}</div></div></div>
+  <div class="col-md-2"><div class="ap-card p-3"><div class="small text-secondary">LINE STYLE LOCK</div><div class="fs-4 fw-bold">{{ summary.line_style_locked_rows }}</div></div></div>
+</div>
+<div class="ap-card p-3 mb-3">
+  <h6 class="fw-bold mb-3">排程類型分布</h6>
+  <div class="table-responsive">
+    <table class="table table-sm mb-0">
+      <thead><tr><th>類型</th><th class="text-end">筆數</th><th class="text-end">排程數量</th></tr></thead>
+      <tbody>{% for item in switch_summary %}
+        <tr><td>{{ item.switch_type }}</td><td class="text-end">{{ item.count }}</td><td class="text-end">{{ item.total|floatformat:6 }}</td></tr>
+      {% empty %}<tr><td colspan="3" class="text-center text-secondary">沒有類型資料</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</div>
+<div class="ap-card overflow-hidden">
+  <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+    <div class="fw-semibold">DAILY 排程明細</div>
+    <span class="small text-secondary">顯示 {{ rows|length }} / {{ total_rows }} 筆{% if truncated %}（只顯示前 200 筆）{% endif %}</span>
+  </div>
+  <div class="table-responsive" style="max-height:65vh">
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead><tr>{% for column in columns %}<th>{{ column }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for row in rows %}
+        <tr>{% for value in row %}<td>{{ value }}</td>{% endfor %}</tr>
+      {% empty %}<tr><td colspan="{{ columns|length }}" class="text-center text-secondary py-4">沒有 DAILY 排程</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,164 @@
+{% extends "ai_production/base.html" %}
+{% block title %}FCS DAILY MANAGEMENT | AI PRODUCTION{% endblock %}
+{% block breadcrumb %}FCS DAILY MANAGEMENT{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+  <div>
+    <div class="small text-primary fw-bold text-uppercase mb-1">POAPS</div>
+    <h3 class="fw-bold mb-1">FCS DAILY MANAGEMENT</h3>
+    <div class="text-secondary">管理 Fcs_Dialy 排程記錄及逐筆鎖定；LOCK 只更新鎖定欄位，不修改排程內容。</div>
+  </div>
+  <button class="btn btn-outline-primary" id="btnSearch" type="button">查詢 / 重新載入</button>
+</div>
+
+<div class="ap-card p-3 mb-3">
+  <div class="row g-2 align-items-end">
+    <div class="col-xl-2 col-md-4">
+      <label class="form-label" for="filterFactory">工廠</label>
+      <select class="form-select" id="filterFactory">
+        <option value="">全部工廠</option>
+        {% for factory in factories %}<option value="{{ factory|escape }}">{{ factory }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-xl-2 col-md-4">
+      <label class="form-label" for="filterGroup">GROUP</label>
+      <select class="form-select" id="filterGroup"><option value="">全部 GROUP</option></select>
+    </div>
+    <div class="col-xl-2 col-md-4">
+      <label class="form-label" for="filterStyle">STYLE</label>
+      <input class="form-control" id="filterStyle" placeholder="輸入款號關鍵字">
+    </div>
+    <div class="col-xl-2 col-md-4">
+      <label class="form-label" for="dateFrom">生產日期起</label>
+      <input type="date" class="form-control" id="dateFrom">
+    </div>
+    <div class="col-xl-2 col-md-4">
+      <label class="form-label" for="dateTo">生產日期止</label>
+      <input type="date" class="form-control" id="dateTo">
+    </div>
+    <div class="col-xl-2 col-md-4">
+      <div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="lockedOnly"><label class="form-check-label" for="lockedOnly">只顯示 LOCK</label></div>
+    </div>
+  </div>
+</div>
+
+<div class="ap-card overflow-hidden">
+  <div class="p-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="fw-semibold">FCS DAILY 排程記錄</div>
+    <div class="small text-secondary" id="resultInfo">尚未查詢</div>
+  </div>
+  <div class="table-responsive" style="max-height:70vh">
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead><tr>
+        <th class="ps-3">ID</th><th>工廠</th><th>GROUP</th><th>STYLE</th><th>SIMILAR</th>
+        <th>生產日期</th><th>SEQ</th><th>目標數</th><th>安排數</th><th>APS數量</th>
+        <th>ORDER ID</th><th>LOCK</th><th>鎖定時間</th><th>操作人</th><th class="text-end pe-3">操作</th>
+      </tr></thead>
+      <tbody id="fcsRows"><tr><td colspan="15" class="text-center text-secondary py-4">請按「查詢 / 重新載入」</td></tr></tbody>
+    </table>
+  </div>
+</div>
+<div class="small text-secondary mt-2" id="limitInfo"></div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function(){
+  const rowsEl=document.getElementById("fcsRows");
+  const factoryEl=document.getElementById("filterFactory");
+  const groupEl=document.getElementById("filterGroup");
+  const infoEl=document.getElementById("resultInfo");
+  const limitEl=document.getElementById("limitInfo");
+  const lockedOnly=document.getElementById("lockedOnly");
+  let cachedRows=[];
+
+  function csrfToken(){
+    const item=document.cookie.split("; ").find(x=>x.startsWith("csrftoken="));
+    return item ? decodeURIComponent(item.split("=").slice(1).join("=")) : "";
+  }
+  function cell(row,value,className){
+    const td=document.createElement("td");
+    td.textContent=value===null||value===undefined?"":String(value);
+    if(className)td.className=className;
+    row.appendChild(td);
+    return td;
+  }
+  function renderRows(){
+    rowsEl.replaceChildren();
+    const visible=cachedRows.filter(x=>!lockedOnly.checked||x.locked_bool);
+    if(!visible.length){
+      const tr=document.createElement("tr"),td=cell(tr,"沒有符合條件的 FCS DAILY 記錄。");
+      td.colSpan=15;td.className="text-center text-secondary py-4";rowsEl.appendChild(tr);return;
+    }
+    visible.forEach(item=>{
+      const tr=document.createElement("tr");
+      if(item.locked_bool)tr.classList.add("table-warning");
+      cell(tr,item.id,"ps-3");
+      cell(tr,item.fty_text);cell(tr,item.group_text);cell(tr,item.style_text);cell(tr,item.Similar_text);
+      cell(tr,item.prod_date);cell(tr,item.sequence);cell(tr,item.qty_int);
+      cell(tr,item.quantity_int);cell(tr,item.aps_qty_int);cell(tr,item.order_id);
+      const state=cell(tr,item.locked_bool?"LOCKED":"UNLOCKED");
+      state.innerHTML=item.locked_bool?'<span class="badge text-bg-warning">LOCKED</span>':'<span class="badge text-bg-light">UNLOCKED</span>';
+      cell(tr,item.locked_at||"");cell(tr,item.locked_by||"");
+      const action=cell(tr,"","text-end pe-3");
+      const btn=document.createElement("button");
+      btn.type="button";btn.className="btn btn-sm "+(item.locked_bool?"btn-outline-secondary":"btn-outline-danger");
+      btn.textContent=item.locked_bool?"UNLOCK":"LOCK";
+      btn.disabled=true;
+      btn.addEventListener("click",()=>toggleLock(item,btn));
+      action.appendChild(btn);
+      tr.dataset.rowId=item.id;
+      rowsEl.appendChild(tr);
+      btn.disabled=false;
+    });
+    infoEl.textContent="共 "+visible.length.toLocaleString()+" / "+cachedRows.length.toLocaleString()+" 筆";
+  }
+  async function loadRows(){
+    infoEl.textContent="載入中…";limitEl.textContent="";
+    const params=new URLSearchParams({
+      fty_text:factoryEl.value,group_text:groupEl.value,
+      style_text:document.getElementById("filterStyle").value.trim(),
+      date_from:document.getElementById("dateFrom").value,
+      date_to:document.getElementById("dateTo").value
+    });
+    try{
+      const response=await fetch("{% url 'ai_production:fcs_daily_rows_api' %}?"+params.toString());
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.error||"查詢失敗");
+      cachedRows=data.rows||[];
+      const current=groupEl.value;
+      groupEl.replaceChildren(new Option("全部 GROUP",""));
+      (data.groups||[]).forEach(g=>groupEl.add(new Option(g,g)));
+      groupEl.value=current;
+      infoEl.textContent="共 "+data.total.toLocaleString()+" 筆";
+      if(data.truncated)limitEl.textContent="目前最多顯示 2,000 筆，請增加篩選條件以縮小範圍。";
+      renderRows();
+    }catch(error){infoEl.textContent="查詢失敗："+error.message;}
+  }
+  async function toggleLock(item,button){
+    const next=!item.locked_bool;
+    if(!window.confirm((next?"確定 LOCK":"確定 UNLOCK")+" 這筆 FCS DAILY？\n"+item.fty_text+" / "+item.group_text+" / "+item.style_text+" / "+item.prod_date))return;
+    button.disabled=true;
+    try{
+      const response=await fetch("{% url 'ai_production:fcs_daily_lock_api' %}",{
+        method:"POST",
+        headers:{"Content-Type":"application/json","X-CSRFToken":csrfToken()},
+        body:JSON.stringify({id:item.id,fty_text:item.fty_text,locked_bool:next})
+      });
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw new Error(data.error||"儲存失敗");
+      item.locked_bool=data.locked_bool;item.locked_at=data.locked_at;item.locked_by=data.locked_by;
+      renderRows();
+    }catch(error){window.alert("LOCK 狀態更新失敗："+error.message);button.disabled=false;}
+  }
+  document.getElementById("btnSearch").addEventListener("click",loadRows);
+  factoryEl.addEventListener("change",()=>{groupEl.value="";loadRows();});
+  groupEl.addEventListener("change",loadRows);
+  lockedOnly.addEventListener("change",renderRows);
+  document.getElementById("filterStyle").addEventListener("keydown",e=>{if(e.key==="Enter")loadRows();});
+  document.getElementById("dateFrom").addEventListener("change",loadRows);
+  document.getElementById("dateTo").addEventListener("change",loadRows);
+  loadRows();
+})();
+</script>
+{% endblock %}

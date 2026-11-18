@@ -86,8 +86,8 @@ class POAPSAdapter:
             .dt.strftime("%Y%m%d").fillna("")
         )
 
-        # KEY：工廠 + MPO + 最新交期 + 款號
-        key_columns = ["工廠", "MPO", "_貨期KEY", "style_text"]
+        # KEY：工廠 + MPO + 最新交期 + 款號 + BUY
+        key_columns = ["工廠", "MPO", "_貨期KEY", "style_text", "buy_text"]
 
         # 其他描述欄位必須一致；下單日及預計到廠期忽略
         check_columns = [
@@ -136,7 +136,8 @@ class POAPSAdapter:
         # 建立唯一訂單號
         df["訂單號"] = (
             df["工廠"] + "|" + df["MPO"] + "|"
-            + df["_貨期KEY"] + "|" + df["style_text"]
+            + df["_貨期KEY"] + "|" + df["style_text"] + "|"
+            + df["buy_text"].fillna("").astype(str).str.strip()
         )
         if df["訂單號"].str.len().gt(50).any():
             raise ValidationError(

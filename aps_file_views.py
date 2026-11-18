@@ -108,6 +108,51 @@ def aps_file_update_pounplan(request, pk):
     return redirect("ai_production:aps_file_edit", pk=record.pk)
 
 
+@require_POST
+def aps_file_preview(request, pk):
+    from django.core.exceptions import ValidationError
+    from .poaps_runner import POAPSRunner
+
+    record = get_object_or_404(APSFile, pk=pk)
+    try:
+        result = POAPSRunner(record).preview()
+        daily = result["daily"]
+        switch_summary = []
+        if "switch_type" in daily.columns:
+            grouped = daily.groupby("switch_type", dropna=False)["quantity"].agg(
+                count="count", total="sum"
+            ).reset_index()
+            for item in grouped.to_dict("records"):
+                switch_type = item.get("switch_type")
+                switch_summary.append({
+                    "switch_type": (
+                        "BLANK" if switch_type is None or str(switch_type).strip() == ""
+                        else str(switch_type)
+                    ),
+                    "count": int(item["count"]),
+                    "total": float(item["total"] or 0),
+                })
+
+        columns = [
+            field for field in (
+                "date", "班組", "款號", "BUY", "MPO", "quantity", "switch_type"
+            ) if field in daily.columns
+        ]
+        rows = daily[columns].head(200).values.tolist()
+        return render(request, "ai_production/aps_preview.html", {
+            "record": record,
+            "summary": result["summary"],
+            "switch_summary": switch_summary,
+            "columns": columns,
+            "rows": rows,
+            "total_rows": len(daily),
+            "truncated": len(daily) > len(rows),
+        })
+    except Exception as exc:
+        messages.error(request, f"APS PREVIEW 失敗：{exc}")
+        return redirect("ai_production:aps_file_edit", pk=record.pk)
+
+
 
 @require_POST
 def aps_file_clear_fcs_daily(request, pk):

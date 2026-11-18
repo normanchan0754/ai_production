@@ -201,7 +201,7 @@ def update_pounplan_from_aps_file(aps_file):
         fty_text=factory,
     ).values("mpo_text", "fty_text", "qty_int"):
         key = (str(row["mpo_text"] or "").strip(), str(row["fty_text"] or "").strip())
-        fcs_planned[key] = fcs_planned.get(key, 0) + int(row["qty_int"] or 0)
+        fcs_planned[key] = fcs_planned.get(key, 0.0) + float(row["qty_int"] or 0)
 
     polist_fields = {field.name for field in Polist._meta.get_fields()}
     if "mpo_text" not in polist_fields:

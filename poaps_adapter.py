@@ -91,7 +91,7 @@ class POAPSAdapter:
 
         # 其他描述欄位必須一致；下單日及預計到廠期忽略
         check_columns = [
-            "buy_text", "customer_text", "season_text",
+            "customer_text", "season_text",
             "crdmon_text", "Similar_text", "Material_date",
         ]
 

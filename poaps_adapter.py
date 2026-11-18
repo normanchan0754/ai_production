@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from datetime import datetime
-
 import pandas as pd
 from django.apps import apps
 from django.core.exceptions import ValidationError
@@ -223,7 +221,6 @@ class POAPSAdapter:
             "LINES": self.build_lines(),
             "ONLY_STYLE": (self.aps_file.only_style_text or "").strip(),
             "RETURN_DATAFRAME": True,
-            "FCSAPS": pd.DataFrame(),
             "START_DATE": pd.Timestamp(self.aps_file.planstart_date),
             "END_DATE": pd.Timestamp(end_date),
             "MAX_BATCH_SIZE": max(1, int(self.aps_file.minqty_int or 1)),

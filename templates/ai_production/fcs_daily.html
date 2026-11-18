@@ -106,12 +106,12 @@
       const btn=document.createElement("button");
       btn.type="button";btn.className="btn btn-sm "+(item.locked_bool?"btn-outline-secondary":"btn-outline-danger");
       btn.textContent=item.locked_bool?"UNLOCK":"LOCK";
-      btn.disabled=true;
+      btn.disabled=!item.line_style_locked_bool&&!item.locked_bool;
+      if(!item.line_style_locked_bool&&!item.locked_bool)btn.title="請先啟用 LINE_STYLE LOCK";
       btn.addEventListener("click",()=>toggleLock(item,btn));
       action.appendChild(btn);
       tr.dataset.rowId=item.id;
       rowsEl.appendChild(tr);
-      btn.disabled=false;
     });
     infoEl.textContent="共 "+visible.length.toLocaleString()+" / "+cachedRows.length.toLocaleString()+" 筆";
   }

@@ -28,9 +28,9 @@
 | 資料 | 來源 | 用途 |
 |---|---|---|
 | 排產參數 | APS FILE | 日期範圍、批量、工作時間及優先策略 |
-| 產能及選款順序 | LINE_STYLE | GROUP + STYLE、SEQ、人數、IE、IE Rate、PCS/HOUR |
-| PO 需求 | POUNPLANCE | 待排 PO PLAN |
-| 排產結果 | Fcs_Dialy | 目前有效的排產資料 |
+| 產能及選款順序 | LINE_STYLE | GROUP + STYLE、SEQ、人數、IE、IE Rate、PCS/HOUR，以及工廠 + Similar_text 層級 LOCK |
+| PO 需求 | PO_UNPLAN | 每次由 `pygen_unplan()` 完整更新的最新 UNPLAN |
+| 排產結果及排程鎖定 | Fcs_Dialy | 目前有效排程；逐筆記錄可 LOCK / UNLOCK |
 
 ### LINE_STYLE 資料粒度
 
@@ -82,7 +82,8 @@ CONFIG SHEET 暫時不接入。
 - GROUP、STYLE：排產識別。
 - 原有產能欄位：IE、人數、IE RATE、PCS/HOUR 等。
 - FCS QTY：該 GROUP + STYLE 在 Fcs_Dialy 的已排數量。
-- GROUP LOCK：顯示所屬 GROUP 的鎖定狀態。
+- LINE_STYLE LOCK：顯示及維護工廠 + Similar_text 層級的款式 LOCK。
+- DAILY FCS LOCK：顯示每筆 Fcs_Dialy 排程記錄的鎖定狀態。
 
 **FCS QTY 統計條件必須是 GROUP + STYLE。** 不可只按 STYLE 或只按 GROUP 統計。
 
@@ -90,17 +91,22 @@ CONFIG SHEET 暫時不接入。
 
 - OPTIMIZE：排產所選項目，並按規則重新優化未鎖定排程。
 - RETURN：撤回 GRID 中選中的 GROUP + STYLE。
-- LOCK GROUP：鎖定指定 GROUP。
-- UNLOCK GROUP：解除指定 GROUP 的鎖定。
+- LINE_STYLE LOCK / UNLOCK：鎖定或解除指定工廠 + Similar_text。
+- DAILY FCS LOCK / UNLOCK：鎖定或解除指定的 Fcs_Dialy 排程記錄。
 
 ### OPTIMIZE 規則
 
-- 開始一個新的排產輪次時，先清空指定工廠的 Fcs_Dialy。
-- 同一輪次後續執行 OPTIMIZE，不清空之前有效的排產。
-- 每次排產完成，直接更新 Fcs_Dialy。
-- 允許重新優化之前已排、但尚未鎖定的款式。
-- 已鎖定 GROUP 的排產不可被移動、修改或覆蓋。
-- 每次成功更新後，刷新 LINE_STYLE GRID 的 GROUP + STYLE FCS QTY 及 GROUP 排產數量。
+- 每次 `pygen_unplan()` 都完整重新產生 PO_UNPLAN；LINE_STYLE LOCK 不得阻止 UNPLAN 更新。
+- LINE_STYLE LOCK 範圍是 `fty_text + Similar_text`，同一工廠及同一 Similar_text 跨 GROUP 生效。
+- LINE_STYLE LOCK 的作用是禁止最新 UNPLAN 新增需求進入 APS 重排；LOCK 款式只能以 DAILY FCS 目前已排數量作為重排需求基礎。
+- DAILY FCS LOCK 是逐筆排程記錄的數量／位置鎖定；被 LOCK 的記錄必須原樣保留，不可移動、修改、刪除或重排。
+- LINE_STYLE LOCK 款式的可重排數量 = 該工廠 + Similar_text 在 DAILY FCS 的現有排程數量 - 其中 DAILY FCS LOCK 的數量。
+- LINE_STYLE LOCK 款式不得使用最新 PO_UNPLAN 的總需求量替代 DAILY FCS 現有數量；最新 UNPLAN 只供檢視及比較變化，不可使該款式排程需求增加。
+- LINE_STYLE 未 LOCK 的款式，按最新 PO_UNPLAN 需求正常排程；但仍須保留其 DAILY FCS LOCK 記錄。
+- LINE_STYLE LOCK + DAILY FCS LOCK 同時存在時，保留 DAILY FCS LOCK 的原排程，只重排 DAILY FCS 現有數量扣除 LOCK 數量後的部分。
+- APS 只計算可重排資料；成功且驗證通過後，將原有 DAILY FCS LOCK 記錄與新計算結果合併，再更新正式 Fcs_Dialy。
+- 不可清空整個工廠的 Fcs_Dialy；必須保護所有 DAILY FCS LOCK 記錄及 LINE_STYLE LOCK 款式的需求上限。
+- 每次成功更新後，刷新 LINE_STYLE GRID 的 GROUP + STYLE FCS QTY 及相關 LOCK 狀態。
 
 新一輪的開始方式及判斷條件，需在實作前確認，避免使用者誤觸而清空正式排產。
 
@@ -112,15 +118,40 @@ CONFIG SHEET 暫時不接入。
 - 已鎖定 GROUP 的排產完全保留。
 - 更新 Fcs_Dialy 及 GRID 數量。
 
-## 05. GROUP LOCK 規則
+## 05. 兩層 LOCK 規則
 
-鎖定以 GROUP 為單位，不是單一 STYLE。
+POAPS 有兩種不同層級、不可混為一談的 LOCK：LINE_STYLE LOCK 控制款式需求可否進入重排；DAILY FCS LOCK 控制實際排程記錄可否被移動或修改。
 
-- LOCK GROUP 後，該 GROUP 現有 Fcs_Dialy 排程全部鎖定。
-- 鎖定內容包括排產日期及數量。
-- 後續 OPTIMIZE、RETURN 不得改動該 GROUP 已鎖定的排程。
-- UNLOCK GROUP 後，該 GROUP 才可以重新參與優化。
-- GROUP 鎖定狀態必須能被 POAPS Engine / FCS 管理層可靠識別。
+### 5.1 LINE_STYLE LOCK — 工廠 + Similar_text
+
+- LOCK 欄位設於 LINE_STYLE Model / GRID。
+- LOCK 識別範圍為 `fty_text + Similar_text`，不包含 GROUP；同一工廠、同一 Similar_text 即使分屬不同 GROUP，也視為同一 LOCK 款式。
+- `pygen_unplan()` 每次仍然完整更新 PO_UNPLAN，LOCK 不得阻止最新訂單數量、交期及其他 UNPLAN 欄位更新。
+- LINE_STYLE LOCK 的款式不可以把最新 UNPLAN 新增需求帶進 APS 重排；只能以 DAILY FCS 現有排程數量作為該款式的重排數量上限。
+- LINE_STYLE LOCK 款式的總可重排數量 = DAILY FCS 現有數量 - DAILY FCS LOCK 數量。
+- 最新 PO_UNPLAN 仍須保留並可查閱，以便比較 LOCK 款式最新 UNPLAN 與現有 DAILY FCS 排程的差異。
+
+### 5.2 DAILY FCS LOCK — Fcs_Dialy 逐筆排程
+
+- LOCK 設於 Fcs_Dialy 排程記錄，鎖定實際的排程數量及其日期、GROUP、STYLE 等排程位置。
+- 被 LOCK 的排程記錄不可被 APS 移動、修改、刪除或重新分配。
+- APS 計算時先排除 DAILY FCS LOCK 記錄；成功保存時原樣保留並與新排程結果合併。
+- 同一款式可同時存在 LOCK 與未 LOCK 的 Fcs_Dialy 記錄；只保護 LOCK 部分，未 LOCK 部分按相應 LINE_STYLE LOCK 規則處理。
+
+### 5.3 LOCK 組合及計算
+
+| LINE_STYLE LOCK | DAILY FCS LOCK | APS 處理 |
+|---|---|---|
+| 否 | 否 | 按最新 PO_UNPLAN 需求正常重排 |
+| 否 | 是 | 保留 DAILY FCS LOCK；其餘需求按最新 PO_UNPLAN 正常重排 |
+| 是 | 否 | 只重排 DAILY FCS 現有數量，不引入最新 UNPLAN 新增需求 |
+| 是 | 是 | 保留 DAILY FCS LOCK；只重排 DAILY FCS 現有數量扣除 LOCK 數量的部分 |
+
+**重要公式（僅適用 LINE_STYLE LOCK 款式）：**
+
+`可重排數量 = DAILY FCS 現有排程數量 - DAILY FCS LOCK 數量`
+
+不可使用 `最新 PO_UNPLAN 數量 - DAILY FCS LOCK 數量` 作為重排數量。計算及保存時須按工廠 + Similar_text 匯總需求，同時保留 Fcs_Dialy 原有 GROUP / STYLE 明細及鎖定記錄。
 
 ## 06. NEW FCS DAILY MANAGEMENT — 獨立管理界面
 
@@ -199,7 +230,9 @@ FCS DAILY MANAGEMENT 與 NEW POAPS 必須共用相同的鎖定及排產規則，
 - Fcs_Dialy 保存目前有效排產結果。
 - 清空操作只允許作用於指定工廠，且只在明確開始新排產輪次時執行。
 - 同一輪次後續操作不得清空先前有效結果。
-- 已鎖定 GROUP 或人工鎖定記錄，不得被自動優化、撤回或覆蓋。
+- DAILY FCS LOCK 記錄不得被自動優化、撤回或覆蓋。
+- LINE_STYLE LOCK 款式每次仍更新最新 PO_UNPLAN，但 APS 重排數量不得超過 DAILY FCS 現有數量扣除 DAILY FCS LOCK 數量。
+- 保存新結果時，必須保留 DAILY FCS LOCK 記錄，並保護 LINE_STYLE LOCK 款式的需求上限。
 - 排產先在安全的計算／暫存階段完成及驗證，成功後才更新正式 Fcs_Dialy。
 - 寫入時使用資料庫 transaction，避免 APS 失敗造成舊排程已刪除、新排程卻未寫入。
 - 檢查工廠、GROUP、STYLE 的資料範圍，避免跨工廠誤刪或誤改。
@@ -228,11 +261,13 @@ FCS DAILY MANAGEMENT 與 NEW POAPS 必須共用相同的鎖定及排產規則，
 - GROUP + STYLE FCS QTY。
 - OPTIMIZE、RETURN。
 
-### 第四階段：GROUP LOCK 及重新優化
+### 第四階段：兩層 LOCK 及重新優化
 
-- GROUP LOCK / UNLOCK。
-- 保護鎖定排程。
-- 撤回後重新優化其他未鎖定款式。
+- LINE_STYLE LOCK / UNLOCK（工廠 + Similar_text）。
+- DAILY FCS 逐筆 LOCK / UNLOCK。
+- 保護 DAILY FCS LOCK 的數量及排程位置。
+- LINE_STYLE LOCK 款式只允許按 DAILY FCS 現有數量扣除 FCS LOCK 數量後重排。
+- 撤回及重新優化時遵守兩層 LOCK 規則。
 
 ### 第五階段：FCS DAILY MANAGEMENT
 
@@ -246,7 +281,9 @@ FCS DAILY MANAGEMENT 與 NEW POAPS 必須共用相同的鎖定及排產規則，
 - 多 GROUP。
 - 同一 STYLE 分配不同 GROUP。
 - 多次選款及重新優化。
-- 撤回、鎖定、解鎖。
+- LINE_STYLE LOCK / UNLOCK。
+- DAILY FCS LOCK / UNLOCK。
+- 撤回、重新優化及數量差異驗證。
 - 人工修改 Fcs_Dialy 後再執行 APS。
 - 驗證已鎖定資料不被覆蓋。
 

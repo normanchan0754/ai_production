@@ -153,6 +153,29 @@ def aps_file_preview(request, pk):
         return redirect("ai_production:aps_file_edit", pk=record.pk)
 
 
+@require_POST
+def aps_file_confirm(request, pk):
+    from .poaps_runner import POAPSRunner
+
+    record = get_object_or_404(APSFile, pk=pk)
+    try:
+        runner = POAPSRunner(record)
+        preview_result = runner.preview()
+        write_result = runner.confirm(preview_result)
+        messages.success(
+            request,
+            "APS CONFIRM 完成："
+            f"工廠 {write_result['factory']}，"
+            f"新增 {write_result['created_rows']:,} 筆，"
+            f"取代舊資料 {write_result['deleted_rows']:,} 筆，"
+            f"排程總數 {write_result['written_qty']:,.6f}。"
+        )
+    except Exception as exc:
+        messages.error(request, f"APS CONFIRM 失敗，資料沒有完成更新：{exc}")
+
+    return redirect("ai_production:aps_file_edit", pk=record.pk)
+
+
 
 @require_POST
 def aps_file_clear_fcs_daily(request, pk):

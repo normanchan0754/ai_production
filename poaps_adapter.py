@@ -78,21 +78,33 @@ class POAPSAdapter:
         if (df["工廠"] == "").any() or (df["MPO"] == "").any():
             raise ValidationError("POUNPLAN 存在工廠或 MPO 空白的資料，已停止排程。")
 
-        # MPO + 工廠是跨 pygen_unplan 重建仍保持不變的訂單識別碼。
-        duplicate_mpo = df.duplicated(subset=["工廠", "MPO"], keep=False)
-        if duplicate_mpo.any():
+        # 訂單識別：工廠 + MPO + 貨期 + 下單日。
+        # 同一 MPO 不同貨期或下單日，必須視為不同排程需求。
+        df["_貨期KEY"] = pd.to_datetime(df["pocrd_date"], errors="coerce").dt.strftime("%Y%m%d").fillna("")
+        df["_下單日KEY"] = pd.to_datetime(df["buy_date"], errors="coerce").dt.strftime("%Y%m%d").fillna("")
+        order_key_columns = ["工廠", "MPO", "_貨期KEY", "_下單日KEY"]
+        duplicate_order = df.duplicated(subset=order_key_columns, keep=False)
+        if duplicate_order.any():
             duplicates = (
-                df.loc[duplicate_mpo, ["工廠", "MPO"]]
+                df.loc[duplicate_order, order_key_columns]
                 .drop_duplicates()
                 .head(10)
-                .apply(lambda row: f"{row['工廠']}|{row['MPO']}", axis=1)
+                .apply(
+                    lambda row: f"{row['工廠']}|{row['MPO']}|{row['_貨期KEY']}|{row['_下單日KEY']}",
+                    axis=1,
+                )
                 .tolist()
             )
             raise ValidationError(
-                "同一工廠存在重複 MPO，無法建立唯一 order_id：" + ", ".join(duplicates)
+                "POUNPLAN 存在重複的工廠 + MPO + 貨期 + 下單日組合："
+                + ", ".join(duplicates)
             )
 
-        df["訂單號"] = df["工廠"] + "|" + df["MPO"]
+        df["訂單號"] = (
+            df["工廠"] + "|" + df["MPO"] + "|"
+            + df["_貨期KEY"] + "|" + df["_下單日KEY"]
+        )
+        df = df.drop(columns=["_貨期KEY", "_下單日KEY"])
         too_long = df["訂單號"].str.len() > 50
         if too_long.any():
             raise ValidationError("order_id 超過 Fcs_Dialy.order_id 的 50 字元限制。")

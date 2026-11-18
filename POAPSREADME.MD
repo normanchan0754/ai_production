@@ -108,14 +108,14 @@ CONFIG SHEET 暫時不接入。
 - 不可清空整個工廠的 Fcs_Dialy；必須保護所有 DAILY FCS LOCK 記錄及 LINE_STYLE LOCK 款式的需求上限。
 - 每次成功更新後，刷新 LINE_STYLE GRID 的 GROUP + STYLE FCS QTY 及相關 LOCK 狀態。
 
-新一輪的開始方式及判斷條件，需在實作前確認，避免使用者誤觸而清空正式排產。
+不得因一般 OPTIMIZE 或 `pygen_unplan()` 清空整個工廠的 Fcs_Dialy。若未來需要開始新排產輪次，必須另訂明確操作及保護 LOCK 記錄的規則，實作前先確認。
 
 ### RETURN 規則
 
 - 只能從 LINE_STYLE GRID 選擇要退回的 GROUP + STYLE。
 - 撤回選中項目的未鎖定排產。
 - 撤回後自動重新優化其他未鎖定款式。
-- 已鎖定 GROUP 的排產完全保留。
+- DAILY FCS LOCK 記錄完全保留；LINE_STYLE LOCK 款式按兩層 LOCK 規則限制可重排數量。
 - 更新 Fcs_Dialy 及 GRID 數量。
 
 ## 05. 兩層 LOCK 規則
@@ -173,7 +173,7 @@ POAPS 有兩種不同層級、不可混為一談的 LOCK：LINE_STYLE LOCK 控�
 5. 優化 Fcs_Dialy。
 6. 保存修改後的結果。
 
-人工修改後可以鎖定，避免下一次 APS 優化時被移動。
+人工修改後可以對指定 Fcs_Dialy 記錄執行 DAILY FCS LOCK，避免下一次 APS 優化時被移動。
 
 此界面亦要支援按 GROUP 管理 Fcs_Dialy：查看、修改及鎖定該 GROUP 的排產。後續可再完善專門的 GROUP FCS DAILY 管理操作。
 
@@ -209,7 +209,7 @@ FCS DAILY MANAGEMENT 與 NEW POAPS 必須共用相同的鎖定及排產規則，
 | 模組／層 | 建議形式 | 責任 |
 |---|---|---|
 | APS Engine | 保留原有形式 | 專注排產計算，暫時維持原呼叫介面 |
-| POAPS Adapter | Class | 讀取 APS FILE、LINE_STYLE、POUNPLANCE，轉換 APS 輸入 |
+| POAPS Adapter | Class | 讀取 APS FILE、LINE_STYLE、PO_UNPLAN，轉換 APS 輸入 |
 | POAPS Service | Class | 協調 OPTIMIZE、RETURN、鎖定及重新優化流程 |
 | FCS Manager | Class | Fcs_Dialy 查詢、保存、修改、退回及鎖定 |
 | Selectors / 查詢 | Function | 單純查詢及統計 |

@@ -1,0 +1,112 @@
+import json
+
+from django.apps import apps
+from django.db import transaction
+from django.http import JsonResponse
+from django.shortcuts import render
+from django.utils import timezone
+from django.views.decorators.http import require_GET, require_POST
+
+
+def _fcs_model():
+    return apps.get_model("pki", "Fcs_Dialy")
+
+
+@require_GET
+def fcs_daily_page(request):
+    FcsDaily = _fcs_model()
+    factories = list(
+        FcsDaily.objects.exclude(fty_text="")
+        .order_by("fty_text").values_list("fty_text", flat=True).distinct()
+    )
+    return render(request, "ai_production/fcs_daily.html", {
+        "factories": factories,
+    })
+
+
+@require_GET
+def fcs_daily_rows_api(request):
+    FcsDaily = _fcs_model()
+    qs = FcsDaily.objects.all()
+    factory = request.GET.get("fty_text", "").strip()
+    group = request.GET.get("group_text", "").strip()
+    style = request.GET.get("style_text", "").strip()
+    date_from = request.GET.get("date_from", "").strip()
+    date_to = request.GET.get("date_to", "").strip()
+
+    if factory:
+        qs = qs.filter(fty_text=factory)
+    if group:
+        qs = qs.filter(group_text=group)
+    if style:
+        qs = qs.filter(style_text__icontains=style)
+    if date_from:
+        qs = qs.filter(prod_date__gte=date_from)
+    if date_to:
+        qs = qs.filter(prod_date__lte=date_to)
+
+    qs = qs.order_by("fty_text", "group_text", "prod_date", "sequence", "id")
+    total = qs.count()
+    rows = list(qs.values(
+        "id", "fty_text", "group_text", "style_text", "Similar_text",
+        "prod_date", "sequence", "qty_int", "quantity_int", "aps_qty_int",
+        "order_id", "locked_bool", "locked_at", "locked_by",
+    )[:2000])
+
+    for row in rows:
+        if row["prod_date"]:
+            row["prod_date"] = row["prod_date"].isoformat()
+        if row["locked_at"]:
+            row["locked_at"] = row["locked_at"].isoformat()
+
+    groups = []
+    if factory:
+        groups = list(
+            FcsDaily.objects.filter(fty_text=factory)
+            .exclude(group_text="").order_by("group_text")
+            .values_list("group_text", flat=True).distinct()
+        )
+    return JsonResponse({
+        "rows": rows,
+        "total": total,
+        "truncated": total > len(rows),
+        "groups": groups,
+    }, json_dumps_params={"ensure_ascii": False})
+
+
+@require_POST
+def fcs_daily_lock_api(request):
+    try:
+        payload = json.loads(request.body or "{}")
+        row_id = int(payload.get("id"))
+        locked = payload.get("locked_bool")
+        if not isinstance(locked, bool):
+            raise ValueError("locked_bool must be boolean")
+        factory = str(payload.get("fty_text") or "").strip()
+        if not factory:
+            raise ValueError("factory is required")
+    except (TypeError, ValueError, json.JSONDecodeError) as exc:
+        return JsonResponse({"ok": False, "error": f"參數錯誤：{exc}"}, status=400)
+
+    FcsDaily = _fcs_model()
+    with transaction.atomic():
+        row = FcsDaily.objects.select_for_update().filter(
+            pk=row_id, fty_text=factory
+        ).first()
+        if row is None:
+            return JsonResponse({"ok": False, "error": "找不到這筆 FCS DAILY 記錄。"}, status=404)
+
+        row.locked_bool = locked
+        row.locked_at = timezone.now() if locked else None
+        row.locked_by = (
+            request.user.get_username() if locked and request.user.is_authenticated else ""
+        )
+        row.save(update_fields=["locked_bool", "locked_at", "locked_by"])
+
+    return JsonResponse({
+        "ok": True,
+        "id": row.pk,
+        "locked_bool": row.locked_bool,
+        "locked_at": row.locked_at.isoformat() if row.locked_at else None,
+        "locked_by": row.locked_by,
+    }, json_dumps_params={"ensure_ascii": False})

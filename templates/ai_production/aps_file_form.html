@@ -58,6 +58,16 @@
 <div class="d-flex justify-content-between align-items-end gap-3 mb-4">
   <div><div class="small text-primary fw-bold text-uppercase mb-1">APS Configuration</div><h3 class="fw-bold mb-1">{% if is_create %}新增 APS FILE{% else %}{{ record.plan_text }}{% endif %}</h3><div class="text-secondary">維護 APS_FILE 的基本資料及排程參數。</div></div>
   <div class="d-flex gap-2">
+    {% if not is_create %}
+      <form method="post" action="{% url 'ai_production:aps_file_clear_fcs_daily' record.pk %}" class="m-0"
+            onsubmit="return confirm('確定清除工廠 {{ record.fty_text|escapejs }} 所有未 LOCK 的 FCS DAILY？所有季別都會清除，LOCK 記錄會保留。此操作無法復原。');">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-danger" title="清除 FCS DAILY" aria-label="清除 FCS DAILY">
+          <span class="visually-hidden">清除 FCS DAILY</span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h10M6 4V2h4v2m-6 0 1 10h6l1-10M7 7v4m2-4v4"/></svg>
+        </button>
+      </form>
+    {% endif %}
     <a href="{% url 'ai_production:aps_file_list' %}" class="btn btn-outline-secondary" title="返回列表" aria-label="返回列表"><span class="visually-hidden">返回列表</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5M5 8h9"/></svg></a>
   </div>
 </div>

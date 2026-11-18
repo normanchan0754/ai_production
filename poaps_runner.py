@@ -156,14 +156,15 @@ class POAPSRunner:
         check_season = check["季節"].fillna("").astype(str).str.strip()
 
         check.loc[blank_mask & check_factory.eq(""), "工廠"] = factory
-        check.loc[blank_mask, "季節"] = ""
+        check_season = check["季節"].fillna("").astype(str).str.strip()
+        check.loc[check_season.eq(""), "季節"] = "PKI"
 
         check_factory = check["工廠"].fillna("").astype(str).str.strip()
         check_season = check["季節"].fillna("").astype(str).str.strip()
         if not check_factory.eq(factory).all():
             raise ValidationError("DAILY 輸出包含其他工廠資料，停止寫入。")
-        non_blank_rows = ~blank_mask
-        if not check_season.loc[non_blank_rows].isin(seasons).all():
+        invalid_seasons = ~check_season.isin([*seasons, "PKI"])
+        if invalid_seasons.any():
             raise ValidationError("DAILY 輸出包含 APS FILE 未選取的季別，停止寫入。")
 
         # LOCK 合併尚未完成前，禁止寫入，以免重複排入已鎖定數量。
@@ -199,17 +200,13 @@ class POAPSRunner:
             group_text = str(self._value(row["班組"], "") or "").strip()
             style_text = str(self._value(row["款號"], "") or "").strip()
             buy_text = str(self._value(row["BUY"], "") or "").strip()
-            season_text = str(self._value(row["季節"], "") or "").strip()
+            season_text = str(self._value(row["季節"], "") or "").strip() or "PKI"
             mpo_text = str(self._value(row["MPO"], "") or "").strip()
-            # BLANK 是空檔產能列，寫入目前工廠，季別保持空白。
-            is_blank_style = style_text.upper() == "BLANK"
-            if is_blank_style:
-                season_text = ""
-            if not style_text or (not season_text and not is_blank_style):
+            if not style_text:
                 raise ValidationError(
-                    f"DAILY 第 {index + 1} 筆的款號或季別空白，停止寫入。"
+                    f"DAILY 第 {index + 1} 筆的款號空白，停止寫入。"
                 )
-            customer_text = str(self._value(row.get("客戶"), "") or "").strip()
+            customer_text = str(self._value(row.get("客戶"), "") or "").strip() or "PKI"
             if (
                 len(group_text) > 10
                 or len(style_text) > 30

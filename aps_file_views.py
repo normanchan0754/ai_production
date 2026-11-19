@@ -89,17 +89,20 @@ def aps_file_edit(request, pk):
         )
     }
     hours_per_day = float(record.hours_per_day_int or 0)
+    ie_by_similar = dict(
+        StyleSchedulingSetting.objects.filter(
+            fty_text=record.fty_text,
+            Similar_text__in=[item.Similar_text for item in line_style_rows],
+        ).values_list("Similar_text", "IE")
+    )
     for line_style in line_style_rows:
         line_style.pounplan_unplan_qty = pounplan_qty_map.get(line_style.Similar_text, 0) or 0
         line_style.groups_text = ", ".join(groups_by_similar.get(line_style.Similar_text, []))
         fcs_values = scheduled_map.get((line_style.Similar_text, line_style.line_name), {})
         line_style.scheduled_qty = fcs_values.get("qty", 0) or 0
         line_style.fob_unit = fcs_values.get("fob_unit", 0) or 0
-        setting = StyleSchedulingSetting.objects.filter(
-            fty_text=record.fty_text,
-            Similar_text=line_style.Similar_text,
-        ).first()
-        ie_value = float(setting.IE or 0) if setting else 0
+        ie_raw = ie_by_similar.get(line_style.Similar_text)
+        ie_value = float(ie_raw or 0)
         ie_rate = float(line_style.ie_rate or 0) / 100
         line_style.ie_capacity = (
             ie_rate * 25 * 8 * 3600 / ie_value if ie_value > 0 else 0

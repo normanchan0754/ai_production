@@ -428,3 +428,30 @@ def aps_file_update_line(request, pk):
             f"未找到班組的 LINE_STYLE {unmatched_line_count:,} 筆。"
         ),
     }, json_dumps_params={"ensure_ascii": False})
+
+
+
+@require_POST
+def aps_file_update_sewing(request, pk):
+    from django.core.exceptions import ValidationError
+    from django.http import JsonResponse
+    from .sewing_service import update_sewing_sheet
+
+    record = get_object_or_404(APSFile, pk=pk)
+    try:
+        result = update_sewing_sheet(record)
+    except ValidationError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    except Exception as exc:
+        return JsonResponse({"error": f"更新 Sewing 失敗：{exc}"}, status=500)
+
+    return JsonResponse({
+        "ok": True,
+        "message": (
+            f"Sewing 已更新：工廠 {record.fty_text}，"
+            f"共 {result['rows']:,} 筆，"
+            f"安排數合計 {result['quantity']:,.6f}，"
+            f"換款記錄 {result['switch_rows']:,} 筆。"
+        ),
+        **result,
+    }, json_dumps_params={"ensure_ascii": False})

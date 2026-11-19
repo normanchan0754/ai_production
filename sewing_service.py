@@ -117,6 +117,19 @@ def build_sewing_dataframe(aps_file):
     df["switch_type"] = df["switch_type"].fillna("").astype(str).str.strip().str.upper()
     df.loc[~df["is_switch_record"], "switch_type"] = ""
 
+    invalid_switch = df["is_switch_record"] & ~df["switch_type"].isin(["NEW", "CO"])
+    if invalid_switch.any():
+        examples = df.loc[invalid_switch, ["班組", "款號", "date", "switch_type"]].head(5)
+        details = "; ".join(
+            f"{row.班組}/{row.款號}/{row.date.date()}: {row.switch_type or '(空白)'}"
+            for row in examples.itertuples()
+        )
+        raise ValidationError(f"Fcs_Dialy 換款記錄缺少有效 NEW/CO 類型：{details}")
+
+    invalid_switch_hours = df["is_switch_record"] & (df["hours_used"] <= 0)
+    if invalid_switch_hours.any():
+        raise ValidationError("Fcs_Dialy 存在 hours_used 不大於 0 的換款記錄，不能正確產生 Sewing。")
+
     # 原 DAILY 的 start_hour 不存入 Fcs_Dialy；按同班組、同日期的
     # sequence 累計 hours_used 還原，保持原來的先後次序。
     df = df.sort_values(
@@ -154,6 +167,8 @@ def build_sewing_dataframe(aps_file):
         [np.datetime64(value, "D") for value in holidays],
         dtype="datetime64[D]",
     ) if holidays else np.array([], dtype="datetime64[D]")
+    if len(holidays_np):
+        holidays_np = np.unique(holidays_np)
 
     date_values = df["date"].to_numpy(dtype="datetime64[D]")
     valid_dates = ~np.isnat(date_values)

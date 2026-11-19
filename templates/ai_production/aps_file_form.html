@@ -89,9 +89,6 @@
   <div class="ap-card p-4 mb-3">
       <button class="btn btn-link p-0 text-decoration-none text-dark fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#apsSection01" aria-expanded="false" aria-controls="apsSection01">01　基本資料　<span class="text-secondary small">＋／－</span></button>
     <div class="collapse" id="apsSection01">
-    <div class="collapse" id="apsSection03">
-    <div class="collapse" id="apsSection04">
-    <div class="collapse" id="apsSection05">
     <div class="row g-3">
       <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.plan_text %}</div>
       <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.fty_text %}</div>
@@ -151,8 +148,8 @@
             </button>
         </div>
       {% endif %}
-    <div class="collapse" id="apsSection02">
     </div>
+    <div class="collapse" id="apsSection02">
     <div class="row g-3 align-items-center">
       <div class="col-md-4">
         <div class="pt-2">
@@ -181,6 +178,7 @@
   </div>
   <div class="ap-card p-4 mb-3">
       <button class="btn btn-link p-0 text-decoration-none text-dark fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#apsSection03" aria-expanded="false" aria-controls="apsSection03">03　排程日期及工時　<span class="text-secondary small">＋／－</span></button>
+    <div class="collapse" id="apsSection03">
     <div class="row g-3">
       <div class="col-md-3">{% include "ai_production/_aps_field.html" with field=form.planstart_date %}</div>
       <div class="col-md-3">{% include "ai_production/_aps_field.html" with field=form.planend_date %}</div>
@@ -191,6 +189,7 @@
   </div>
   <div class="ap-card p-4 mb-3">
       <button class="btn btn-link p-0 text-decoration-none text-dark fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#apsSection04" aria-expanded="false" aria-controls="apsSection04">04　排程優先級　<span class="text-secondary small">＋／－</span></button>
+    <div class="collapse" id="apsSection04">
     <div class="row g-3">
       <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.priority_crd_int %}</div>
       <div class="col-md-4">
@@ -237,6 +236,7 @@
   </div>
   <div class="ap-card p-4 mb-4">
       <button class="btn btn-link p-0 text-decoration-none text-dark fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#apsSection05" aria-expanded="false" aria-controls="apsSection05">05　排程功能　<span class="text-secondary small">＋／－</span></button>
+    <div class="collapse" id="apsSection05">
     <div class="row g-3">
       <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.updateplan_bool %}</div>
       <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.optimize_bool %}</div>

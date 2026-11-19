@@ -49,7 +49,7 @@ def fcs_daily_rows_api(request):
     total = qs.count()
     rows = list(qs.values(
         "id", "fty_text", "group_text", "style_text", "Similar_text",
-        "prod_date", "sequence", "qty_int", "dailyqty_int",
+        "prod_date", "sequence", "qty_int",
         "order_id", "locked_bool", "locked_at", "locked_by",
     )[:2000])
 

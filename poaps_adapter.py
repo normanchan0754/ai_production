@@ -59,7 +59,7 @@ class POAPSAdapter:
 
         rows = list(qs.values(
             "style_text", "buy_text", "customer_text", "season_text",
-            "crdmon_text", "pocrd_date", "unplanqty_int", "dailyqty_int",
+            "crdmon_text", "pocrd_date", "unplanqty_int",
             "lt_text", "ierate_float", "poqty_int", "planqty_int",
             "fty_text", "mpo_text", "Similar_text", "Material_date",
             "MaterialPO_date", "upplanamt_float", "fobamt_float",
@@ -152,7 +152,6 @@ class POAPSAdapter:
             "crdmon_text": "交期年月",
             "pocrd_date": "最新交期",
             "unplanqty_int": "未排件数",
-            "dailyqty_int": "目標數",
             "lt_text": "天數",
             "ierate_float": "效率",
             "poqty_int": "件數",

@@ -28,7 +28,6 @@ urlpatterns = [
     path("aps-files/<int:pk>/update-pounplan/", views.aps_file_update_pounplan, name="aps_file_update_pounplan"),
     path("aps-files/<int:pk>/preview/", views.aps_file_preview, name="aps_file_preview"),
     path("aps-files/<int:pk>/confirm/", views.aps_file_confirm, name="aps_file_confirm"),
-    path("aps-files/<int:pk>/clear-fcs-daily/", views.aps_file_clear_fcs_daily, name="aps_file_clear_fcs_daily"),
     path("aps-files/<int:pk>/update-capacities/", views.aps_file_update_capacities, name="aps_file_update_capacities"),
     path("aps-files/<int:pk>/update-holiday/", views.aps_file_update_holiday, name="aps_file_update_holiday"),
     path("aps-files/<int:pk>/update-line/", views.aps_file_update_line, name="aps_file_update_line"),

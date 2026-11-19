@@ -5,7 +5,7 @@ from django.apps import apps
 from django.views.decorators.http import require_POST
 
 from .forms import APSFileForm, APSFile
-from .models import ProductionLineStyle
+from .models import ProductionLineStyle, StyleSchedulingSetting
 
 
 def aps_file_list(request):

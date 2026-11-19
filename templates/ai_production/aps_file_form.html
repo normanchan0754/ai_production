@@ -59,6 +59,10 @@
   <div><div class="small text-primary fw-bold text-uppercase mb-1">APS Configuration</div><h3 class="fw-bold mb-1">{% if is_create %}新增 APS FILE{% else %}{{ record.plan_text }}{% endif %}</h3><div class="text-secondary">維護 APS_FILE 的基本資料及排程參數。</div></div>
   <div class="d-flex gap-2">
     {% if not is_create %}
+      <button id="updateSewingButton" class="btn btn-outline-primary" type="button"
+              title="UPDATE SEWING" aria-label="UPDATE SEWING">
+        UPDATE SEWING
+      </button>
       <form method="post" action="{% url 'ai_production:aps_file_preview' record.pk %}" class="m-0">
         {% csrf_token %}
         <button type="submit" class="btn btn-outline-success" title="執行 APS PREVIEW（只計算，不寫入 FCS DAILY）">
@@ -427,6 +431,41 @@
       button.disabled = false;
     }
   });
+
+  const updateSewingButton = document.getElementById("updateSewingButton");
+  if (updateSewingButton) {
+    updateSewingButton.addEventListener("click", async function () {
+      if (!window.confirm("確定從 Fcs_Dialy 重新產生 Sewing，並取代 APS FILE 內原有的 Sewing SHEET？其他工作表不會更新。")) return;
+      const button = this;
+      const progressOverlay = document.getElementById("capacitiesProgressOverlay");
+      const progressTitle = document.getElementById("capacitiesProgressTitle");
+      const progressMessage = document.getElementById("capacitiesProgressMessage");
+      const originalTitle = progressTitle.textContent;
+      const originalMessage = progressMessage.textContent;
+      button.disabled = true;
+      document.body.setAttribute("aria-busy", "true");
+      progressTitle.textContent = "正在更新 Sewing";
+      progressMessage.textContent = "正在讀取 Fcs_Dialy、合併連續工作日並寫入 Excel，請勿操作。";
+      progressOverlay.hidden = false;
+      try {
+        const response = await fetch("{% url 'ai_production:aps_file_update_sewing' record.pk %}", {
+          method: "POST",
+          headers: {"X-CSRFToken": csrfToken}
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "更新 Sewing 失敗");
+        window.alert(result.message);
+      } catch (error) {
+        window.alert(error.message);
+      } finally {
+        progressOverlay.hidden = true;
+        document.body.removeAttribute("aria-busy");
+        progressTitle.textContent = originalTitle;
+        progressMessage.textContent = originalMessage;
+        button.disabled = false;
+      }
+    });
+  }
 
   const updateHolidayButton = document.getElementById("updateHolidayButton");
   updateHolidayButton.addEventListener("click", async function () {

@@ -1,4 +1,5 @@
 {% extends "ai_production/base.html" %}
+{% load humanize %}
 {% block title %}{% if is_create %}新增{% else %}編輯{% endif %} APS FILE | AI PRODUCTION{% endblock %}
 {% block breadcrumb %}<a class="text-decoration-none text-secondary" href="{% url 'ai_production:aps_file_list' %}">APS FILE</a> / {% if is_create %}新增{% else %}編輯{% endif %}{% endblock %}
 {% block extra_head %}
@@ -302,14 +303,14 @@
               <td>{{ item.groups_text }}</td>
               <td class="text-end">{{ item.pounplan_unplan_qty }}</td>
               <td>{{ item.style_available_date|date:"Y-m-d"|default:"" }}</td>
-              <td class="text-end">{{ item.capacity_per_hour|floatformat:1 }}</td>
-              <td class="text-end">{{ item.capacity_per_day }}</td>
-              <td class="text-end">{{ item.capacity_per_dayOT }}</td>
-              <td class="text-end">{{ item.ie_rate|floatformat:2 }}</td>
-              <td class="text-end">{{ item.ie_capacity|floatformat:1 }}</td>
-              <td class="text-end">{{ item.scheduled_qty|floatformat:0 }}</td>
-              <td class="text-end">{{ item.day_fob|floatformat:2 }}</td>
-              <td class="text-end">{{ item.mon_fob|floatformat:2 }}</td>
+              <td class="text-end">{{ item.capacity_per_hour|floatformat:0|intcomma }}</td>
+              <td class="text-end">{{ item.capacity_per_day|floatformat:0|intcomma }}</td>
+              <td class="text-end">{{ item.capacity_per_dayOT|floatformat:0|intcomma }}</td>
+              <td class="text-end">{{ item.ie_rate|floatformat:0|intcomma }}%</td>
+              <td class="text-end">{{ item.ie_capacity|floatformat:0|intcomma }}</td>
+              <td class="text-end">{{ item.scheduled_qty|floatformat:0|intcomma }}</td>
+              <td class="text-end">{{ item.day_fob|floatformat:0|intcomma }}</td>
+              <td class="text-end">{{ item.mon_fob|floatformat:0|intcomma }}</td>
               <td class="text-end">{{ item.switch_time }}</td>
               <td class="text-end">{{ item.LINE_PRIORITY }}</td>
               <td>{% if item.optimize %}<span class="text-success fw-semibold">是</span>{% else %}<span class="text-secondary">否</span>{% endif %}</td>

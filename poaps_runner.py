@@ -258,8 +258,8 @@ class POAPSRunner:
                 )[:50],
                 target_fob=self._nullable_float_value(row.get("目標FOB")),
                 unplanned_fob=self._nullable_float_value(row.get("未排FOB")),
-                order_fob=self._nullable_float_value(row.get("訂單FOB")),
-                fob_unit=self._nullable_float_value(row.get("FOBUNIT")),
+                # 暫時只寫入統一保留欄位；舊欄位 order_fob、fob_unit 暫不寫值，
+                # 待完成報表與 SEWING 核對後再決定是否刪除。
                 fob_float=self._float_value(row.get("FOBUNIT")),
                 fobamt_float=self._float_value(row.get("訂單FOB")),
                 hours_used=self._float_value(row.get("hours_used")),

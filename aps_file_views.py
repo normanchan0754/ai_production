@@ -1,6 +1,6 @@
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
-from django.db.models import Sum
+from django.db.models import Sum, Max
 from django.apps import apps
 from django.views.decorators.http import require_POST
 
@@ -69,9 +69,44 @@ def aps_file_edit(request, pk):
     for similar, line_name in line_style_rows.values_list("Similar_text", "line_name").distinct().order_by("line_name"):
         if similar and line_name:
             groups_by_similar.setdefault(similar, []).append(line_name)
+
+    # FCS DAILY：按工廠、同款、班組統計實際排產數量，並取得 FOB UNIT。
+    Fcs_Dialy = apps.get_model("pki", "Fcs_Dialy")
+    fcs_daily_rows = Fcs_Dialy.objects.filter(
+        fty_text=record.fty_text,
+        prod_date__isnull=False,
+    )
+    if season_list:
+        fcs_daily_rows = fcs_daily_rows.filter(season_text__in=season_list)
+    scheduled_map = {
+        (item["Similar_text"], item["group_text"]): {
+            "qty": item["total_qty"] or 0,
+            "fob_unit": item["fob_unit"] or 0,
+        }
+        for item in fcs_daily_rows.values("Similar_text", "group_text").annotate(
+            total_qty=Sum("qty_int"),
+            fob_unit=Max("fob_float"),
+        )
+    }
+    hours_per_day = float(record.hours_per_day_int or 0)
     for line_style in line_style_rows:
         line_style.pounplan_unplan_qty = pounplan_qty_map.get(line_style.Similar_text, 0) or 0
         line_style.groups_text = ", ".join(groups_by_similar.get(line_style.Similar_text, []))
+        fcs_values = scheduled_map.get((line_style.Similar_text, line_style.line_name), {})
+        line_style.scheduled_qty = fcs_values.get("qty", 0) or 0
+        line_style.fob_unit = fcs_values.get("fob_unit", 0) or 0
+        setting = StyleSchedulingSetting.objects.filter(
+            fty_text=record.fty_text,
+            Similar_text=line_style.Similar_text,
+        ).first()
+        ie_value = float(setting.IE or 0) if setting else 0
+        ie_rate = float(line_style.ie_rate or 0) / 100
+        line_style.ie_capacity = (
+            ie_rate * 25 * 8 * 3600 / ie_value if ie_value > 0 else 0
+        )
+        hourly_qty = ie_rate * 3600 / ie_value if ie_value > 0 else 0
+        line_style.day_fob = hourly_qty * hours_per_day * line_style.fob_unit
+        line_style.mon_fob = line_style.day_fob * 25
 
     return render(request, "ai_production/aps_file_form.html", {
         "form": form,

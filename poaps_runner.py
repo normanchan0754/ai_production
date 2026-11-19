@@ -134,7 +134,7 @@ class POAPSRunner:
 
         required_columns = {
             "date", "班組", "款號", "BUY", "客戶", "季節", "工廠",
-            "MPO", "同款", "quantity",
+            "MPO", "同款", "quantity", "is_switch_record", "switch_type",
         }
         missing = sorted(required_columns - set(daily_df.columns))
         if missing:
@@ -263,6 +263,11 @@ class POAPSRunner:
                 crd_month=crd_month,
                 hours_used=self._float_value(row.get("hours_used")),
                 switch_time=self._float_value(row.get("switch_time")),
+                is_switch_record=bool(self._value(row.get("is_switch_record"), False)),
+                switch_type=(
+                    str(self._value(row.get("switch_type"), "") or "").strip().upper()
+                    if bool(self._value(row.get("is_switch_record"), False)) else ""
+                ),
                 locked_bool=False,
             ))
 

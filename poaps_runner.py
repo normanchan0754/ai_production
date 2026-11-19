@@ -153,7 +153,6 @@ class POAPSRunner:
         check_style = check["款號"].fillna("").astype(str).str.strip().str.upper()
         blank_mask = check_style.eq("BLANK")
         check_factory = check["工廠"].fillna("").astype(str).str.strip()
-        check_season = check["季節"].fillna("").astype(str).str.strip()
 
         check.loc[blank_mask & check_factory.eq(""), "工廠"] = factory
         check_season = check["季節"].fillna("").astype(str).str.strip()
@@ -218,9 +217,9 @@ class POAPSRunner:
                     f"DAILY 第 {index + 1} 筆的班組、款號、BUY、MPO 或客戶超出 Fcs_Dialy 欄位長度。"
                 )
 
-            # APS 的 DAILY quantity 必須原樣以浮點數保存，不可截斷小數。
+            # APS DAILY quantity 及目標數均保留原始小數。
             quantity = self._float_value(row["quantity"])
-            target_qty = self._float_value(row.get("目標數", 0))
+            daily_target_qty = self._float_value(row.get("目標數", 0))
             sequence = self._int_value(
                 row.get("_allocation_seq", index + 1)
             )
@@ -243,9 +242,8 @@ class POAPSRunner:
                 sequence=sequence,
                 order_id=str(self._value(row.get("order_id"), "") or "")[:50],
                 qty_int=quantity,
-                dailyqty_int=target_qty,
+                dailyqty_int=daily_target_qty,
                 capacity_per_hour=self._float_value(row.get("capacity_per_hour")),
-                target_qty=self._float_value(row.get("目標數")),
                 days=self._float_value(row.get("天數")),
                 efficiency=self._float_value(row.get("效率")),
                 pcs=self._float_value(row.get("件數")),

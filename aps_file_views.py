@@ -338,10 +338,22 @@ def aps_file_update_holiday(request, pk):
 
         keep_vba = os.path.splitext(file_path)[1].lower() == ".xlsm"
         workbook = load_workbook(file_path, keep_vba=keep_vba)
-        if "holiday" not in workbook.sheetnames:
-            return JsonResponse({"error": "文件內找不到 holiday SHEET。"}, status=400)
+        # Excel 工作表名稱大小寫不敏感；兼容 Holiday / HOLIDAY / holiday。
+        holiday_sheet_name = next(
+            (
+                name for name in workbook.sheetnames
+                if str(name).strip().casefold() == "holiday"
+            ),
+            None,
+        )
+        if holiday_sheet_name is None:
+            available_sheets = ", ".join(workbook.sheetnames)
+            workbook.close()
+            return JsonResponse({
+                "error": f"文件內找不到 holiday SHEET。現有 SHEET：{available_sheets}"
+            }, status=400)
 
-        sheet = workbook["holiday"]
+        sheet = workbook[holiday_sheet_name]
         header = sheet.cell(row=1, column=1).value
         if str(header or "").strip() != "Holiday":
             return JsonResponse({

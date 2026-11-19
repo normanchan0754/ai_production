@@ -1842,6 +1842,8 @@ class Fcs_Dialy(models.Model):
     crd_month = models.CharField(max_length=20, blank=True, default='', verbose_name='交期年月')
     hours_used = models.FloatField(default=0, verbose_name='使用工時')
     switch_time = models.FloatField(default=0, verbose_name='換款時間')
+    is_switch_record = models.BooleanField(default=False, verbose_name='是否換款記錄')
+    switch_type = models.CharField(max_length=10, blank=True, default='', verbose_name='換款類型')
 
     # POAPS 鎖定資料
     locked_bool = models.BooleanField(default=False, verbose_name='已鎖定')

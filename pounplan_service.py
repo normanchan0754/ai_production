@@ -232,7 +232,6 @@ def update_pounplan_from_aps_file(aps_file):
             crdmon_text=str(_safe_value(row.get("交期年月"), "") or "")[:8],
             pocrd_date=_safe_date(row.get("最新交期")),
             unplanqty_int=int(_safe_value(row.get("未排件数"), 0) or 0),
-            dailyqty_int=int(_safe_value(row.get("目標數"), 0) or 0),
             lt_text=str(_safe_value(row.get("天數"), "") or "")[:100],
             ierate_float=float(_safe_value(row.get("效率"), 0) or 0),
             poqty_int=int(_safe_value(row.get("件數"), 0) or 0),

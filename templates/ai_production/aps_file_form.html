@@ -286,10 +286,10 @@
           <thead class="table-light">
             <tr>
               <th>工廠</th><th>生產線</th><th class="text-end">工人人數</th>
-              <th>同款</th><th>GROUPS</th><th class="text-end">PO_UNPLAN 數量</th><th>款式可生產日期</th>
-              <th class="text-end">每小時產能</th><th class="text-end">每日產能</th>
-              <th class="text-end">加班後每日產能</th><th class="text-end">IE Rate (%)</th>
-              <th class="text-end">轉款系數</th><th class="text-end">生產優先級</th><th>是否參與優化</th><th>操作</th>
+              <th>同款</th><th>GROUPS</th><th class="text-end">待排數量</th><th>最早預排</th>
+              <th class="text-end">時產能</th><th class="text-end">日產能</th>
+              <th class="text-end">加班產能</th><th class="text-end">IE%</th><th class="text-end">IE 時產能</th><th class="text-end">排產</th><th class="text-end">DAY FOB</th><th class="text-end">MON FOB</th>
+              <th class="text-end">轉款系數</th><th class="text-end">款優先級</th><th>優化</th><th>操作</th>
             </tr>
           </thead>
           <tbody>
@@ -306,6 +306,10 @@
               <td class="text-end">{{ item.capacity_per_day }}</td>
               <td class="text-end">{{ item.capacity_per_dayOT }}</td>
               <td class="text-end">{{ item.ie_rate|floatformat:2 }}</td>
+              <td class="text-end">{{ item.ie_capacity|floatformat:1 }}</td>
+              <td class="text-end">{{ item.scheduled_qty|floatformat:0 }}</td>
+              <td class="text-end">{{ item.day_fob|floatformat:2 }}</td>
+              <td class="text-end">{{ item.mon_fob|floatformat:2 }}</td>
               <td class="text-end">{{ item.switch_time }}</td>
               <td class="text-end">{{ item.LINE_PRIORITY }}</td>
               <td>{% if item.optimize %}<span class="text-success fw-semibold">是</span>{% else %}<span class="text-secondary">否</span>{% endif %}</td>
@@ -321,7 +325,7 @@
               </td>
             </tr>
             {% empty %}
-            <tr><td colspan="15" class="text-center text-secondary py-3">本廠尚無 LINE_STYLE 記錄</td></tr>
+            <tr><td colspan="19" class="text-center text-secondary py-3">本廠尚無 LINE_STYLE 記錄</td></tr>
             {% endfor %}
           </tbody>
         </table>
@@ -551,7 +555,7 @@
       if (!noMatchRow) {
         noMatchRow = document.createElement("tr");
         noMatchRow.className = "line-style-no-match";
-        noMatchRow.innerHTML = '<td colspan="14" class="text-center text-secondary py-3">沒有符合的 STYLE</td>';
+        noMatchRow.innerHTML = '<td colspan="19" class="text-center text-secondary py-3">沒有符合的 STYLE</td>';
         lineTbody.appendChild(noMatchRow);
       }
       noMatchRow.hidden = false;
@@ -570,9 +574,9 @@
   const lineTable = lineStyleGrid.querySelector("table");
   const lineTbody = lineTable.querySelector("tbody");
   const sortableHeaders = lineTable.querySelectorAll("thead th");
-  const numericColumns = new Set([2, 4, 6, 7, 8, 9, 10, 11]);
+  const numericColumns = new Set([2, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
   sortableHeaders.forEach((th, columnIndex) => {
-    if (columnIndex === 13) return; // 操作欄不排序
+    if (columnIndex === 18) return; // 操作欄不排序
     th.style.cursor = "pointer";
     th.title = "點擊排序";
     th.dataset.sortDirection = "";

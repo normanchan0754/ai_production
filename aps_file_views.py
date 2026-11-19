@@ -321,6 +321,58 @@ def aps_file_update_capacities(request, pk):
 
 
 @require_POST
+def aps_file_update_holiday(request, pk):
+    import os
+    from django.http import JsonResponse
+    from django.utils import timezone
+    from openpyxl import load_workbook
+
+    record = get_object_or_404(APSFile, pk=pk)
+    if not record.F_file:
+        return JsonResponse({"error": "APS FILE 尚未附加 Excel 文件。"}, status=400)
+
+    try:
+        file_path = record.F_file.path
+        if not os.path.isfile(file_path):
+            return JsonResponse({"error": "找不到 APS FILE 文件。"}, status=404)
+
+        keep_vba = os.path.splitext(file_path)[1].lower() == ".xlsm"
+        workbook = load_workbook(file_path, keep_vba=keep_vba)
+        if "holiday" not in workbook.sheetnames:
+            return JsonResponse({"error": "文件內找不到 holiday SHEET。"}, status=400)
+
+        sheet = workbook["holiday"]
+        header = sheet.cell(row=1, column=1).value
+        if str(header or "").strip() != "Holiday":
+            return JsonResponse({
+                "error": "holiday SHEET 第一格必須是 Holiday，為避免寫錯欄位已停止更新。"
+            }, status=400)
+
+        Holiday = apps.get_model("pki", "Holiday")
+        today = timezone.localdate()
+        dates = list(
+            Holiday.objects.filter(hdate_date__gt=today)
+            .order_by("-hdate_date")
+            .values_list("hdate_date", flat=True)
+        )
+
+        if sheet.max_row > 1:
+            sheet.delete_rows(2, sheet.max_row - 1)
+        for row_index, holiday_date in enumerate(dates, start=2):
+            sheet.cell(row=row_index, column=1, value=holiday_date)
+
+        workbook.save(file_path)
+        return JsonResponse({
+            "ok": True,
+            "count": len(dates),
+            "message": f"holiday 已更新：只寫入 {today.isoformat()} 之後的假日，共 {len(dates)} 筆。",
+        }, json_dumps_params={"ensure_ascii": False})
+    except Exception as exc:
+        return JsonResponse({"error": f"更新 holiday 失敗：{exc}"}, status=500)
+
+
+
+@require_POST
 def aps_file_update_line(request, pk):
     from django.db import transaction
     from django.http import JsonResponse

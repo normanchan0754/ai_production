@@ -134,7 +134,8 @@ class POAPSRunner:
 
         required_columns = {
             "date", "班組", "款號", "BUY", "客戶", "季節", "工廠",
-            "MPO", "同款", "quantity", "is_switch_record", "switch_type",
+            "MPO", "同款", "配套期", "已排數量", "quantity",
+            "is_switch_record", "switch_type",
         }
         missing = sorted(required_columns - set(daily_df.columns))
         if missing:

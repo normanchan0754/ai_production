@@ -435,28 +435,52 @@
   const updateSewingButton = document.getElementById("updateSewingButton");
   if (updateSewingButton) {
     updateSewingButton.addEventListener("click", async function () {
-      if (!window.confirm("確定從 Fcs_Dialy 重新產生 Sewing，並取代 APS FILE 內原有的 Sewing SHEET？其他工作表不會更新。")) return;
+      if (!window.confirm("確定依序更新 capacities、holiday，再重新產生 Sewing？三個 SHEET 都會寫入目前 APS FILE。")) return;
       const button = this;
       const progressOverlay = document.getElementById("capacitiesProgressOverlay");
       const progressTitle = document.getElementById("capacitiesProgressTitle");
       const progressMessage = document.getElementById("capacitiesProgressMessage");
       const originalTitle = progressTitle.textContent;
       const originalMessage = progressMessage.textContent;
+      const steps = [
+        {
+          title: "正在更新 capacities",
+          message: "正在從 LINE_STYLE MODEL 寫入 capacities…",
+          url: "{% url 'ai_production:aps_file_update_capacities' record.pk %}",
+          fallback: "更新 capacities 失敗"
+        },
+        {
+          title: "正在更新 holiday",
+          message: "正在從 PKI Holiday MODEL 寫入未來假日…",
+          url: "{% url 'ai_production:aps_file_update_holiday' record.pk %}",
+          fallback: "更新 holiday 失敗"
+        },
+        {
+          title: "正在更新 Sewing",
+          message: "正在讀取 Fcs_Dialy、合併連續工作日，並執行原 POAPS 公式及格式化…",
+          url: "{% url 'ai_production:aps_file_update_sewing' record.pk %}",
+          fallback: "更新 Sewing 失敗"
+        }
+      ];
+      const messages = [];
       button.disabled = true;
       document.body.setAttribute("aria-busy", "true");
-      progressTitle.textContent = "正在更新 Sewing";
-      progressMessage.textContent = "正在讀取 Fcs_Dialy、合併連續工作日並寫入 Excel，請勿操作。";
       progressOverlay.hidden = false;
       try {
-        const response = await fetch("{% url 'ai_production:aps_file_update_sewing' record.pk %}", {
-          method: "POST",
-          headers: {"X-CSRFToken": csrfToken}
-        });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "更新 Sewing 失敗");
-        window.alert(result.message);
+        for (const step of steps) {
+          progressTitle.textContent = step.title;
+          progressMessage.textContent = step.message + "請勿操作。";
+          const response = await fetch(step.url, {
+            method: "POST",
+            headers: {"X-CSRFToken": csrfToken}
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || step.fallback);
+          messages.push(result.message);
+        }
+        window.alert(messages.join("\\n"));
       } catch (error) {
-        window.alert(error.message);
+        window.alert(error.message + "\\n流程已停止，請修正問題後重新執行。");
       } finally {
         progressOverlay.hidden = true;
         document.body.removeAttribute("aria-busy");

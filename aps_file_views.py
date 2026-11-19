@@ -65,8 +65,13 @@ def aps_file_edit(request, pk):
                 total=Sum("unplanqty_int")
             ).values_list("Similar_text", "total")
         )
+    groups_by_similar = {}
+    for similar, line_name in line_style_rows.values_list("Similar_text", "line_name").distinct().order_by("line_name"):
+        if similar and line_name:
+            groups_by_similar.setdefault(similar, []).append(line_name)
     for line_style in line_style_rows:
         line_style.pounplan_unplan_qty = pounplan_qty_map.get(line_style.Similar_text, 0) or 0
+        line_style.groups_text = ", ".join(groups_by_similar.get(line_style.Similar_text, []))
 
     return render(request, "ai_production/aps_file_form.html", {
         "form": form,

@@ -107,7 +107,8 @@ def aps_file_edit(request, pk):
         line_style.ie_capacity = (
             ie_rate * 25 * 8 * 3600 / ie_value if ie_value > 0 else 0
         )
-        hourly_qty = ie_rate * 3600 / ie_value if ie_value > 0 else 0
+        # DAY FOB 使用 KEY IN 的時產能，不按 IE 推算。
+        hourly_qty = float(line_style.capacity_per_hour or 0)
         line_style.day_fob = hourly_qty * hours_per_day * line_style.fob_unit
         line_style.mon_fob = line_style.day_fob * 25
 

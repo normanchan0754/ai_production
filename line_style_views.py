@@ -216,6 +216,11 @@ def line_style_styles_api(request):
         new_group_map.setdefault(similar, []).append(group)
     configured_styles = set()
     configured_styles = set(ProductionLineStyle.objects.filter(fty_text=factory, Similar_text__in=values).values_list("Similar_text", flat=True))
+    groups_by_similar = {}
+    for similar, line_name in ProductionLineStyle.objects.filter(
+        fty_text=factory, Similar_text__in=values
+    ).exclude(line_name="").values_list("Similar_text", "line_name").distinct().order_by("line_name"):
+        groups_by_similar.setdefault(similar, []).append(line_name)
     rows = []
     for item in aggregates:
         key = item["Similar_text"]
@@ -227,6 +232,7 @@ def line_style_styles_api(request):
             "Similar_text": key,
             "old_groups": old_groups,
             "new_groups": new_groups,
+            "groups": groups_by_similar.get(key, []),
             "has_line": key in configured_styles,
             "unplan_qty": item["unplan_qty"] or 0,
             "latest_crd": item["latest_crd"].isoformat() if item["latest_crd"] else "",

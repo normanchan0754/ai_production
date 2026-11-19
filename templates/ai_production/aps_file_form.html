@@ -146,17 +146,6 @@
               data-busy-text="正在更新訂單…">
               <span class="visually-hidden">更新訂單</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 5V2l-2 2a6 6 0 1 0 1.5 6"/></svg>
             </button>
-            <button
-              class="btn btn-outline-danger btn-sm"
-              title="清除 FCS_APS" aria-label="清除 FCS_APS"
-              type="submit"
-              formaction="{% url 'ai_production:aps_file_clear_fcs_aps' record.pk %}"
-              formnovalidate
-              data-busy-action
-              data-confirm="確定清除工廠 {{ record.fty_text }} 在 Fcs_Dialy_APS 的全部資料？此操作無法復原。"
-              data-busy-text="正在清除 FCS_APS…">
-              <span class="visually-hidden">清除 FCS_APS</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h10M6 4V2h4v2m-6 0 1 10h6l1-10M7 7v4m2-4v4"/></svg>
-            </button>
         </div>
       {% endif %}
     </div>

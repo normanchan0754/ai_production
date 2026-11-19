@@ -43,9 +43,31 @@ def aps_file_edit(request, pk):
         form = APSFileForm(instance=record)
 
     POUNPLAN = apps.get_model("ai_production", "POUNPLAN")
-    unplan_total = POUNPLAN.objects.filter(fty_text=record.fty_text).aggregate(
-        total=Sum("unplanqty_int")
-    )["total"] or 0
+    pounplan_summary = POUNPLAN.objects.filter(fty_text=record.fty_text).aggregate(
+        total_qty=Sum("poqty_int"),
+        total_fob=Sum("fobamt_float"),
+        planned_qty=Sum("planqty_int"),
+        unplanned_qty=Sum("unplanqty_int"),
+        unplanned_fob=Sum("upplanamt_float"),
+    )
+    total_qty = pounplan_summary["total_qty"] or 0
+    total_fob = pounplan_summary["total_fob"] or 0
+    planned_qty = pounplan_summary["planned_qty"] or 0
+    unplan_total = pounplan_summary["unplanned_qty"] or 0
+    unplanned_fob = pounplan_summary["unplanned_fob"] or 0
+    plan_summary = [
+        ("總數量", total_qty),
+        ("總FOB", total_fob),
+        ("季節數", season_count),
+        ("已排數量", planned_qty),
+        ("已排FOB", total_fob - unplanned_fob),
+        ("未排數量", unplan_total),
+        ("未排FOB", unplanned_fob),
+    ]
+    plan_summary = [
+        {"label": label, "value": f"{float(value or 0):,.0f}"}
+        for label, value in plan_summary
+    ]
     line_style_rows = (
         ProductionLineStyle.objects.filter(fty_text=record.fty_text)
         .select_related("style")
@@ -132,6 +154,7 @@ def aps_file_edit(request, pk):
         "form": form,
         "record": record,
         "unplan_total": unplan_total,
+        "plan_summary": plan_summary,
         "season_count": season_count,
         "line_style_rows": line_style_rows,
         "pounplan_qty_map": pounplan_qty_map,

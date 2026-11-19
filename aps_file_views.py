@@ -257,32 +257,6 @@ def aps_file_confirm(request, pk):
 
 
 @require_POST
-def aps_file_clear_fcs_daily(request, pk):
-    from django.db import transaction
-
-    record = get_object_or_404(APSFile, pk=pk)
-    factory = (record.fty_text or "").strip()
-    if not factory:
-        messages.error(request, "APS FILE 尚未選擇工廠，無法清除 FCS DAILY。")
-        return redirect("ai_production:aps_file_edit", pk=record.pk)
-
-    Fcs_Dialy = apps.get_model("pki", "Fcs_Dialy")
-    with transaction.atomic():
-        qs = Fcs_Dialy.objects.select_for_update().filter(
-            fty_text=factory,
-            locked_bool=False,
-        )
-        deleted_count = qs.count()
-        qs.delete()
-
-    messages.success(
-        request,
-        f"已清除工廠 {factory} 未鎖定的 FCS DAILY，共 {deleted_count:,} 筆；LOCK 記錄全部保留。",
-    )
-    return redirect("ai_production:aps_file_edit", pk=record.pk)
-
-
-@require_POST
 def aps_file_update_capacities(request, pk):
     import os
     from openpyxl import load_workbook

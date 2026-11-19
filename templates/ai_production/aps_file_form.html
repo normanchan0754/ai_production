@@ -122,120 +122,151 @@
     </div>
   </div>
   <div class="ap-card p-4 mb-3">
-    <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
-      <h6 class="fw-bold mb-0">02　訂單範圍</h6>
-      {% if not is_create %}
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-            <button
-              class="btn btn-outline-primary btn-sm"
-              title="更新訂單" aria-label="更新訂單"
-              type="submit"
-              formaction="{% url 'ai_production:aps_file_update_pounplan' record.pk %}"
-              formnovalidate
-              data-busy-action
-              data-confirm="即將按以下條件重新更新 POUNPLAN：
-
-工廠：{{ record.fty_text|default:'未設定' }}
-季節：{{ record.season_text|default:'未設定' }}
-排程開始日：{{ record.planstart_date|date:'Y-m-d'|default:'未設定' }}
-訂單最晚貨期：{{ record.pocrd_last_date|date:'Y-m-d'|default:'未設定' }}
-最晚下單日期：{{ record.buydate_last_date|date:'Y-m-d'|default:'未設定' }}
-
-執行方式：重新計算後，先刪除本工廠 POUNPLAN 全部舊資料，再寫入新結果；不會執行 APS，也不會修改 APS Excel。
-
-確定繼續嗎？"
-              data-busy-text="正在更新訂單…">
-              <span class="visually-hidden">更新訂單</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 5V2l-2 2a6 6 0 1 0 1.5 6"/></svg>
-            </button>
-        </div>
-      {% endif %}
-    </div>
-    <div class="row g-3 align-items-center">
-      <div class="col-md-4">
-        <div class="pt-2">
-          <div class="form-check form-switch mb-0 d-none">
-            {{ form.updatepo_bool }}
-            <label class="visually-hidden" for="{{ form.updatepo_bool.id_for_label }}">{{ form.updatepo_bool.label }}</label>
+    <button class="btn btn-link p-0 text-decoration-none text-dark fw-bold" type="button"
+            data-bs-toggle="collapse" data-bs-target="#apsSettingsGroup"
+            aria-expanded="false" aria-controls="apsSettingsGroup">
+      01–05　基本資料及排程設定　<span class="text-secondary small">＋／－</span>
+    </button>
+  </div>
+  <div class="collapse" id="apsSettingsGroup">
+    <div class="ap-card p-4 mb-3">
+      <h6 class="fw-bold mb-3">01　基本資料</h6>
+      <div class="row g-3">
+        <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.plan_text %}</div>
+        <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.fty_text %}</div>
+        <div class="col-md-4">
+          <div class="mb-3">
+            <label class="form-label" for="seasonDropdown">{{ form.season_text.label }}<span id="seasonSelectedLabel" class="ms-1 text-primary"></span></label>
+            <div class="dropdown">
+              <button class="btn btn-outline-secondary dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" id="seasonDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                <span id="seasonSelectedText">選擇季節</span>
+              </button>
+              <div class="dropdown-menu w-100 p-2 shadow-sm" aria-labelledby="seasonDropdown" style="max-height:260px;overflow-y:auto">
+                {% for choice in form.season_text.field.choices %}
+                  <div class="form-check px-4 py-1">
+                    <input class="form-check-input season-checkbox" type="checkbox" name="{{ form.season_text.html_name }}" value="{{ choice.0 }}" id="id_season_text_{{ forloop.counter0 }}" {% if choice.0 in form.season_text.value %}checked{% endif %}>
+                    <label class="form-check-label w-100" for="id_season_text_{{ forloop.counter0 }}">{{ choice.1 }}</label>
+                  </div>
+                {% empty %}
+                  <div class="small text-secondary p-2">沒有可選擇的季節</div>
+                {% endfor %}
+              </div>
+            </div>
+            {% if form.season_text.help_text %}<div class="form-text">{{ form.season_text.help_text }}</div>{% endif %}
+            {% for error in form.season_text.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
           </div>
+        </div>
+        <div class="col-12">{% include "ai_production/_aps_field.html" with field=form.memo_text %}</div>
+      </div>
+    </div>
+      <div class="ap-card p-4 mb-3">
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+          <h6 class="fw-bold mb-0">02　訂單範圍</h6>
           {% if not is_create %}
-            <div class="small text-secondary mb-2">
-              <div><strong>UNPLAN SUMMARY</strong></div>
-              <div>季節數：{{ season_count|default:0 }}</div>
-              <div>未排數：{{ unplan_total|default:0 }}</div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <button
+                  class="btn btn-outline-primary btn-sm"
+                  title="更新訂單" aria-label="更新訂單"
+                  type="submit"
+                  formaction="{% url 'ai_production:aps_file_update_pounplan' record.pk %}"
+                  formnovalidate
+                  data-busy-action
+                  data-confirm="即將按以下條件重新更新 POUNPLAN：
+    
+    工廠：{{ record.fty_text|default:'未設定' }}
+    季節：{{ record.season_text|default:'未設定' }}
+    排程開始日：{{ record.planstart_date|date:'Y-m-d'|default:'未設定' }}
+    訂單最晚貨期：{{ record.pocrd_last_date|date:'Y-m-d'|default:'未設定' }}
+    最晚下單日期：{{ record.buydate_last_date|date:'Y-m-d'|default:'未設定' }}
+    
+    執行方式：重新計算後，先刪除本工廠 POUNPLAN 全部舊資料，再寫入新結果；不會執行 APS，也不會修改 APS Excel。
+    
+    確定繼續嗎？"
+                  data-busy-text="正在更新訂單…">
+                  <span class="visually-hidden">更新訂單</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 5V2l-2 2a6 6 0 1 0 1.5 6"/></svg>
+                </button>
             </div>
           {% endif %}
         </div>
-        {% for error in form.updatepo_bool.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+        <div class="row g-3 align-items-center">
+          <div class="col-md-4">
+            <div class="pt-2">
+              <div class="form-check form-switch mb-0 d-none">
+                {{ form.updatepo_bool }}
+                <label class="visually-hidden" for="{{ form.updatepo_bool.id_for_label }}">{{ form.updatepo_bool.label }}</label>
+              </div>
+              {% if not is_create %}
+                <div class="small text-secondary mb-2">
+                  <div><strong>UNPLAN SUMMARY</strong></div>
+                  <div>季節數：{{ season_count|default:0 }}</div>
+                  <div>未排數：{{ unplan_total|default:0 }}</div>
+                </div>
+              {% endif %}
+            </div>
+            {% for error in form.updatepo_bool.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+        </div>
+        <div class="row g-3 mt-1">
+          <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.only_style_text %}</div>
+          <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.minqty_int %}</div>
+          <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.pocrd_last_date %}</div>
+          <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.buydate_last_date %}</div>
+        </div>
       </div>
-    </div>
-    <div class="row g-3 mt-1">
-      <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.only_style_text %}</div>
-      <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.minqty_int %}</div>
-      <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.pocrd_last_date %}</div>
-      <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.buydate_last_date %}</div>
-    </div>
-  </div>
-  <div class="ap-card p-4 mb-3">
+    <div class="ap-card p-4 mb-3">
       <h6 class="fw-bold mb-3">03　排程日期及工時</h6>
-    <div class="row g-3">
-      <div class="col-md-3">{% include "ai_production/_aps_field.html" with field=form.planstart_date %}</div>
-      <div class="col-md-3">{% include "ai_production/_aps_field.html" with field=form.planend_date %}</div>
-      <div class="col-md-3">{% include "ai_production/_aps_field.html" with field=form.hours_per_day_int %}</div>
-      <div class="col-md-3">{% include "ai_production/_aps_field.html" with field=form.pre_leadtime_int %}</div>
+      <div class="row g-3">
+        <div class="col-md-3">{% include "ai_production/_aps_field.html" with field=form.planstart_date %}</div>
+        <div class="col-md-3">{% include "ai_production/_aps_field.html" with field=form.planend_date %}</div>
+        <div class="col-md-3">{% include "ai_production/_aps_field.html" with field=form.hours_per_day_int %}</div>
+        <div class="col-md-3">{% include "ai_production/_aps_field.html" with field=form.pre_leadtime_int %}</div>
+      </div>
     </div>
-  </div>
-  <div class="ap-card p-4 mb-3">
+    <div class="ap-card p-4 mb-3">
       <h6 class="fw-bold mb-3">04　排程優先級</h6>
-    <div class="row g-3">
-      <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.priority_crd_int %}</div>
-      <div class="col-md-4">
-        <div class="mb-3">
-          <label class="form-label d-block">{{ form.ascending_int.label }}</label>
-          <div class="d-flex flex-wrap gap-3">
-            {% for radio in form.ascending_int %}
-              <div class="form-check form-check-inline">
-                {{ radio.tag }}<label class="form-check-label ms-1" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
-              </div>
-            {% endfor %}
+      <div class="row g-3">
+        <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.priority_crd_int %}</div>
+        <div class="col-md-4">
+          <div class="mb-3">
+            <label class="form-label d-block">{{ form.ascending_int.label }}</label>
+            <div class="d-flex flex-wrap gap-3">
+              {% for radio in form.ascending_int %}
+                <div class="form-check form-check-inline">{{ radio.tag }}<label class="form-check-label ms-1" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
+              {% endfor %}
+            </div>
+            {% for error in form.ascending_int.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
           </div>
-          {% for error in form.ascending_int.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="col-md-4">
+          <div class="mb-3">
+            <label class="form-label d-block">{{ form.material_priority_int.label }}</label>
+            <div class="d-flex flex-wrap gap-3">
+              {% for radio in form.material_priority_int %}
+                <div class="form-check form-check-inline">{{ radio.tag }}<label class="form-check-label ms-1" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
+              {% endfor %}
+            </div>
+            {% for error in form.material_priority_int.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="mb-3">
+            <label class="form-label d-block">{{ form.lineselect_int.label }}</label>
+            <div class="d-flex flex-wrap gap-3">
+              {% for radio in form.lineselect_int %}
+                <div class="form-check form-check-inline">{{ radio.tag }}<label class="form-check-label ms-1" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
+              {% endfor %}
+            </div>
+            {% for error in form.lineselect_int.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
         </div>
       </div>
-      <div class="col-md-4">
-        <div class="mb-3">
-          <label class="form-label d-block">{{ form.material_priority_int.label }}</label>
-          <div class="d-flex flex-wrap gap-3">
-            {% for radio in form.material_priority_int %}
-              <div class="form-check form-check-inline">
-                {{ radio.tag }}<label class="form-check-label ms-1" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
-              </div>
-            {% endfor %}
-          </div>
-          {% for error in form.material_priority_int.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
-        </div>
-      </div>
-      <div class="col-md-4">
-        <div class="mb-3">
-          <label class="form-label d-block">{{ form.lineselect_int.label }}</label>
-          <div class="d-flex flex-wrap gap-3">
-            {% for radio in form.lineselect_int %}
-              <div class="form-check form-check-inline">
-                {{ radio.tag }}<label class="form-check-label ms-1" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
-              </div>
-            {% endfor %}
-          </div>
-          {% for error in form.lineselect_int.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
-        </div>
-      </div>
-  </div>
     </div>
-  </div>
-  <div class="ap-card p-4 mb-4">
+    <div class="ap-card p-4 mb-4">
       <h6 class="fw-bold mb-3">05　排程功能</h6>
-    <div class="row g-3">
-      <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.updateplan_bool %}</div>
-      <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.optimize_bool %}</div>
-    </div>
+      <div class="row g-3">
+        <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.updateplan_bool %}</div>
+        <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.optimize_bool %}</div>
+      </div>
     </div>
   </div>
   <div class="ap-card p-4 mb-4">

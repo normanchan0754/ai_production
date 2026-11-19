@@ -250,6 +250,9 @@ def aps_file_update_capacities(request, pk):
             "IE", "ie_rate", "LINE_PRIORITY", "switch_time", "STYLE_IMPORTANCE",
             "grace_period", "IS_CAPACITY_PRIORITY", "IS_ASCENDING", "GROUPS",
         ]
+        # 舊版 capacities 只有 16 欄；GROUPS 固定新增在第 17 欄。
+        if sheet.cell(row=2, column=17).value in (None, ""):
+            sheet.cell(row=2, column=17, value="GROUPS")
         actual_headers = [sheet.cell(row=2, column=index).value for index in range(1, len(expected_headers) + 1)]
         # Excel 標題可能帶有前後空格、BOM 或換行；清理後再比對，但仍嚴格要求欄位順序及名稱。
         normalized_headers = [

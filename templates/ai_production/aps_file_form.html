@@ -78,15 +78,7 @@
           APS CONFIRM
         </button>
       </form>
-      <form method="post" action="{% url 'ai_production:aps_file_clear_fcs_daily' record.pk %}" class="m-0"
-            onsubmit="return confirm('確定清除工廠 {{ record.fty_text|escapejs }} 所有未 LOCK 的 FCS DAILY？所有季別都會清除，LOCK 記錄會保留。此操作無法復原。');">
-        {% csrf_token %}
-        <button type="submit" class="btn btn-outline-danger" title="清除 FCS DAILY" aria-label="清除 FCS DAILY">
-          <span class="visually-hidden">清除 FCS DAILY</span>
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h10M6 4V2h4v2m-6 0 1 10h6l1-10M7 7v4m2-4v4"/></svg>
-        </button>
-      </form>
-    {% endif %}
+      {% endif %}
     <a href="{% url 'ai_production:aps_file_list' %}" class="btn btn-outline-secondary" title="返回列表" aria-label="返回列表"><span class="visually-hidden">返回列表</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5M5 8h9"/></svg></a>
   </div>
 </div>
@@ -95,7 +87,11 @@
   {% csrf_token %}
   {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
   <div class="ap-card p-4 mb-3">
-    <h6 class="fw-bold mb-3">01　基本資料</h6>
+      <button class="btn btn-link p-0 text-decoration-none text-dark fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#apsSection01" aria-expanded="false" aria-controls="apsSection01">01　基本資料　<span class="text-secondary small">＋／－</span></button>
+    <div class="collapse" id="apsSection01">
+    <div class="collapse" id="apsSection03">
+    <div class="collapse" id="apsSection04">
+    <div class="collapse" id="apsSection05">
     <div class="row g-3">
       <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.plan_text %}</div>
       <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.fty_text %}</div>
@@ -125,10 +121,11 @@
 
       <div class="col-12">{% include "ai_production/_aps_field.html" with field=form.memo_text %}</div>
     </div>
+    </div>
   </div>
   <div class="ap-card p-4 mb-3">
     <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
-      <h6 class="fw-bold mb-0">02　訂單範圍</h6>
+      <button class="btn btn-link p-0 text-decoration-none text-dark fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#apsSection02" aria-expanded="false" aria-controls="apsSection02">02　訂單範圍　<span class="text-secondary small">＋／－</span></button>
       {% if not is_create %}
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <button
@@ -154,6 +151,7 @@
             </button>
         </div>
       {% endif %}
+    <div class="collapse" id="apsSection02">
     </div>
     <div class="row g-3 align-items-center">
       <div class="col-md-4">
@@ -179,18 +177,20 @@
       <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.pocrd_last_date %}</div>
       <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.buydate_last_date %}</div>
     </div>
+    </div>
   </div>
   <div class="ap-card p-4 mb-3">
-    <h6 class="fw-bold mb-3">03　排程日期及工時</h6>
+      <button class="btn btn-link p-0 text-decoration-none text-dark fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#apsSection03" aria-expanded="false" aria-controls="apsSection03">03　排程日期及工時　<span class="text-secondary small">＋／－</span></button>
     <div class="row g-3">
       <div class="col-md-3">{% include "ai_production/_aps_field.html" with field=form.planstart_date %}</div>
       <div class="col-md-3">{% include "ai_production/_aps_field.html" with field=form.planend_date %}</div>
       <div class="col-md-3">{% include "ai_production/_aps_field.html" with field=form.hours_per_day_int %}</div>
       <div class="col-md-3">{% include "ai_production/_aps_field.html" with field=form.pre_leadtime_int %}</div>
     </div>
+    </div>
   </div>
   <div class="ap-card p-4 mb-3">
-    <h6 class="fw-bold mb-3">04　排程優先級</h6>
+      <button class="btn btn-link p-0 text-decoration-none text-dark fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#apsSection04" aria-expanded="false" aria-controls="apsSection04">04　排程優先級　<span class="text-secondary small">＋／－</span></button>
     <div class="row g-3">
       <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.priority_crd_int %}</div>
       <div class="col-md-4">
@@ -233,12 +233,14 @@
         </div>
       </div>
     </div>
+    </div>
   </div>
   <div class="ap-card p-4 mb-4">
-    <h6 class="fw-bold mb-3">05　排程功能</h6>
+      <button class="btn btn-link p-0 text-decoration-none text-dark fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#apsSection05" aria-expanded="false" aria-controls="apsSection05">05　排程功能　<span class="text-secondary small">＋／－</span></button>
     <div class="row g-3">
       <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.updateplan_bool %}</div>
       <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.optimize_bool %}</div>
+    </div>
     </div>
   </div>
   <div class="ap-card p-4 mb-4">
@@ -257,20 +259,6 @@
           <span class="visually-hidden">UPDATE LINE</span>
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M2 4h12M2 8h12M2 12h12"/><path d="m5 2-3 2 3 2m6 4 3 2-3 2"/>
-          </svg>
-        </button>
-        <button id="updateCapacitiesButton" class="btn btn-outline-success" type="button"
-                title="UPDATE capacities" aria-label="UPDATE capacities">
-          <span class="visually-hidden">UPDATE capacities</span>
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M8 10V2m-3 3 3-3 3 3"/><path d="M2.5 9.5v3A1.5 1.5 0 0 0 4 14h8a1.5 1.5 0 0 0 1.5-1.5v-3"/>
-          </svg>
-        </button>
-        <button id="updateHolidayButton" class="btn btn-outline-warning" type="button"
-                title="UPDATE holiday" aria-label="UPDATE holiday">
-          <span class="visually-hidden">UPDATE holiday</span>
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 2v2M13 2v2M2 6h12M3 4h10a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z"/>
           </svg>
         </button>
         <a class="btn btn-outline-primary" title="開啟 LINE_STYLE" aria-label="開啟 LINE_STYLE" href="{% url 'ai_production:line_style' %}?fty_text={{ record.fty_text|urlencode }}&aps_file_id={{ record.pk }}"><span class="visually-hidden">開啟 LINE_STYLE</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2h5v5M14 2 7 9"/><path d="M12 9v4H2V3h4"/></svg></a>
@@ -404,39 +392,6 @@
     }
   });
 
-  const updateCapacitiesButton = document.getElementById("updateCapacitiesButton");
-  updateCapacitiesButton.addEventListener("click", async function () {
-    if (!window.confirm("確定更新目前 APS FILE 的 capacities SHEET？\\n第二行欄位名稱會保留，第三行起所有舊資料將被清除並改寫為目前工廠的 LINE_STYLE MODEL 資料。")) return;
-    const button = this;
-    const progressOverlay = document.getElementById("capacitiesProgressOverlay");
-    button.disabled = true;
-    document.body.setAttribute("aria-busy", "true");
-    progressOverlay.hidden = false;
-    try {
-      const response = await fetch("{% url 'ai_production:aps_file_update_capacities' record.pk %}", {
-        method: "POST",
-        headers: {"X-CSRFToken": csrfToken}
-      });
-      const result = await response.json();
-      if (!response.ok) {
-        let message = result.error || "更新失敗";
-        if (Array.isArray(result.header_differences) && result.header_differences.length) {
-          message += "\\n\\n欄位差異：\\n" + result.header_differences
-            .map(item => "第 " + item.column + " 欄：" + item.actual + "（要求：" + item.expected + "）")
-            .join("\\n");
-        }
-        throw new Error(message);
-      }
-      window.alert(result.message);
-    } catch (error) {
-      window.alert(error.message);
-    } finally {
-      progressOverlay.hidden = true;
-      document.body.removeAttribute("aria-busy");
-      button.disabled = false;
-    }
-  });
-
   const updateSewingButton = document.getElementById("updateSewingButton");
   if (updateSewingButton) {
     updateSewingButton.addEventListener("click", async function () {
@@ -495,39 +450,6 @@
       }
     });
   }
-
-  const updateHolidayButton = document.getElementById("updateHolidayButton");
-  updateHolidayButton.addEventListener("click", async function () {
-    if (!window.confirm("確定從 PKI Holiday MODEL 更新目前 APS FILE 的 holiday SHEET？只會寫入今天之後的假日，並取代原有日期。")) return;
-    const button = this;
-    const progressOverlay = document.getElementById("capacitiesProgressOverlay");
-    const progressTitle = document.getElementById("capacitiesProgressTitle");
-    const progressMessage = document.getElementById("capacitiesProgressMessage");
-    const originalTitle = progressTitle.textContent;
-    const originalMessage = progressMessage.textContent;
-    button.disabled = true;
-    document.body.setAttribute("aria-busy", "true");
-    progressTitle.textContent = "正在更新 holiday";
-    progressMessage.textContent = "正在讀取 PKI Holiday 資料並寫入 Excel，請勿操作。";
-    progressOverlay.hidden = false;
-    try {
-      const response = await fetch("{% url 'ai_production:aps_file_update_holiday' record.pk %}", {
-        method: "POST",
-        headers: {"X-CSRFToken": csrfToken}
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "更新 holiday 失敗");
-      window.alert(result.message);
-    } catch (error) {
-      window.alert(error.message);
-    } finally {
-      progressOverlay.hidden = true;
-      document.body.removeAttribute("aria-busy");
-      progressTitle.textContent = originalTitle;
-      progressMessage.textContent = originalMessage;
-      button.disabled = false;
-    }
-  });
 
   lineStyleToggle.addEventListener("click", function () {
     const expanded = this.getAttribute("aria-expanded") === "true";

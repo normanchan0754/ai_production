@@ -1,5 +1,4 @@
 {% extends "ai_production/base.html" %}
-{% load humanize %}
 {% block title %}{% if is_create %}新增{% else %}編輯{% endif %} APS FILE | AI PRODUCTION{% endblock %}
 {% block breadcrumb %}<a class="text-decoration-none text-secondary" href="{% url 'ai_production:aps_file_list' %}">APS FILE</a> / {% if is_create %}新增{% else %}編輯{% endif %}{% endblock %}
 {% block extra_head %}
@@ -298,21 +297,21 @@
             <tr>
               <td>{{ item.fty_text }}</td>
               <td>{{ item.line_name }}</td>
-              <td class="text-end">{{ item.workers }}</td>
+              <td class="text-end">{{ item.workers_display }}</td>
               <td>{{ item.Similar_text }}</td>
               <td>{{ item.groups_text }}</td>
-              <td class="text-end">{{ item.pounplan_unplan_qty }}</td>
+              <td class="text-end">{{ item.pounplan_unplan_qty_display }}</td>
               <td>{{ item.style_available_date|date:"Y-m-d"|default:"" }}</td>
-              <td class="text-end">{{ item.capacity_per_hour|floatformat:0|intcomma }}</td>
-              <td class="text-end">{{ item.capacity_per_day|floatformat:0|intcomma }}</td>
-              <td class="text-end">{{ item.capacity_per_dayOT|floatformat:0|intcomma }}</td>
-              <td class="text-end">{{ item.ie_rate|floatformat:0|intcomma }}%</td>
-              <td class="text-end">{{ item.ie_capacity|floatformat:0|intcomma }}</td>
-              <td class="text-end">{{ item.scheduled_qty|floatformat:0|intcomma }}</td>
-              <td class="text-end">{{ item.day_fob|floatformat:0|intcomma }}</td>
-              <td class="text-end">{{ item.mon_fob|floatformat:0|intcomma }}</td>
-              <td class="text-end">{{ item.switch_time }}</td>
-              <td class="text-end">{{ item.LINE_PRIORITY }}</td>
+              <td class="text-end">{{ item.capacity_per_hour_display }}</td>
+              <td class="text-end">{{ item.capacity_per_day_display }}</td>
+              <td class="text-end">{{ item.capacity_per_dayOT_display }}</td>
+              <td class="text-end">{{ item.ie_rate_display }}</td>
+              <td class="text-end">{{ item.ie_capacity_display }}</td>
+              <td class="text-end">{{ item.scheduled_qty_display }}</td>
+              <td class="text-end">{{ item.day_fob_display }}</td>
+              <td class="text-end">{{ item.mon_fob_display }}</td>
+              <td class="text-end">{{ item.switch_time_display }}</td>
+              <td class="text-end">{{ item.LINE_PRIORITY_display }}</td>
               <td>{% if item.optimize %}<span class="text-success fw-semibold">是</span>{% else %}<span class="text-secondary">否</span>{% endif %}</td>
               <td class="text-nowrap">
                 <a class="btn btn-outline-primary btn-sm p-1" style="line-height:1" title="EDIT" aria-label="EDIT" href="{% url 'ai_production:line_style' %}?fty_text={{ record.fty_text|urlencode }}&amp;aps_file_id={{ record.pk }}&amp;focus_similar={{ item.Similar_text|urlencode }}">

@@ -43,6 +43,10 @@ def aps_file_edit(request, pk):
         form = APSFileForm(instance=record)
 
     POUNPLAN = apps.get_model("ai_production", "POUNPLAN")
+    season_list = [
+        item.strip() for item in (record.season_text or "").split(",") if item.strip()
+    ]
+    season_count = len(season_list)
     pounplan_summary = POUNPLAN.objects.filter(fty_text=record.fty_text).aggregate(
         total_qty=Sum("poqty_int"),
         total_fob=Sum("fobamt_float"),
@@ -73,10 +77,6 @@ def aps_file_edit(request, pk):
         .select_related("style")
         .order_by("line_name", "LINE_PRIORITY", "Similar_text", "id")
     )
-    season_list = [
-        item.strip() for item in (record.season_text or "").split(",") if item.strip()
-    ]
-    season_count = len(season_list)
     pounplan_qty_map = {}
     if season_list:
         pounplan_qty_map = dict(

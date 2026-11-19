@@ -324,7 +324,7 @@ def aps_file_update_capacities(request, pk):
 def aps_file_update_holiday(request, pk):
     import os
     from django.http import JsonResponse
-    from django.utils import timezone
+    from datetime import date
     from openpyxl import load_workbook
 
     record = get_object_or_404(APSFile, pk=pk)
@@ -361,7 +361,7 @@ def aps_file_update_holiday(request, pk):
             }, status=400)
 
         Holiday = apps.get_model("pki", "Holiday")
-        today = timezone.localdate()
+        today = date.today()
         dates = list(
             Holiday.objects.filter(hdate_date__gt=today)
             .order_by("-hdate_date")

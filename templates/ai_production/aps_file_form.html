@@ -158,9 +158,15 @@
               </div>
               {% if not is_create %}
                 <div class="small text-secondary mb-2">
-                  <div><strong>UNPLAN SUMMARY</strong></div>
-                  <div>季節數：{{ season_count|default:0 }}</div>
-                  <div>未排數：{{ unplan_total|default:0 }}</div>
+                  <div class="fw-bold text-body mb-2">PLAN SUMMARY</div>
+                  <div class="row row-cols-2 row-cols-md-4 row-cols-xl-7 g-2">
+                    {% for item in plan_summary %}
+                      <div class="col">
+                        <div class="text-secondary">{{ item.label }}</div>
+                        <div class="fw-semibold text-body">{{ item.value }}</div>
+                      </div>
+                    {% endfor %}
+                  </div>
                 </div>
               {% endif %}
             </div>

@@ -51,7 +51,7 @@
     <table class="table table-sm table-hover align-middle mb-0">
       <thead><tr>
         <th class="ps-3">ID</th><th>工廠</th><th>GROUP</th><th>STYLE</th><th>SIMILAR</th><th>LINE STYLE LOCK</th>
-        <th>生產日期</th><th>SEQ</th><th>每日排產數量</th><th>目標數</th>
+        <th>生產日期</th><th>SEQ</th><th>每日排產數量</th>
         <th>ORDER ID</th><th>LOCK</th><th>鎖定時間</th><th>操作人</th><th class="text-end pe-3">操作</th>
       </tr></thead>
       <tbody id="fcsRows"><tr><td colspan="15" class="text-center text-secondary py-4">請按「查詢 / 重新載入」</td></tr></tbody>
@@ -88,7 +88,7 @@
     const visible=cachedRows.filter(x=>!lockedOnly.checked||x.locked_bool);
     if(!visible.length){
       const tr=document.createElement("tr"),td=cell(tr,"沒有符合條件的 FCS DAILY 記錄。");
-      td.colSpan=15;td.className="text-center text-secondary py-4";rowsEl.appendChild(tr);return;
+      td.colSpan=14;td.className="text-center text-secondary py-4";rowsEl.appendChild(tr);return;
     }
     visible.forEach(item=>{
       const tr=document.createElement("tr");
@@ -97,7 +97,7 @@
       cell(tr,item.fty_text);cell(tr,item.group_text);cell(tr,item.style_text);cell(tr,item.Similar_text);
       const lineLock=cell(tr,item.line_style_locked_bool?"LOCKED":"UNLOCKED");
       lineLock.innerHTML=item.line_style_locked_bool?'<span class="badge text-bg-danger">LOCKED</span>':'<span class="badge text-bg-light">UNLOCKED</span>';
-      cell(tr,item.prod_date);cell(tr,item.sequence);cell(tr,item.qty_int);cell(tr,item.dailyqty_int);cell(tr,item.order_id);
+      cell(tr,item.prod_date);cell(tr,item.sequence);cell(tr,item.qty_int);cell(tr,item.order_id);
       const state=cell(tr,item.locked_bool?"LOCKED":"UNLOCKED");
       state.innerHTML=item.locked_bool?'<span class="badge text-bg-warning">LOCKED</span>':'<span class="badge text-bg-light">UNLOCKED</span>';
       cell(tr,item.locked_at||"");cell(tr,item.locked_by||"");

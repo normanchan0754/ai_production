@@ -246,10 +246,12 @@ class POAPSRunner:
                 order_id=str(self._value(row.get("order_id"), "") or "")[:50],
                 qty_int=quantity,
                 dailyqty_int=daily_target_qty,
+                aps_qty_int=self._int_value(row.get("已排數量")),
                 capacity_per_hour=self._float_value(row.get("capacity_per_hour")),
                 efficiency=self._float_value(row.get("效率")),
                 pcs=self._float_value(row.get("件數")),
                 pmon_str=pmon_value[:6],
+                package_text=str(self._value(row.get("配套期"), "") or "").strip()[:50],
                 pocrd_date=pocrd_date,
                 standard_arrival_date=self._value(row.get("標准到廠期")),
                 expected_arrival_date=str(

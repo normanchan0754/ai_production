@@ -95,6 +95,12 @@ def aps_file_edit(request, pk):
             Similar_text__in=[item.Similar_text for item in line_style_rows],
         ).values_list("Similar_text", "IE")
     )
+    def format_grid_number(value):
+        try:
+            return f"{float(value or 0):,.0f}"
+        except (TypeError, ValueError):
+            return "0"
+
     for line_style in line_style_rows:
         line_style.pounplan_unplan_qty = pounplan_qty_map.get(line_style.Similar_text, 0) or 0
         line_style.groups_text = ", ".join(groups_by_similar.get(line_style.Similar_text, []))
@@ -111,6 +117,16 @@ def aps_file_edit(request, pk):
         hourly_qty = float(line_style.capacity_per_hour or 0)
         line_style.day_fob = hourly_qty * hours_per_day * line_style.fob_unit
         line_style.mon_fob = line_style.day_fob * 25
+
+        # GRID 顯示格式：千分位、整數。
+        for field in (
+            "workers", "pounplan_unplan_qty", "capacity_per_hour",
+            "capacity_per_day", "capacity_per_dayOT", "ie_capacity",
+            "scheduled_qty", "day_fob", "mon_fob", "switch_time",
+            "LINE_PRIORITY",
+        ):
+            setattr(line_style, f"{field}_display", format_grid_number(getattr(line_style, field, 0)))
+        line_style.ie_rate_display = format_grid_number(line_style.ie_rate) + "%"
 
     return render(request, "ai_production/aps_file_form.html", {
         "form": form,

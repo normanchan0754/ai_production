@@ -65,10 +65,12 @@
           APS PREVIEW
         </button>
       </form>
-      <form method="post" action="{% url 'ai_production:aps_file_confirm' record.pk %}" class="m-0"
-            onsubmit="return confirm('確定執行 APS CONFIRM？系統會重新計算 APS，並取代本 APS FILE 工廠及所選季節的未鎖定 FCS DAILY。若存在 DAILY LOCK 或 LINE STYLE LOCK，系統會停止寫入並保留原資料。');">
+      <form method="post" action="{% url 'ai_production:aps_file_confirm' record.pk %}" class="m-0">
         {% csrf_token %}
-        <button type="submit" class="btn btn-primary" title="正式寫入 APS 排程">
+        <button type="submit" class="btn btn-primary" title="正式寫入 APS 排程"
+                data-busy-action
+                data-confirm="確定執行 APS CONFIRM？系統會重新計算 APS，並取代本 APS FILE 工廠及所選季節的未鎖定 FCS DAILY。若存在 DAILY LOCK 或 LINE STYLE LOCK，系統會停止寫入並保留原資料。"
+                data-busy-text="正在執行 APS CONFIRM…">
           APS CONFIRM
         </button>
       </form>

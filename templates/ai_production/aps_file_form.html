@@ -226,7 +226,7 @@
         <div class="small text-secondary">維護款號層級排程參數及各季節生產線產能配置。</div>
       </div>
       <div class="d-flex align-items-center gap-2 flex-wrap">
-        <input id="lineStyleSearch" type="search" class="form-control form-control-sm" style="width:220px;max-width:100%" placeholder="SEARCH STYLE" aria-label="SEARCH STYLE" autocomplete="off">
+        <input id="lineStyleSearch" type="search" class="form-control form-control-sm" style="width:220px;max-width:100%" placeholder="SEARCH STYLE / GROUP" aria-label="SEARCH STYLE / GROUP" autocomplete="off">
         <button id="updateLineButton" class="btn btn-outline-primary" type="button"
                 title="UPDATE LINE" aria-label="UPDATE LINE">
           <span class="visually-hidden">UPDATE LINE</span>
@@ -424,7 +424,7 @@
   }
 
 
-  // SEARCH STYLE：依「同款」欄位即時篩選本廠 LINE_STYLE GRID。
+  // SEARCH STYLE / GROUP：同時搜尋「同款」及「GROUPS（班組）」欄位。
   const lineStyleSearch = document.getElementById("lineStyleSearch");
   lineStyleSearch.addEventListener("input", function () {
     const keyword = this.value.trim().toLocaleLowerCase();
@@ -433,7 +433,8 @@
     let visibleCount = 0;
     rows.forEach(row => {
       const style = (row.cells[3].textContent || "").trim().toLocaleLowerCase();
-      const matched = !keyword || style.includes(keyword);
+      const groups = (row.cells[4].textContent || "").trim().toLocaleLowerCase();
+      const matched = !keyword || style.includes(keyword) || groups.includes(keyword);
       row.hidden = !matched;
       if (matched) visibleCount += 1;
     });
@@ -443,14 +444,13 @@
       if (!noMatchRow) {
         noMatchRow = document.createElement("tr");
         noMatchRow.className = "line-style-no-match";
-        noMatchRow.innerHTML = '<td colspan="19" class="text-center text-secondary py-3">沒有符合的 STYLE</td>';
+        noMatchRow.innerHTML = '<td colspan="19" class="text-center text-secondary py-3">沒有符合的 STYLE / GROUP</td>';
         lineTbody.appendChild(noMatchRow);
       }
       noMatchRow.hidden = false;
     } else if (noMatchRow) {
       noMatchRow.remove();
     }
-
   });
 
   // 本廠 LINE_STYLE：點擊欄位標題排序，重複點擊切換升冪／降冪。

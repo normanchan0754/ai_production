@@ -596,7 +596,7 @@
         let result;
         if (numericColumns.has(columnIndex)) {
           result = (Number(av.replace(/,/g, "")) || 0) - (Number(bv.replace(/,/g, "")) || 0);
-        } else if (columnIndex === 5) {
+        } else if (columnIndex === 6) {
           result = av.localeCompare(bv);
         } else {
           result = av.localeCompare(bv, "zh-Hant", { numeric: true, sensitivity: "base" });
@@ -628,7 +628,7 @@
         const count = lineStyleGrid.querySelectorAll("tbody tr").length;
         const label = lineStyleGrid.querySelector(".text-secondary");
         if (count === 0) {
-          lineStyleGrid.querySelector("tbody").innerHTML = '<tr><td colspan="14" class="text-center text-secondary py-3">本廠尚無 LINE_STYLE 記錄</td></tr>';
+          lineStyleGrid.querySelector("tbody").innerHTML = '<tr><td colspan="19" class="text-center text-secondary py-3">本廠尚無 LINE_STYLE 記錄</td></tr>';
         }
       } catch (error) {
         window.alert(error.message);

@@ -107,6 +107,10 @@ def build_sewing_dataframe(aps_file):
     for column in numeric_columns:
         df[column] = pd.to_numeric(df[column], errors="coerce").fillna(0)
 
+    # 暫時不計算訂單 FOB，避免每日 Fcs_Dialy 重複記錄造成重複加總。
+    df["未排FOB"] = 0.0
+    df["訂單FOB"] = 0.0
+
     df["date"] = pd.to_datetime(df["date"], errors="coerce").dt.normalize()
     for column in ["最新交期", "標准到廠期"]:
         df[column] = pd.to_datetime(df[column], errors="coerce").dt.normalize()

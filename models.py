@@ -148,7 +148,6 @@ class POUNPLAN(models.Model):
     crdmon_text = models.CharField(max_length=8, blank=True, verbose_name="交期年月")
     pocrd_date = models.DateField(null=True, blank=True, verbose_name="最新交期")
     unplanqty_int = models.IntegerField(default=0, verbose_name="未排件數")
-    dailyqty_int = models.IntegerField(default=0, verbose_name="目標數")
     lt_text = models.CharField(max_length=100, blank=True, null=True, verbose_name="天數")
     ierate_float = models.FloatField(default=0, null=True, blank=True, verbose_name="效率")
     poqty_int = models.IntegerField(default=0, verbose_name="件數")

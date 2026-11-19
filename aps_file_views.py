@@ -248,7 +248,7 @@ def aps_file_update_capacities(request, pk):
             "line_name", "workers", "style", "style_available_date",
             "capacity_per_hour", "TBA", "capacity_per_day", "capacity_per_dayOT",
             "IE", "ie_rate", "LINE_PRIORITY", "switch_time", "STYLE_IMPORTANCE",
-            "grace_period", "IS_CAPACITY_PRIORITY", "IS_ASCENDING",
+            "grace_period", "IS_CAPACITY_PRIORITY", "IS_ASCENDING", "GROUPS",
         ]
         actual_headers = [sheet.cell(row=2, column=index).value for index in range(1, len(expected_headers) + 1)]
         # Excel 標題可能帶有前後空格、BOM 或換行；清理後再比對，但仍嚴格要求欄位順序及名稱。
@@ -282,6 +282,10 @@ def aps_file_update_capacities(request, pk):
             item.Similar_text: item
             for item in StyleSchedulingSetting.objects.filter(fty_text=factory, Similar_text__in=similar_values)
         }
+        groups_by_similar = {}
+        for line_item in line_rows:
+            if line_item.Similar_text and line_item.line_name:
+                groups_by_similar.setdefault(line_item.Similar_text, set()).add(line_item.line_name)
 
         if sheet.max_row >= 3:
             sheet.delete_rows(3, sheet.max_row - 2)
@@ -305,6 +309,7 @@ def aps_file_update_capacities(request, pk):
                 setting.grace_period if setting else 0,
                 1 if setting and setting.IS_CAPACITY_PRIORITY else 0,
                 1 if setting and setting.IS_ASCENDING else 0,
+                ",".join(sorted(groups_by_similar.get(item.Similar_text, set()))),
             ]
             for column_index, value in enumerate(values, start=1):
                 sheet.cell(row=row_index, column=column_index, value=value)

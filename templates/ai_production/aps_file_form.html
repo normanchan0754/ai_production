@@ -16,6 +16,7 @@
   .aps-config-form .form-text { margin-top: .15rem; }
   .aps-config-form .ap-card .table th,
   .aps-config-form .ap-card .table td { padding: .25rem .4rem; }
+  .plan-summary-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .5rem; }
   #capacitiesProgressOverlay {
     position: fixed;
     inset: 0;
@@ -159,7 +160,7 @@
               {% if not is_create %}
                 <div class="small text-secondary mb-2">
                   <div class="fw-bold text-body mb-2">PLAN SUMMARY</div>
-                  <div class="row row-cols-2 row-cols-md-4 row-cols-xl-7 g-2">
+                  <div class="plan-summary-grid">
                     {% for item in plan_summary %}
                       <div class="col">
                         <div class="text-secondary">{{ item.label }}</div>

@@ -1809,6 +1809,7 @@ class Fcs_Dialy(models.Model):
     season_text = models.CharField(u'季節', max_length=12, blank=False, unique=False)
     prod_date = models.DateField(default=0, verbose_name='目標日期', null=True)
     qty_int = models.FloatField(default=0, verbose_name='每日排產數量')
+    dailyqty_int = models.FloatField(default=0, verbose_name='APS目標數')
     pocrd_date = models.DateField(default=0, blank=True, null=True, verbose_name='最新交期')
     fty_text = models.CharField(max_length=20, blank=True, verbose_name='工廠')
     pmon_str = models.CharField(max_length=6, blank=True, verbose_name='生產月')
@@ -1820,7 +1821,7 @@ class Fcs_Dialy(models.Model):
     planno1_int = models.IntegerField(default=0, verbose_name='planno1')
     planno2_int = models.IntegerField(default=0, verbose_name='planno2')
 
-    # POAPS 排程資料；qty_int 保存 APS 每日實際排產數量
+    # POAPS 排程資料；qty_int 保存 APS 每日實際排產數量，dailyqty_int 保存 APS 目標數
     sequence = models.IntegerField(default=0, verbose_name='APS排程順序')
     order_id = models.CharField(max_length=50, blank=True, default='', verbose_name='APS訂單識別')
     quantity_int = models.IntegerField(default=0, verbose_name='APS原始安排數')

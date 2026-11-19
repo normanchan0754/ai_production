@@ -286,7 +286,7 @@
           <thead class="table-light">
             <tr>
               <th>工廠</th><th>生產線</th><th class="text-end">工人人數</th>
-              <th>同款</th><th class="text-end">PO_UNPLAN 數量</th><th>款式可生產日期</th>
+              <th>同款</th><th>GROUPS</th><th class="text-end">PO_UNPLAN 數量</th><th>款式可生產日期</th>
               <th class="text-end">每小時產能</th><th class="text-end">每日產能</th>
               <th class="text-end">加班後每日產能</th><th class="text-end">IE Rate (%)</th>
               <th class="text-end">轉款系數</th><th class="text-end">生產優先級</th><th>是否參與優化</th><th>操作</th>
@@ -299,6 +299,7 @@
               <td>{{ item.line_name }}</td>
               <td class="text-end">{{ item.workers }}</td>
               <td>{{ item.Similar_text }}</td>
+              <td>{{ item.groups_text }}</td>
               <td class="text-end">{{ item.pounplan_unplan_qty }}</td>
               <td>{{ item.style_available_date|date:"Y-m-d"|default:"" }}</td>
               <td class="text-end">{{ item.capacity_per_hour|floatformat:1 }}</td>
@@ -320,7 +321,7 @@
               </td>
             </tr>
             {% empty %}
-            <tr><td colspan="14" class="text-center text-secondary py-3">本廠尚無 LINE_STYLE 記錄</td></tr>
+            <tr><td colspan="15" class="text-center text-secondary py-3">本廠尚無 LINE_STYLE 記錄</td></tr>
             {% endfor %}
           </tbody>
         </table>

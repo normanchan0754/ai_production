@@ -87,41 +87,6 @@
   {% csrf_token %}
   {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
   <div class="ap-card p-4 mb-3">
-    <button class="btn btn-link p-0 text-decoration-none text-dark fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#apsSettingsGroup" aria-expanded="false" aria-controls="apsSettingsGroup">01–05　基本資料及排程設定　<span class="text-secondary small">＋／－</span></button>
-    <div class="collapse" id="apsSettingsGroup">
-
-      <h6 class="fw-bold mb-3">01　基本資料</h6>
-    <div class="row g-3">
-      <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.plan_text %}</div>
-      <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.fty_text %}</div>
-      <div class="col-md-4">
-        <div class="mb-3">
-          <label class="form-label" for="seasonDropdown">{{ form.season_text.label }}<span id="seasonSelectedLabel" class="ms-1 text-primary"></span></label>
-          <div class="dropdown">
-            <button class="btn btn-outline-secondary dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" id="seasonDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
-              <span id="seasonSelectedText">選擇季節</span>
-            </button>
-            <div class="dropdown-menu w-100 p-2 shadow-sm" aria-labelledby="seasonDropdown" style="max-height:260px;overflow-y:auto">
-              {% for choice in form.season_text.field.choices %}
-                <div class="form-check px-4 py-1">
-                  <input class="form-check-input season-checkbox" type="checkbox" name="{{ form.season_text.html_name }}" value="{{ choice.0 }}" id="id_season_text_{{ forloop.counter0 }}" {% if choice.0 in form.season_text.value %}checked{% endif %}>
-                  <label class="form-check-label w-100" for="id_season_text_{{ forloop.counter0 }}">{{ choice.1 }}</label>
-                </div>
-              {% empty %}
-                <div class="small text-secondary p-2">沒有可選擇的季節</div>
-              {% endfor %}
-            </div>
-          </div>
-          {% if form.season_text.help_text %}<div class="form-text">{{ form.season_text.help_text }}</div>{% endif %}
-          {% for error in form.season_text.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
-        </div>
-      </div>
-      {# 隱藏文件選擇欄位；保留資料庫中已上傳的 F_file，不影響既有文件。 #}
-
-      <div class="col-12">{% include "ai_production/_aps_field.html" with field=form.memo_text %}</div>
-    </div>
-  </div>
-  <div class="ap-card p-4 mb-3">
     <button class="btn btn-link p-0 text-decoration-none text-dark fw-bold" type="button"
             data-bs-toggle="collapse" data-bs-target="#apsSettingsGroup"
             aria-expanded="false" aria-controls="apsSettingsGroup">
@@ -138,18 +103,14 @@
           <div class="mb-3">
             <label class="form-label" for="seasonDropdown">{{ form.season_text.label }}<span id="seasonSelectedLabel" class="ms-1 text-primary"></span></label>
             <div class="dropdown">
-              <button class="btn btn-outline-secondary dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" id="seasonDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
-                <span id="seasonSelectedText">選擇季節</span>
-              </button>
+              <button class="btn btn-outline-secondary dropdown-toggle w-100 text-start d-flex justify-content-between align-items-center" type="button" id="seasonDropdown" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><span id="seasonSelectedText">選擇季節</span></button>
               <div class="dropdown-menu w-100 p-2 shadow-sm" aria-labelledby="seasonDropdown" style="max-height:260px;overflow-y:auto">
                 {% for choice in form.season_text.field.choices %}
                   <div class="form-check px-4 py-1">
                     <input class="form-check-input season-checkbox" type="checkbox" name="{{ form.season_text.html_name }}" value="{{ choice.0 }}" id="id_season_text_{{ forloop.counter0 }}" {% if choice.0 in form.season_text.value %}checked{% endif %}>
                     <label class="form-check-label w-100" for="id_season_text_{{ forloop.counter0 }}">{{ choice.1 }}</label>
                   </div>
-                {% empty %}
-                  <div class="small text-secondary p-2">沒有可選擇的季節</div>
-                {% endfor %}
+                {% empty %}<div class="small text-secondary p-2">沒有可選擇的季節</div>{% endfor %}
               </div>
             </div>
             {% if form.season_text.help_text %}<div class="form-text">{{ form.season_text.help_text }}</div>{% endif %}
@@ -229,33 +190,21 @@
         <div class="col-md-4">
           <div class="mb-3">
             <label class="form-label d-block">{{ form.ascending_int.label }}</label>
-            <div class="d-flex flex-wrap gap-3">
-              {% for radio in form.ascending_int %}
-                <div class="form-check form-check-inline">{{ radio.tag }}<label class="form-check-label ms-1" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
-              {% endfor %}
-            </div>
+            <div class="d-flex flex-wrap gap-3">{% for radio in form.ascending_int %}<div class="form-check form-check-inline">{{ radio.tag }}<label class="form-check-label ms-1" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>{% endfor %}</div>
             {% for error in form.ascending_int.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
           </div>
         </div>
         <div class="col-md-4">
           <div class="mb-3">
             <label class="form-label d-block">{{ form.material_priority_int.label }}</label>
-            <div class="d-flex flex-wrap gap-3">
-              {% for radio in form.material_priority_int %}
-                <div class="form-check form-check-inline">{{ radio.tag }}<label class="form-check-label ms-1" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
-              {% endfor %}
-            </div>
+            <div class="d-flex flex-wrap gap-3">{% for radio in form.material_priority_int %}<div class="form-check form-check-inline">{{ radio.tag }}<label class="form-check-label ms-1" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>{% endfor %}</div>
             {% for error in form.material_priority_int.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
           </div>
         </div>
         <div class="col-md-4">
           <div class="mb-3">
             <label class="form-label d-block">{{ form.lineselect_int.label }}</label>
-            <div class="d-flex flex-wrap gap-3">
-              {% for radio in form.lineselect_int %}
-                <div class="form-check form-check-inline">{{ radio.tag }}<label class="form-check-label ms-1" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>
-              {% endfor %}
-            </div>
+            <div class="d-flex flex-wrap gap-3">{% for radio in form.lineselect_int %}<div class="form-check form-check-inline">{{ radio.tag }}<label class="form-check-label ms-1" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>{% endfor %}</div>
             {% for error in form.lineselect_int.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
           </div>
         </div>

@@ -223,6 +223,9 @@ class POAPSRunner:
             sequence = self._int_value(
                 row.get("_allocation_seq", index + 1)
             )
+            pocrd_date = self._value(row.get("最新交期"))
+            crd_month = pocrd_date.strftime("%Y%m") if pocrd_date else ""
+
             pmon_value = str(
                 self._value(row.get("交期年月"), "") or ""
             ).strip()
@@ -244,22 +247,20 @@ class POAPSRunner:
                 qty_int=quantity,
                 dailyqty_int=daily_target_qty,
                 capacity_per_hour=self._float_value(row.get("capacity_per_hour")),
-                days=self._float_value(row.get("天數")),
                 efficiency=self._float_value(row.get("效率")),
                 pcs=self._float_value(row.get("件數")),
                 pmon_str=pmon_value[:6],
-                pocrd_date=self._value(row.get("最新交期")),
-                latest_crd_date=self._value(row.get("最新交期")),
+                pocrd_date=pocrd_date,
                 standard_arrival_date=self._value(row.get("標准到廠期")),
                 expected_arrival_date=str(
                     self._value(row.get("預計到廠期"), "") or ""
                 )[:50],
-                target_fob=self._nullable_float_value(row.get("目標FOB")),
                 unplanned_fob=self._nullable_float_value(row.get("未排FOB")),
                 # 暫時只寫入統一保留欄位；舊欄位 order_fob、fob_unit 暫不寫值，
                 # 待完成報表與 SEWING 核對後再決定是否刪除。
                 fob_float=self._float_value(row.get("FOBUNIT")),
                 fobamt_float=self._float_value(row.get("訂單FOB")),
+                crd_month=crd_month,
                 hours_used=self._float_value(row.get("hours_used")),
                 switch_time=self._float_value(row.get("switch_time")),
                 locked_bool=False,

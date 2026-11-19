@@ -243,6 +243,7 @@ class POAPSRunner:
                 sequence=sequence,
                 order_id=str(self._value(row.get("order_id"), "") or "")[:50],
                 qty_int=quantity,
+                dailyqty_int=target_qty,
                 capacity_per_hour=self._float_value(row.get("capacity_per_hour")),
                 target_qty=self._float_value(row.get("目標數")),
                 days=self._float_value(row.get("天數")),

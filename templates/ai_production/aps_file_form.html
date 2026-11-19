@@ -262,6 +262,13 @@
             <path d="M8 10V2m-3 3 3-3 3 3"/><path d="M2.5 9.5v3A1.5 1.5 0 0 0 4 14h8a1.5 1.5 0 0 0 1.5-1.5v-3"/>
           </svg>
         </button>
+        <button id="updateHolidayButton" class="btn btn-outline-warning" type="button"
+                title="UPDATE holiday" aria-label="UPDATE holiday">
+          <span class="visually-hidden">UPDATE holiday</span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 2v2M13 2v2M2 6h12M3 4h10a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z"/>
+          </svg>
+        </button>
         <a class="btn btn-outline-primary" title="開啟 LINE_STYLE" aria-label="開啟 LINE_STYLE" href="{% url 'ai_production:line_style' %}?fty_text={{ record.fty_text|urlencode }}&aps_file_id={{ record.pk }}"><span class="visually-hidden">開啟 LINE_STYLE</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2h5v5M14 2 7 9"/><path d="M12 9v4H2V3h4"/></svg></a>
       </div>
     </div>
@@ -417,6 +424,39 @@
     } finally {
       progressOverlay.hidden = true;
       document.body.removeAttribute("aria-busy");
+      button.disabled = false;
+    }
+  });
+
+  const updateHolidayButton = document.getElementById("updateHolidayButton");
+  updateHolidayButton.addEventListener("click", async function () {
+    if (!window.confirm("確定從 PKI Holiday MODEL 更新目前 APS FILE 的 holiday SHEET？只會寫入今天之後的假日，並取代原有日期。")) return;
+    const button = this;
+    const progressOverlay = document.getElementById("capacitiesProgressOverlay");
+    const progressTitle = document.getElementById("capacitiesProgressTitle");
+    const progressMessage = document.getElementById("capacitiesProgressMessage");
+    const originalTitle = progressTitle.textContent;
+    const originalMessage = progressMessage.textContent;
+    button.disabled = true;
+    document.body.setAttribute("aria-busy", "true");
+    progressTitle.textContent = "正在更新 holiday";
+    progressMessage.textContent = "正在讀取 PKI Holiday 資料並寫入 Excel，請勿操作。";
+    progressOverlay.hidden = false;
+    try {
+      const response = await fetch("{% url 'ai_production:aps_file_update_holiday' record.pk %}", {
+        method: "POST",
+        headers: {"X-CSRFToken": csrfToken}
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "更新 holiday 失敗");
+      window.alert(result.message);
+    } catch (error) {
+      window.alert(error.message);
+    } finally {
+      progressOverlay.hidden = true;
+      document.body.removeAttribute("aria-busy");
+      progressTitle.textContent = originalTitle;
+      progressMessage.textContent = originalMessage;
       button.disabled = false;
     }
   });

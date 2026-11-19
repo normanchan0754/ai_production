@@ -343,7 +343,15 @@ def update_sewing_sheet(aps_file):
         sheet.conditional_formatting.add(f"$D$2:$D${sheet.max_row}", rule1)
         sheet.conditional_formatting.add(f"$D$2:$D${sheet.max_row}", rule2)
 
+    # 使用原 POAPS 的 addformulawb，補回公式、欄寬、凍結窗格、數字格式及特殊列底色。
+    from pki.myunit import addformulawb
+
+    hours_per_day = float(aps_file.hours_per_day_int or 9)
+    fac_rate = hours_per_day / 9.5
+    addformulawb(workbook, ["Sewing"], fac_rate)
+
     workbook.save(file_path)
+    workbook.close()
     return {
         "rows": len(sewing),
         "quantity": float(pd.to_numeric(sewing["安排數"], errors="coerce").fillna(0).sum()),

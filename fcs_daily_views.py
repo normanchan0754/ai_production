@@ -3,8 +3,8 @@ import json
 from django.apps import apps
 from django.db import transaction
 from django.http import JsonResponse
-from django.shortcuts import render
-from django.utils import timezone
+from django.shortcuts import get_object_or_404, render
+from datetime import datetime
 from django.views.decorators.http import require_GET, require_POST
 
 
@@ -14,13 +14,12 @@ def _fcs_model():
 
 @require_GET
 def fcs_daily_page(request):
-    FcsDaily = _fcs_model()
-    factories = list(
-        FcsDaily.objects.exclude(fty_text="")
-        .order_by("fty_text").values_list("fty_text", flat=True).distinct()
-    )
+    APSFile = apps.get_model("ai_production", "APSFile")
+    aps_file_id = request.GET.get("aps_file_id")
+    record = get_object_or_404(APSFile, pk=aps_file_id) if aps_file_id else None
     return render(request, "ai_production/fcs_daily.html", {
-        "factories": factories,
+        "factory": record.fty_text if record else "",
+        "aps_file_id": record.pk if record else "",
     })
 
 
@@ -132,7 +131,7 @@ def fcs_daily_lock_api(request):
             }, status=409)
 
         row.locked_bool = locked
-        row.locked_at = timezone.now() if locked else None
+        row.locked_at = datetime.now() if locked else None
         row.locked_by = (
             request.user.get_username() if locked and request.user.is_authenticated else ""
         )

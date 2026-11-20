@@ -23,12 +23,21 @@
         </div>
         <hr>
         <div class="small fw-semibold mb-2">本次排程設定（不保存至 APS FILE）</div>
-        <div class="row g-2">
+        <div class="row g-2 align-items-start">
           <div class="col-6 col-md-2"><label class="form-label small">工作時數</label><input id="lgmHours" type="number" min="1" step="0.5" class="form-control form-control-sm"></div>
           <div class="col-6 col-md-2"><label class="form-label small">上線前置天數</label><input id="lgmLead" type="number" min="0" class="form-control form-control-sm"></div>
-          <div class="col-6 col-md-2"><label class="form-label small">生產順序</label><select id="lgmAscending" class="form-select form-select-sm"><option value="1">最早上線</option><option value="0">最晚上線</option></select></div>
-          <div class="col-6 col-md-2"><label class="form-label small">訂單排序</label><select id="lgmMaterial" class="form-select form-select-sm"><option value="1">材料</option><option value="0">貨期</option></select></div>
-          <div class="col-6 col-md-2"><label class="form-label small">生產線選擇</label><select id="lgmLineSelect" class="form-select form-select-sm"><option value="1">款序優先</option><option value="0">最早可上線</option></select></div>
+          <div class="col-12 col-md-3"><div class="form-label small mb-1">生產順序</div><div class="d-flex flex-wrap gap-2">
+            <label class="form-check form-check-inline small mb-0"><input class="form-check-input" type="radio" name="lgmAscending" value="1" checked> 最早上線</label>
+            <label class="form-check form-check-inline small mb-0"><input class="form-check-input" type="radio" name="lgmAscending" value="0"> 最晚上線</label>
+          </div></div>
+          <div class="col-12 col-md-2"><div class="form-label small mb-1">訂單排序</div><div class="d-flex flex-wrap gap-2">
+            <label class="form-check form-check-inline small mb-0"><input class="form-check-input" type="radio" name="lgmMaterial" value="1" checked> 材料</label>
+            <label class="form-check form-check-inline small mb-0"><input class="form-check-input" type="radio" name="lgmMaterial" value="0"> 貨期</label>
+          </div></div>
+          <div class="col-12 col-md-3"><div class="form-label small mb-1">生產線選擇</div><div class="d-flex flex-wrap gap-2">
+            <label class="form-check form-check-inline small mb-0"><input class="form-check-input" type="radio" name="lgmLineSelect" value="1" checked> 款序優先</label>
+            <label class="form-check form-check-inline small mb-0"><input class="form-check-input" type="radio" name="lgmLineSelect" value="0"> 最早可上線</label>
+          </div></div>
         </div>
         <div id="lgmMessage" class="small mt-2 text-secondary"></div>
       </div>
@@ -40,7 +49,7 @@
   </div>
 </div>
 <style>
-#lineGroupSharedModal .modal-dialog{max-width: min(1500px,96vw)}
+#lineGroupSharedModal .modal-dialog{max-width: min(1250px,94vw)}
 #lineGroupSharedModal .form-control-sm,#lineGroupSharedModal .form-select-sm{min-width:75px}
 #lineGroupSharedModal .lgm-line-check{margin-right:6px}
 </style>
@@ -82,7 +91,9 @@ document.addEventListener("DOMContentLoaded",function(){
     $("lgmFactory").textContent=factory;$("lgmStyle").textContent=similar;
     const s=opts.settings||{};
     $("lgmHours").value=s.hours??"9";$("lgmLead").value=s.lead??"7";
-    $("lgmAscending").value=s.ascending??"1";$("lgmMaterial").value=s.material??"1";$("lgmLineSelect").value=s.lineSelect??"1";
+    modalEl.querySelectorAll('input[name="lgmAscending"]').forEach(x=>x.checked=x.value===String(s.ascending??"1"));
+    modalEl.querySelectorAll('input[name="lgmMaterial"]').forEach(x=>x.checked=x.value===String(s.material??"1"));
+    modalEl.querySelectorAll('input[name="lgmLineSelect"]').forEach(x=>x.checked=x.value===String(s.lineSelect??"1"));
     $("lgmLineRows").innerHTML='<tr><td colspan="10" class="text-center text-secondary">載入中…</td></tr>';
     modal.show();
     try{

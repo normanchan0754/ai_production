@@ -83,7 +83,7 @@
           APS CONFIRM
         </button>
       </form>
-      <a href="{% url 'ai_production:fcs_daily' %}" class="btn btn-outline-primary" title="FCS DAILY MANAGEMENT">FCS DAILY MANAGEMENT</a>
+      <a href="{% url 'ai_production:fcs_daily' %}?aps_file_id={{ record.pk }}" class="btn btn-outline-primary" title="FCS DAILY MANAGEMENT">FCS DAILY MANAGEMENT</a>
       {% endif %}
     <a href="{% url 'ai_production:aps_file_list' %}" class="btn btn-outline-secondary" title="返回列表" aria-label="返回列表"><span class="visually-hidden">返回列表</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5M5 8h9"/></svg></a>
   </div>

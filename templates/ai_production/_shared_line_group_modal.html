@@ -65,6 +65,7 @@ document.addEventListener("DOMContentLoaded",function(){
   const urls={
     lines:"{% url 'ai_production:line_style_lines_api' %}",
     summary:"{% url 'ai_production:line_style_fcs_summary_api' %}",
+    recall:"{% url 'ai_production:line_style_recall_api' %}",
     groups:"{% url 'ai_production:line_style_groups_api' %}",
     bulkAdd:"{% url 'ai_production:line_style_bulk_add_lines_api' %}",
     save:"{% url 'ai_production:line_style_save_line_api' %}"
@@ -155,8 +156,22 @@ document.addEventListener("DOMContentLoaded",function(){
       await load();
     }catch(e){$("lgmMessage").textContent=e.message;}
   });
-  ["lgmRecall","lgmReplan","lgmOptimize"].forEach(id=>$(id).addEventListener("click",()=>{
-    $("lgmMessage").textContent="此按鈕暫時只保留介面；收回／重排／優化功能尚未接駁。";
+  $("lgmRecall").addEventListener("click",async()=>{
+    const groups=selectedGroups();
+    if(!groups.length){$("lgmMessage").textContent="請先選擇要收回的生產線";return;}
+    if(!window.confirm("確定收回以下生產線的未鎖定排產資料？\\n"+groups.join("、")+"\\n\\nLOCK 數據會保留。"))return;
+    $("lgmRecall").disabled=true;
+    $("lgmMessage").textContent="正在收回…";
+    try{
+      const result=await api(urls.recall,{method:"POST",body:JSON.stringify({fty_text:factory,Similar_text:similar,groups})});
+      defaultGroups=groups;
+      await load();
+      $("lgmMessage").textContent=result.message+"；保留 LOCK "+result.protected_rows+" 筆";
+    }catch(e){$("lgmMessage").textContent=e.message;}
+    finally{$("lgmRecall").disabled=false;}
+  });
+  ["lgmReplan","lgmOptimize"].forEach(id=>$(id).addEventListener("click",()=>{
+    $("lgmMessage").textContent="此功能尚未接駁。";
   }));
 });
 </script>

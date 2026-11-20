@@ -308,4 +308,5 @@ from .line_style_views import (
     line_style_lock_api,
     line_style_fcs_summary_api,
     line_style_recall_api,
+    line_style_replan_api,
 )

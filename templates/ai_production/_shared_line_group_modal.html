@@ -59,7 +59,7 @@
 #lineGroupSharedModal .lgm-summary-item{flex:1 1 0;min-width:0}
 #lineGroupSharedModal .lgm-summary-label{font-size:.68rem;line-height:1.25}
 #lineGroupSharedModal .lgm-summary-value{font-size:.82rem;line-height:1.35}
-#lineGroupSharedModal .lgm-summary-item:nth-child(6){flex:1.35 1 0}
+#lineGroupSharedModal .lgm-summary-item:nth-child(7){flex:1.35 1 0}
 </style>
 <script>
 document.addEventListener("DOMContentLoaded",function(){
@@ -71,13 +71,14 @@ document.addEventListener("DOMContentLoaded",function(){
     lines:"{% url 'ai_production:line_style_lines_api' %}",
     summary:"{% url 'ai_production:line_style_fcs_summary_api' %}",
     recall:"{% url 'ai_production:line_style_recall_api' %}",
+    replan:"{% url 'ai_production:line_style_replan_api' %}",
     groups:"{% url 'ai_production:line_style_groups_api' %}",
     bulkAdd:"{% url 'ai_production:line_style_bulk_add_lines_api' %}",
     save:"{% url 'ai_production:line_style_save_line_api' %}"
   };
   const csrf=()=>document.querySelector('[name=csrfmiddlewaretoken]')?.value || (document.cookie.split("; ").find(x=>x.startsWith("csrftoken="))||"").split("=").slice(1).join("=");
   const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  let factory="",similar="",lines=[],available=[],defaultGroups=[],entryMode="aps";
+  let factory="",similar="",lines=[],available=[],defaultGroups=[],entryMode="aps",apsFileId="";
   let settings={hours:"9",lead:"7",priority:"30",ascending:"1",material:"1",lineSelect:"1"};
   async function api(url,options={}){
     const response=await fetch(url,{...options,headers:{"Content-Type":"application/json","X-CSRFToken":csrf(),...(options.headers||{})}});
@@ -113,7 +114,9 @@ document.addEventListener("DOMContentLoaded",function(){
     renderLines();renderSummary(summaryData.summary||{});$("lgmMessage").textContent="";
   }
   window.openSharedLineGroupModal=async function(opts){
-    factory=opts.factory||"";similar=opts.similar||"";entryMode=opts.entry||"aps";
+    factory=opts.factory||"";similar=opts.similar||"";entryMode=opts.entry||"aps";apsFileId=String(opts.apsFileId||"");
+    $("lgmReplan").disabled=!apsFileId;
+    $("lgmReplan").title=apsFileId?"重排此同款":"請從 APS FILE 開啟窗口後使用重排";
     defaultGroups=Array.isArray(opts.groups)?opts.groups:[];
     $("lgmFactory").textContent=factory;$("lgmStyle").textContent=similar;
     const s=opts.settings||{};
@@ -177,8 +180,36 @@ document.addEventListener("DOMContentLoaded",function(){
     }catch(e){$("lgmMessage").textContent=e.message;}
     finally{$("lgmRecall").disabled=false;}
   });
-  ["lgmReplan","lgmOptimize"].forEach(id=>$(id).addEventListener("click",()=>{
-    $("lgmMessage").textContent="此功能尚未接駁。";
-  }));
+  $("lgmReplan").addEventListener("click",async()=>{
+    const groups=selectedGroups();
+    if(!apsFileId){$("lgmMessage").textContent="請從 APS FILE 開啟此窗口，才能執行重排。";return;}
+    if(!groups.length){$("lgmMessage").textContent="請至少選擇一條 LINE GROUP。";return;}
+    if(!window.confirm("確定重排同款 "+similar+"？\n\n系統會清除此款在所有 LINE 的非 LOCK 排產，只保留 LOCK；再將「POUNPLAN 未排數量 - LOCK 數量」重新分配到以下已勾選 LINE：\n"+groups.join("、")+"\n\n其他款號不受影響。"))return;
+    const checked=(name,fallback)=>modalEl.querySelector('input[name="'+name+'"]:checked')?.value??fallback;
+    const settings={
+      hours:$("lgmHours").value,
+      lead:$("lgmLead").value,
+      ascending:checked("lgmAscending","1"),
+      material:checked("lgmMaterial","1"),
+      lineSelect:checked("lgmLineSelect","1")
+    };
+    $("lgmReplan").disabled=true;
+    $("lgmMessage").textContent="正在重排，請稍候…";
+    try{
+      const result=await api(urls.replan,{method:"POST",body:JSON.stringify({
+        aps_file_id:apsFileId,fty_text:factory,Similar_text:similar,groups,settings
+      })});
+      defaultGroups=groups;
+      await load();
+      $("lgmMessage").textContent=result.message||"重排完成";
+    }catch(e){
+      $("lgmMessage").textContent=e.message;
+    }finally{
+      $("lgmReplan").disabled=!apsFileId;
+    }
+  });
+  $("lgmOptimize").addEventListener("click",()=>{
+    $("lgmMessage").textContent="優化功能尚未接駁。";
+  });
 });
 </script>

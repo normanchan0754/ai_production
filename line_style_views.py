@@ -792,3 +792,58 @@ def line_style_fcs_summary_api(request):
         "date_to": max(dates).isoformat() if dates else "",
         "group_count": len(groups),
     }}, json_dumps_params={"ensure_ascii": False})
+
+@require_POST
+def line_style_recall_api(request):
+    """收回指定同款、指定生產線中未鎖定的 FCS_DAILY 排產資料。"""
+    data = _json_body(request)
+    if data is None:
+        return JsonResponse({"error": "JSON 格式錯誤"}, status=400)
+
+    factory = str(data.get("fty_text") or "").strip()
+    similar = str(data.get("Similar_text") or "").strip()
+    groups = data.get("groups")
+    if not factory or not similar:
+        return JsonResponse({"error": "缺少工廠或 Similar_text"}, status=400)
+    if not isinstance(groups, list):
+        return JsonResponse({"error": "請選擇要收回的生產線"}, status=400)
+    groups = list(dict.fromkeys(
+        str(group).strip() for group in groups if str(group).strip()
+    ))
+    if not groups:
+        return JsonResponse({"error": "請至少選擇一條生產線"}, status=400)
+
+    configured_groups = set(_line_queryset(factory, similar).values_list(
+        "line_name", flat=True
+    ))
+    if not set(groups).issubset(configured_groups):
+        return JsonResponse({"error": "所選生產線設定已變更，請重新載入"}, status=409)
+
+    FcsDaily = apps.get_model("pki", "Fcs_Dialy")
+    with transaction.atomic():
+        rows = list(
+            FcsDaily.objects.select_for_update().filter(
+                fty_text=factory,
+                Similar_text=similar,
+                group_text__in=groups,
+                locked_bool=False,
+            ).values_list("pk", "qty_int")
+        )
+        row_ids = [row_id for row_id, _ in rows]
+        recalled_qty = sum(float(qty or 0) for _, qty in rows)
+        if row_ids:
+            FcsDaily.objects.filter(pk__in=row_ids, locked_bool=False).delete()
+
+    return JsonResponse({
+        "ok": True,
+        "deleted_rows": len(row_ids),
+        "recalled_qty": recalled_qty,
+        "protected_rows": FcsDaily.objects.filter(
+            fty_text=factory,
+            Similar_text=similar,
+            group_text__in=groups,
+            locked_bool=True,
+        ).count(),
+        "message": f"已收回 {len(row_ids)} 筆，數量 {recalled_qty:,.2f}",
+    }, json_dumps_params={"ensure_ascii": False})
+

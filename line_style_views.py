@@ -791,8 +791,10 @@ def line_style_fcs_summary_api(request):
             dates.append(prod_date)
 
     movable_qty = total_qty - locked_qty
+    unplanned_qty = float(pending_qty or 0) - total_qty
     return JsonResponse({"summary": {
         "pending_qty": pending_qty,
+        "unplanned_qty": unplanned_qty,
         "total_qty": total_qty,
         "locked_qty": locked_qty,
         "movable_qty": movable_qty,

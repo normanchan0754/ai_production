@@ -17,6 +17,10 @@
   .aps-config-form .ap-card .table th,
   .aps-config-form .ap-card .table td { padding: .25rem .4rem; }
   .plan-summary-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .5rem; }
+  .plan-summary-kpi { background: #fff; border: 1px solid #e5eaf0; border-radius: 10px; padding: 10px; height: 100%; min-width: 0; }
+  .plan-summary-kpi .summary-label { color: #64748b; font-size: 11px; white-space: nowrap; }
+  .plan-summary-kpi .summary-value { color: #183653; font-size: clamp(15px, 1.35vw, 22px); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  @media(max-width: 767.98px) { .plan-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   #capacitiesProgressOverlay {
     position: fixed;
     inset: 0;
@@ -151,23 +155,21 @@
           {% endif %}
         </div>
         <div class="row g-3 align-items-center">
-          <div class="col-md-4">
+          <div class="col-12">
             <div class="pt-2">
               <div class="form-check form-switch mb-0 d-none">
                 {{ form.updatepo_bool }}
                 <label class="visually-hidden" for="{{ form.updatepo_bool.id_for_label }}">{{ form.updatepo_bool.label }}</label>
               </div>
               {% if not is_create %}
-                <div class="small text-secondary mb-2">
-                  <div class="fw-bold text-body mb-2">PLAN SUMMARY</div>
-                  <div class="plan-summary-grid">
-                    {% for item in plan_summary %}
-                      <div class="col">
-                        <div class="text-secondary">{{ item.label }}</div>
-                        <div class="fw-semibold text-body">{{ item.value }}</div>
-                      </div>
-                    {% endfor %}
-                  </div>
+                <div class="fw-bold text-body mb-2">PLAN SUMMARY</div>
+                <div class="plan-summary-grid mb-2">
+                  {% for item in plan_summary %}
+                    <div class="plan-summary-kpi">
+                      <div class="summary-label">{{ item.label }}</div>
+                      <div class="summary-value">{{ item.value }}</div>
+                    </div>
+                  {% endfor %}
                 </div>
               {% endif %}
             </div>

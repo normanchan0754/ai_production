@@ -122,7 +122,7 @@
       cell(tr,item.prod_date);cell(tr,item.sequence);cell(tr,integerDisplay(item.qty_int));cell(tr,integerDisplay(item.dailyqty_int));cell(tr,item.order_id);
       const state=cell(tr,item.locked_bool?"LOCKED":"UNLOCKED");
       state.innerHTML=item.locked_bool?'<span class="badge text-bg-warning">LOCKED</span>':'<span class="badge text-bg-light">UNLOCKED</span>';
-      cell(tr,item.locked_at||"");cell(tr,item.locked_by||"");
+      cell(tr,item.locked_at?String(item.locked_at).slice(0,10):"");cell(tr,item.locked_by||"");
       const action=cell(tr,"","text-end pe-3");
       const btn=document.createElement("button");
       btn.type="button";btn.className="btn btn-sm "+(item.locked_bool?"btn-outline-secondary":"btn-outline-danger");

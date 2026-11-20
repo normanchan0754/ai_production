@@ -100,6 +100,11 @@
     row.appendChild(td);
     return td;
   }
+  function integerDisplay(value){
+    if(value===null||value===undefined||value==="")return "";
+    const number=Number(value);
+    return Number.isFinite(number)?Math.round(number).toLocaleString():String(value);
+  }
   function renderRows(){
     rowsEl.replaceChildren();
     const visible=cachedRows.filter(x=>!lockedOnly.checked||x.locked_bool);
@@ -114,7 +119,7 @@
       cell(tr,item.fty_text);cell(tr,item.group_text);cell(tr,item.style_text);cell(tr,item.Similar_text);
       const lineLock=cell(tr,item.line_style_locked_bool?"LOCKED":"UNLOCKED");
       lineLock.innerHTML=item.line_style_locked_bool?'<span class="badge text-bg-danger">LOCKED</span>':'<span class="badge text-bg-light">UNLOCKED</span>';
-      cell(tr,item.prod_date);cell(tr,item.sequence);cell(tr,item.qty_int);cell(tr,item.dailyqty_int);cell(tr,item.order_id);
+      cell(tr,item.prod_date);cell(tr,item.sequence);cell(tr,integerDisplay(item.qty_int));cell(tr,integerDisplay(item.dailyqty_int));cell(tr,item.order_id);
       const state=cell(tr,item.locked_bool?"LOCKED":"UNLOCKED");
       state.innerHTML=item.locked_bool?'<span class="badge text-bg-warning">LOCKED</span>':'<span class="badge text-bg-light">UNLOCKED</span>';
       cell(tr,item.locked_at||"");cell(tr,item.locked_by||"");

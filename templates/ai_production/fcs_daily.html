@@ -14,11 +14,8 @@
 <div class="ap-card p-3 mb-3">
   <div class="row g-2 align-items-end">
     <div class="col-xl-2 col-md-4">
-      <label class="form-label" for="filterFactory">工廠</label>
-      <select class="form-select" id="filterFactory">
-        <option value="">全部工廠</option>
-        {% for factory in factories %}<option value="{{ factory|escape }}">{{ factory }}</option>{% endfor %}
-      </select>
+      <label class="form-label">工廠</label>
+      <div class="form-control bg-light" id="filterFactory" data-factory="{{ factory|escape }}">{{ factory|default:"未指定 APS FILE" }}</div>
     </div>
     <div class="col-xl-2 col-md-4">
       <label class="form-label" for="filterGroup">GROUP</label>
@@ -66,6 +63,7 @@
 (function(){
   const rowsEl=document.getElementById("fcsRows");
   const factoryEl=document.getElementById("filterFactory");
+  const factoryText=factoryEl.dataset.factory||"";
   const groupEl=document.getElementById("filterGroup");
   const infoEl=document.getElementById("resultInfo");
   const limitEl=document.getElementById("limitInfo");
@@ -117,7 +115,7 @@
   async function loadRows(){
     infoEl.textContent="載入中…";limitEl.textContent="";
     const params=new URLSearchParams({
-      fty_text:factoryEl.value,group_text:groupEl.value,
+      fty_text:factoryText,group_text:groupEl.value,
       style_text:document.getElementById("filterStyle").value.trim(),
       date_from:document.getElementById("dateFrom").value,
       date_to:document.getElementById("dateTo").value
@@ -153,7 +151,6 @@
     }catch(error){window.alert("LOCK 狀態更新失敗："+error.message);button.disabled=false;}
   }
   document.getElementById("btnSearch").addEventListener("click",loadRows);
-  factoryEl.addEventListener("change",()=>{groupEl.value="";loadRows();});
   groupEl.addEventListener("change",loadRows);
   lockedOnly.addEventListener("change",renderRows);
   document.getElementById("filterStyle").addEventListener("keydown",e=>{if(e.key==="Enter")loadRows();});

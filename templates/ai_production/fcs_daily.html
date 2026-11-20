@@ -8,7 +8,28 @@
     <h3 class="fw-bold mb-1">FCS DAILY MANAGEMENT</h3>
     <div class="text-secondary">管理 Fcs_Dialy 排程記錄及逐筆鎖定；LOCK 只更新鎖定欄位，不修改排程內容。</div>
   </div>
-  <button class="btn btn-outline-primary" id="btnSearch" type="button">查詢 / 重新載入</button>
+  <div class="d-flex align-items-center gap-2">
+    <button class="btn btn-outline-primary" id="btnSearch" type="button" title="重新載入" aria-label="重新載入">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.5-2L20 12M4 12l2.9 5a7 7 0 0 0 11.5-2"/>
+      </svg>
+    </button>
+    {% if aps_file_id %}
+    <a class="btn btn-outline-secondary" href="{% url 'ai_production:aps_file_edit' aps_file_id %}" title="返回 APS FILE">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m15 18-6-6 6-6"/><path d="M9 12h12"/>
+      </svg>
+      返回
+    </a>
+    {% else %}
+    <button class="btn btn-outline-secondary" type="button" onclick="history.back()" title="返回上一頁">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m15 18-6-6 6-6"/><path d="M9 12h12"/>
+      </svg>
+      返回
+    </button>
+    {% endif %}
+  </div>
 </div>
 
 <div class="ap-card p-3 mb-3">

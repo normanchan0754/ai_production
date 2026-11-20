@@ -13,13 +13,12 @@ from .poaps_runner import POAPSRunner
 
 
 def replan_style(*, aps_file, similar, groups, settings):
-    """
-    只重排指定工廠、同款及所選 LINE GROUP。
-    保留所有 FCS_DAILY LOCK；重排需求 = POUNPLAN 未排數量 - LOCK 數量。
-    """
+    """獨立重排指定工廠、同款及勾選的 LINE GROUP。"""
     factory = (aps_file.fty_text or "").strip()
     similar = str(similar or "").strip()
-    groups = list(dict.fromkeys(str(value).strip() for value in groups if str(value).strip()))
+    groups = list(dict.fromkeys(
+        str(value).strip() for value in groups if str(value).strip()
+    ))
     if not factory or not similar or not groups:
         raise ValidationError("缺少工廠、同款或 LINE GROUP。")
 
@@ -36,18 +35,15 @@ def replan_style(*, aps_file, similar, groups, settings):
         raise ValidationError("所選 LINE GROUP 設定已變更，請重新載入。")
 
     with transaction.atomic():
-        # 鎖定同款全部 FCS 記錄；只保留 LOCK 數量，其他 LINE 的非 LOCK 也會清除。
         old_rows = list(
             FcsDaily.objects.select_for_update().filter(
                 fty_text=factory, Similar_text=similar
-            ).values(
-                "id", "qty_int", "locked_bool", "order_id"
-            )
+            ).values("id", "qty_int", "locked_bool", "order_id")
         )
         locked_rows = [row for row in old_rows if row["locked_bool"]]
         locked_qty = sum(float(row["qty_int"] or 0) for row in locked_rows)
 
-        # 本款全部季別的 POUNPLAN 都納入需求，與 LINE GROUP SUMMARY 的口徑一致。
+        # 與 LINE GROUP SUMMARY 一致：同款在此工廠的全部季別均納入需求。
         pounplan_rows = list(
             POUNPLAN.objects.select_for_update().filter(
                 fty_text=factory, Similar_text=similar
@@ -63,12 +59,9 @@ def replan_style(*, aps_file, similar, groups, settings):
 
         pending_qty = sum(float(row["unplanqty_int"] or 0) for row in pounplan_rows)
         replan_qty = max(0.0, pending_qty - locked_qty)
+        objects = []
 
-        if replan_qty <= 0:
-            daily_df = pd.DataFrame()
-            orders = pd.DataFrame()
-            engine_kwargs = None
-        else:
+        if replan_qty > 0:
             adapter = POAPSAdapter(aps_file)
             adapter.seasons = seasons
             engine_kwargs = adapter.build_engine_kwargs()
@@ -80,31 +73,40 @@ def replan_style(*, aps_file, similar, groups, settings):
             if orders.empty:
                 raise ValidationError("APS 找不到此同款的有效未排訂單。")
 
-            # 先按訂單號扣除可識別的 LOCK；沒有訂單號或無法匹配的 LOCK，
-            # 再從訂單尾端扣除，確保送入 APS 的總需求精確等於未排數量減 LOCK。
             orders["未排件数"] = pd.to_numeric(
                 orders["未排件数"], errors="coerce"
             ).fillna(0).astype(float)
-            order_lock_map = {}
-                order_ids = set(orders["訂單號"].fillna("").astype(str))
+
+            # 優先按 FCS_DAILY.order_id 扣除對應 LOCK；舊資料無法對應訂單時，
+            # 再由訂單尾端扣除，確保 APS 收到的總需求不重複計入 LOCK。
+            order_ids = set(orders["訂單號"].fillna("").astype(str))
+            lock_by_order = {}
+            unmatched_lock_qty = 0.0
             for row in locked_rows:
                 qty = float(row["qty_int"] or 0)
                 order_id = str(row["order_id"] or "").strip()
                 if order_id and order_id in order_ids:
-                    order_lock_map[order_id] = order_lock_map.get(order_id, 0.0) + qty
+                    lock_by_order[order_id] = lock_by_order.get(order_id, 0.0) + qty
                 else:
-    
+                    unmatched_lock_qty += qty
+
             matched_deduction = 0.0
-            for index, row in orders.iterrows():
-                order_id = str(row.get("訂單號") or "")
+            for index in orders.index:
+                order_id = str(orders.at[index, "訂單號"] or "")
                 deduction = min(
                     float(orders.at[index, "未排件数"]),
-                    order_lock_map.get(order_id, 0.0),
+                    lock_by_order.get(order_id, 0.0),
                 )
                 orders.at[index, "未排件数"] -= deduction
                 matched_deduction += deduction
 
-            remaining_lock_qty = max(0.0, locked_qty - matched_deduction)
+            remaining_lock_qty = unmatched_lock_qty + sum(
+                max(0.0, qty - float(orders.loc[
+                    orders["訂單號"].astype(str).eq(order_id), "未排件数"
+                ].sum()))
+                for order_id, qty in lock_by_order.items()
+            )
+            # 若同一訂單的 LOCK 超過該訂單未排數量，超出部分也要扣除。
             if remaining_lock_qty:
                 for index in reversed(list(orders.index)):
                     available_qty = max(0.0, float(orders.at[index, "未排件数"]))
@@ -115,116 +117,137 @@ def replan_style(*, aps_file, similar, groups, settings):
                         break
 
             orders = orders.loc[orders["未排件数"] > 0].copy()
-            if replan_qty <= 0 or orders.empty:
-                daily_df = pd.DataFrame()
-            else:
-                # 扣除後的訂單總量必須與重排目標一致，避免 LOCK 重複計入。
-                order_total = float(orders["未排件数"].sum())
-                if not math.isclose(order_total, replan_qty, rel_tol=0, abs_tol=0.01):
+            order_total = float(orders["未排件数"].sum())
+            if not math.isclose(order_total, replan_qty, rel_tol=0, abs_tol=0.01):
+                raise ValidationError(
+                    f"訂單扣除 LOCK 後數量不一致：目標 {replan_qty:,.2f}，APS 訂單 {order_total:,.2f}。"
+                )
+
+            lines = engine_kwargs["LINES"].copy()
+            lines = lines.loc[
+                lines["style"].fillna("").astype(str).str.strip().eq(similar)
+                & lines["line_name"].fillna("").astype(str).str.strip().isin(groups)
+            ].copy()
+            if lines.empty:
+                raise ValidationError("所選 LINE GROUP 沒有此同款的有效產能設定。")
+
+            engine_kwargs["ORDERS"] = orders
+            engine_kwargs["LINES"] = lines
+            engine_kwargs["ONLY_STYLE"] = similar
+            engine_kwargs["HOURS_PER_DAY"] = float(
+                settings.get("hours", aps_file.hours_per_day_int or 9)
+            )
+            engine_kwargs["PRE_LEADTIME"] = int(
+                settings.get("lead", aps_file.pre_leadtime_int or 0)
+            )
+            engine_kwargs["IS_ASCENDING"] = bool(
+                int(settings.get("ascending", aps_file.ascending_int or 0))
+            )
+            engine_kwargs["MATERIAL_PRIORITY"] = int(
+                settings.get("material", aps_file.material_priority_int or 0)
+            )
+            engine_kwargs["LINES_PRIORITY"] = int(
+                settings.get("lineSelect", aps_file.lineselect_int or 0)
+            )
+            engine_kwargs["OPTIMIZE"] = 0
+            engine_kwargs["FCSAPS"] = pd.DataFrame()
+            engine_kwargs["RETURN_DATAFRAME"] = True
+
+            daily_df = poplanaps.APS(**engine_kwargs)
+            if not isinstance(daily_df, pd.DataFrame):
+                raise ValidationError("APS Engine 沒有回傳 DAILY DataFrame，重排已停止。")
+
+            if not daily_df.empty:
+                required = {
+                    "date", "班組", "款號", "BUY", "客戶", "季節", "MPO",
+                    "同款", "配套期", "已排數量", "quantity",
+                    "is_switch_record", "switch_type",
+                }
+                missing = sorted(required - set(daily_df.columns))
+                if missing:
                     raise ValidationError(
-                        f"訂單扣除 LOCK 後數量不一致：目標 {replan_qty:,.2f}，APS 訂單 {order_total:,.2f}。"
+                        "DAILY 缺少重排寫入欄位：" + ", ".join(missing)
                     )
 
-                lines = engine_kwargs["LINES"].copy()
-                lines = lines.loc[
-                    lines["style"].fillna("").astype(str).str.strip().eq(similar)
-                    & lines["line_name"].fillna("").astype(str).str.strip().isin(groups)
+                check = daily_df.loc[
+                    daily_df["同款"].fillna("").astype(str).str.strip().eq(similar)
+                    & daily_df["班組"].fillna("").astype(str).str.strip().isin(groups)
+                    & ~daily_df["班組"].fillna("").astype(str).str.strip().str.lower().isin(
+                        {"unplan", "待排"}
+                    )
                 ].copy()
-                if lines.empty:
-                    raise ValidationError("所選 LINE GROUP 沒有此同款的有效產能設定。")
 
-                engine_kwargs["ORDERS"] = orders
-                engine_kwargs["LINES"] = lines
-                engine_kwargs["ONLY_STYLE"] = similar
-                engine_kwargs["HOURS_PER_DAY"] = float(settings.get("hours", aps_file.hours_per_day_int or 9))
-                engine_kwargs["PRE_LEADTIME"] = int(settings.get("lead", aps_file.pre_leadtime_int or 0))
-                engine_kwargs["IS_ASCENDING"] = bool(int(settings.get("ascending", aps_file.ascending_int or 0)))
-                engine_kwargs["MATERIAL_PRIORITY"] = int(settings.get("material", aps_file.material_priority_int or 0))
-                engine_kwargs["LINES_PRIORITY"] = int(settings.get("lineSelect", aps_file.lineselect_int or 0))
-                engine_kwargs["OPTIMIZE"] = 0
-                engine_kwargs["FCSAPS"] = pd.DataFrame()
-                engine_kwargs["RETURN_DATAFRAME"] = True
+                runner = POAPSRunner(aps_file)
+                for index, row in check.iterrows():
+                    prod_date = runner._value(row["date"])
+                    if hasattr(prod_date, "date") and not isinstance(prod_date, pd.Timestamp):
+                        prod_date = prod_date.date()
+                    elif isinstance(prod_date, pd.Timestamp):
+                        prod_date = prod_date.date()
+                    if prod_date is None:
+                        raise ValidationError(f"DAILY 第 {index + 1} 筆缺少排程日期。")
 
-                daily_df = poplanaps.APS(**engine_kwargs)
-                if not isinstance(daily_df, pd.DataFrame):
-                    raise ValidationError("APS Engine 沒有回傳 DAILY DataFrame，重排已停止。")
-        objects = []
-        if not daily_df.empty:
-            required = {
-                "date", "班組", "款號", "BUY", "客戶", "季節", "MPO",
-                "同款", "配套期", "已排數量", "quantity",
-                "is_switch_record", "switch_type",
-            }
-            missing = sorted(required - set(daily_df.columns))
-            if missing:
-                raise ValidationError("DAILY 缺少重排寫入欄位：" + ", ".join(missing))
+                    group_text = str(runner._value(row["班組"], "") or "").strip()
+                    style_text = str(runner._value(row["款號"], "") or "").strip()
+                    buy_text = str(runner._value(row["BUY"], "") or "").strip()
+                    season_text = str(runner._value(row["季節"], "") or "").strip() or "PKI"
+                    mpo_text = str(runner._value(row["MPO"], "") or "").strip()
+                    customer_text = str(runner._value(row.get("客戶"), "") or "").strip() or "PKI"
+                    if (
+                        not style_text or len(group_text) > 10 or len(style_text) > 30
+                        or len(buy_text) > 20 or len(mpo_text) > 20 or len(customer_text) > 3
+                    ):
+                        raise ValidationError(
+                            f"DAILY 第 {index + 1} 筆的款號、班組或訂單資料不符合 FCS_DAILY 欄位限制。"
+                        )
 
-            check = daily_df.copy()
-            check = check.loc[
-                check["同款"].fillna("").astype(str).str.strip().eq(similar)
-                & check["班組"].fillna("").astype(str).str.strip().isin(groups)
-                & ~check["班組"].fillna("").astype(str).str.strip().str.lower().isin({"unplan", "待排"})
-            ].copy()
+                    pocrd_date = runner._value(row.get("最新交期"))
+                    pmon_value = str(
+                        runner._value(row.get("交期年月"), "") or ""
+                    ).strip() or prod_date.strftime("%Y%m")
 
-            runner = POAPSRunner(aps_file)
-            for index, row in check.iterrows():
-                prod_date = runner._value(row["date"])
-                if hasattr(prod_date, "date") and not isinstance(prod_date, pd.Timestamp):
-                    prod_date = prod_date.date()
-                elif isinstance(prod_date, pd.Timestamp):
-                    prod_date = prod_date.date()
-                if prod_date is None:
-                    raise ValidationError(f"DAILY 第 {index + 1} 筆缺少排程日期。")
-
-                group_text = str(runner._value(row["班組"], "") or "").strip()
-                style_text = str(runner._value(row["款號"], "") or "").strip()
-                buy_text = str(runner._value(row["BUY"], "") or "").strip()
-                season_text = str(runner._value(row["季節"], "") or "").strip() or "PKI"
-                mpo_text = str(runner._value(row["MPO"], "") or "").strip()
-                customer_text = str(runner._value(row.get("客戶"), "") or "").strip() or "PKI"
-                if not style_text or len(group_text) > 10 or len(style_text) > 30 or len(buy_text) > 20 or len(mpo_text) > 20 or len(customer_text) > 3:
-                    raise ValidationError(f"DAILY 第 {index + 1} 筆的款號、班組或訂單資料不符合 FCS_DAILY 欄位限制。")
-
-                quantity = runner._float_value(row["quantity"])
-                pocrd_date = runner._value(row.get("最新交期"))
-                pmon_value = str(runner._value(row.get("交期年月"), "") or "").strip()
-                if not pmon_value:
-                    pmon_value = prod_date.strftime("%Y%m")
-
-                objects.append(FcsDaily(
-                    fty_text=factory,
-                    group_text=group_text,
-                    style_text=style_text,
-                    Similar_text=similar,
-                    buy_text=buy_text,
-                    customer_text=customer_text,
-                    season_text=season_text,
-                    prod_date=prod_date,
-                    mpo_text=mpo_text,
-                    sequence=runner._int_value(row.get("_allocation_seq", index + 1)),
-                    order_id=str(runner._value(row.get("order_id"), "") or "")[:50],
-                    qty_int=quantity,
-                    dailyqty_int=runner._float_value(row.get("目標數", 0)),
-                    aps_qty_int=runner._int_value(row.get("已排數量")),
-                    capacity_per_hour=runner._float_value(row.get("capacity_per_hour")),
-                    efficiency=runner._float_value(row.get("效率")),
-                    pcs=runner._float_value(row.get("件數")),
-                    pmon_str=pmon_value[:6],
-                    package_text=str(runner._value(row.get("配套期"), "") or "").strip()[:50],
-                    pocrd_date=pocrd_date,
-                    standard_arrival_date=runner._value(row.get("標准到廠期")),
-                    expected_arrival_date=str(runner._value(row.get("預計到廠期"), "") or "")[:50],
-                    unplanned_fob=runner._nullable_float_value(row.get("未排FOB")),
-                    fob_float=runner._float_value(row.get("FOBUNIT")),
-                    fobamt_float=runner._float_value(row.get("訂單FOB")),
-                    crd_month=pocrd_date.strftime("%Y%m") if pocrd_date else "",
-                    hours_used=runner._float_value(row.get("hours_used")),
-                    switch_time=runner._float_value(row.get("switch_time")),
-                    is_switch_record=bool(runner._value(row.get("is_switch_record"), False)),
-                    switch_type=str(runner._value(row.get("switch_type"), "") or "").strip().upper()
-                    if bool(runner._value(row.get("is_switch_record"), False)) else "",
-                    locked_bool=False,
-                ))
+                    objects.append(FcsDaily(
+                        fty_text=factory,
+                        group_text=group_text,
+                        style_text=style_text,
+                        Similar_text=similar,
+                        buy_text=buy_text,
+                        customer_text=customer_text,
+                        season_text=season_text,
+                        prod_date=prod_date,
+                        mpo_text=mpo_text,
+                        sequence=runner._int_value(row.get("_allocation_seq", index + 1)),
+                        order_id=str(runner._value(row.get("order_id"), "") or "")[:50],
+                        qty_int=runner._float_value(row["quantity"]),
+                        dailyqty_int=runner._float_value(row.get("目標數", 0)),
+                        aps_qty_int=runner._int_value(row.get("已排數量")),
+                        capacity_per_hour=runner._float_value(row.get("capacity_per_hour")),
+                        efficiency=runner._float_value(row.get("效率")),
+                        pcs=runner._float_value(row.get("件數")),
+                        pmon_str=pmon_value[:6],
+                        package_text=str(
+                            runner._value(row.get("配套期"), "") or ""
+                        ).strip()[:50],
+                        pocrd_date=pocrd_date,
+                        standard_arrival_date=runner._value(row.get("標准到廠期")),
+                        expected_arrival_date=str(
+                            runner._value(row.get("預計到廠期"), "") or ""
+                        )[:50],
+                        unplanned_fob=runner._nullable_float_value(row.get("未排FOB")),
+                        fob_float=runner._float_value(row.get("FOBUNIT")),
+                        fobamt_float=runner._float_value(row.get("訂單FOB")),
+                        crd_month=pocrd_date.strftime("%Y%m") if pocrd_date else "",
+                        hours_used=runner._float_value(row.get("hours_used")),
+                        switch_time=runner._float_value(row.get("switch_time")),
+                        is_switch_record=bool(
+                            runner._value(row.get("is_switch_record"), False)
+                        ),
+                        switch_type=(
+                            str(runner._value(row.get("switch_type"), "") or "").strip().upper()
+                            if bool(runner._value(row.get("is_switch_record"), False)) else ""
+                        ),
+                        locked_bool=False,
+                    ))
 
         written_qty = sum(float(obj.qty_int or 0) for obj in objects)
         if written_qty > replan_qty + 0.01:
@@ -232,13 +255,13 @@ def replan_style(*, aps_file, similar, groups, settings):
                 f"APS 排產數量 {written_qty:,.2f} 超過重排目標 {replan_qty:,.2f}，未修改 FCS_DAILY。"
             )
 
-        # 僅刪除本工廠同款的非 LOCK；其他款號及全部 LOCK 原封不動。
         delete_ids = [row["id"] for row in old_rows if not row["locked_bool"]]
         if delete_ids:
             FcsDaily.objects.filter(pk__in=delete_ids, locked_bool=False).delete()
         if objects:
             FcsDaily.objects.bulk_create(objects, batch_size=1000)
 
+        unallocated_qty = max(0.0, replan_qty - written_qty)
         return {
             "pending_qty": pending_qty,
             "locked_qty": locked_qty,
@@ -246,9 +269,9 @@ def replan_style(*, aps_file, similar, groups, settings):
             "deleted_rows": len(delete_ids),
             "created_rows": len(objects),
             "written_qty": written_qty,
-            "unallocated_qty": max(0.0, replan_qty - written_qty),
+            "unallocated_qty": unallocated_qty,
             "message": (
                 f"重排完成：需排 {pending_qty:,.2f}，LOCK {locked_qty:,.2f}，"
-                f"本次排入 {written_qty:,.2f}，未排 {max(0.0, replan_qty - written_qty):,.2f}"
+                f"本次排入 {written_qty:,.2f}，未排 {unallocated_qty:,.2f}"
             ),
         }

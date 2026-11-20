@@ -506,6 +506,7 @@ document.addEventListener("DOMContentLoaded", function () {
       const groups = (this.dataset.lgmGroups || "").split(",").map(x => x.trim()).filter(Boolean);
       window.openSharedLineGroupModal({
         entry: "aps", factory: "{{ record.fty_text|escapejs }}",
+        apsFileId: "{{ record.pk }}",
         similar: this.dataset.lgmStyle, groups,
         settings: {
           hours: "{{ record.hours_per_day_int|default:9 }}",

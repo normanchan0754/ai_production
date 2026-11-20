@@ -159,7 +159,7 @@ document.addEventListener("DOMContentLoaded",function(){
   $("lgmRecall").addEventListener("click",async()=>{
     const groups=selectedGroups();
     if(!groups.length){$("lgmMessage").textContent="請先選擇要收回的生產線";return;}
-    if(!window.confirm("確定收回以下生產線的未鎖定排產資料？\\n"+groups.join("、")+"\\n\\nLOCK 數據會保留。"))return;
+    if(!window.confirm("確定收回以下生產線的未鎖定排產資料？\n"+groups.join("、")+"\n\nLOCK 數據會保留。"))return;
     $("lgmRecall").disabled=true;
     $("lgmMessage").textContent="正在收回…";
     try{

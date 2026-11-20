@@ -765,7 +765,10 @@ def line_style_fcs_summary_api(request):
 
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
     records = list(FcsDaily.objects.filter(
-        fty_text=factory, Similar_text=similar
+        fty_text=factory,
+        Similar_text=similar,
+    ).exclude(
+        group_text__iexact="unplan"
     ).values_list("qty_int", "locked_bool", "group_text", "prod_date"))
 
     total_qty = 0.0

@@ -93,11 +93,15 @@
   {% csrf_token %}
   {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
   <div class="ap-card p-4 mb-3">
-    <button class="btn btn-link p-0 text-decoration-none text-dark fw-bold" type="button"
-            data-bs-toggle="collapse" data-bs-target="#apsSettingsGroup"
-            aria-expanded="false" aria-controls="apsSettingsGroup">
-      01–05　基本資料及排程設定　<span class="text-secondary small">＋／－</span>
-    </button>
+    <div class="d-flex align-items-center justify-content-between gap-3">
+      <div class="fw-bold">01–05　基本資料至排程功能</div>
+      <button class="btn btn-outline-secondary btn-sm px-3" type="button"
+              data-bs-toggle="collapse" data-bs-target="#apsSettingsGroup"
+              aria-expanded="false" aria-controls="apsSettingsGroup"
+              title="展開／收起" aria-label="展開／收起">
+        <span class="aps-collapse-icon" aria-hidden="true">＋</span>
+      </button>
+    </div>
   </div>
   <div class="collapse" id="apsSettingsGroup">
     <div class="ap-card p-4 mb-3">
@@ -329,6 +333,16 @@
 </div>
 {% endblock %}
 {% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const panel = document.getElementById("apsSettingsGroup");
+  const toggle = document.querySelector('[data-bs-target="#apsSettingsGroup"]');
+  const icon = toggle ? toggle.querySelector(".aps-collapse-icon") : null;
+  if (!panel || !toggle || !icon) return;
+  panel.addEventListener("show.bs.collapse", () => { icon.textContent = "－"; });
+  panel.addEventListener("hide.bs.collapse", () => { icon.textContent = "＋"; });
+});
+</script>
 <script>
 (function () {
   // APS Configuration：文字及數字輸入框取得焦點時自動全選，方便直接覆蓋。

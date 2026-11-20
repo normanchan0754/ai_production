@@ -74,9 +74,9 @@
         <th>交期年月</th><th>最新交期</th><th>未排件數</th>
         <th>件數</th><th>小排已排</th><th>MPO</th><th>同款</th><th>標准到廠期</th>
         <th>系列</th><th>未排FOB</th><th>訂單FOB</th><th>FOBUNIT</th>
-        <th>下單日</th><th>已排班組</th><th>FCS已排數量</th><th>FCS未排件數</th><th class="pe-3">FCS已排班組</th>
+        <th>下單日</th><th>已排班組</th><th>FCS已排數量</th><th>FCS未排件數</th><th class="d-none">FCS已排班組</th><th>最新FCS已排數量</th><th>最新FCS未排件數</th><th class="d-none">最新FCS已排班組</th>
       </tr></thead>
-      <tbody id="unplanRows"><tr><td colspan="23" class="text-center text-secondary py-4">載入中…</td></tr></tbody>
+      <tbody id="unplanRows"><tr><td colspan="26" class="text-center text-secondary py-4">載入中…</td></tr></tbody>
     </table>
   </div>
 </div>
@@ -101,7 +101,8 @@
     "pocrd_date","unplanqty_int","poqty_int","planqty_int",
     "mpo_text","Similar_text","Material_date","MaterialPO_date","upplanamt_float",
     "fobamt_float","fob_float","buy_date","group_text","fcs_planqty_int",
-    "fcs_unplanqty_int","fcs_group_text"
+    "fcs_unplanqty_int","fcs_group_text","latest_fcs_planqty_int",
+    "latest_fcs_unplanqty_int","latest_fcs_group_text"
   ];
   function cell(row,value,className){
     const td=document.createElement("td");
@@ -130,8 +131,10 @@
       const tr=document.createElement("tr");
       columns.forEach((key,index)=>{
         const value=item[key];
-        const numeric=[0,8,9,10,15,16,17,20,21].includes(index);
-        cell(tr,numeric?formatNumber(value):value,numeric?"text-end"+(index===0?" ps-3":""):(index===0?"ps-3":""));
+        const hidden=[22,25].includes(index);
+        const numeric=[0,8,9,10,15,16,17,20,21,23,24].includes(index);
+        const className=(hidden?"d-none ":"")+(numeric?"text-end":"")+(index===0?" ps-3":"");
+        cell(tr,numeric?formatNumber(value):value,className.trim());
       });
       rowsEl.appendChild(tr);
     });

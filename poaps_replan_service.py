@@ -130,24 +130,25 @@ def replan_style(*, aps_file, similar, groups, settings):
             if lines.empty:
                 raise ValidationError("所選 LINE GROUP 沒有此同款的有效產能設定。")
 
+            try:
+                schedule_hours = float(settings.get("hours", aps_file.hours_per_day_int or 9))
+                lead_days = int(settings.get("lead", aps_file.pre_leadtime_int or 0))
+                ascending = int(settings.get("ascending", aps_file.ascending_int or 0))
+                material_priority = int(settings.get("material", aps_file.material_priority_int or 0))
+                line_select = int(settings.get("lineSelect", aps_file.lineselect_int or 0))
+            except (TypeError, ValueError):
+                raise ValidationError("工作時數、前置天數及排序設定必須是有效數值。")
+            if schedule_hours <= 0 or lead_days < 0 or ascending not in (0, 1) or material_priority not in (0, 1) or line_select not in (0, 1):
+                raise ValidationError("重排設定超出有效範圍。")
+
             engine_kwargs["ORDERS"] = orders
             engine_kwargs["LINES"] = lines
             engine_kwargs["ONLY_STYLE"] = similar
-            engine_kwargs["HOURS_PER_DAY"] = float(
-                settings.get("hours", aps_file.hours_per_day_int or 9)
-            )
-            engine_kwargs["PRE_LEADTIME"] = int(
-                settings.get("lead", aps_file.pre_leadtime_int or 0)
-            )
-            engine_kwargs["IS_ASCENDING"] = bool(
-                int(settings.get("ascending", aps_file.ascending_int or 0))
-            )
-            engine_kwargs["MATERIAL_PRIORITY"] = int(
-                settings.get("material", aps_file.material_priority_int or 0)
-            )
-            engine_kwargs["LINES_PRIORITY"] = int(
-                settings.get("lineSelect", aps_file.lineselect_int or 0)
-            )
+            engine_kwargs["HOURS_PER_DAY"] = schedule_hours
+            engine_kwargs["PRE_LEADTIME"] = lead_days
+            engine_kwargs["IS_ASCENDING"] = bool(ascending)
+            engine_kwargs["MATERIAL_PRIORITY"] = material_priority
+            engine_kwargs["LINES_PRIORITY"] = line_select
             engine_kwargs["OPTIMIZE"] = 0
             engine_kwargs["FCSAPS"] = pd.DataFrame()
             engine_kwargs["RETURN_DATAFRAME"] = True

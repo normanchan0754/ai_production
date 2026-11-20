@@ -7,7 +7,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
       </div>
       <div class="modal-body">
-        <div id="lgmFcsSummary" class="d-flex flex-wrap align-items-stretch gap-2 mb-3 small">
+        <div id="lgmFcsSummary" class="d-flex flex-nowrap align-items-stretch gap-1 mb-3 small">
           <div class="text-secondary">FCS_DAILY SUMMARY 載入中…</div>
         </div>
         <div class="d-flex justify-content-end mb-2">
@@ -55,6 +55,11 @@
 #lineGroupSharedModal .modal-dialog{max-width: min(1250px,94vw)}
 #lineGroupSharedModal .form-control-sm,#lineGroupSharedModal .form-select-sm{min-width:75px}
 #lineGroupSharedModal .lgm-line-check{margin-right:6px}
+#lineGroupSharedModal #lgmFcsSummary{width:100%;overflow-x:auto}
+#lineGroupSharedModal .lgm-summary-item{flex:1 1 0;min-width:0}
+#lineGroupSharedModal .lgm-summary-label{font-size:.68rem;line-height:1.25}
+#lineGroupSharedModal .lgm-summary-value{font-size:.82rem;line-height:1.35}
+#lineGroupSharedModal .lgm-summary-item:nth-child(6){flex:1.35 1 0}
 </style>
 <script>
 document.addEventListener("DOMContentLoaded",function(){
@@ -96,7 +101,7 @@ document.addEventListener("DOMContentLoaded",function(){
       ["排產日期",dateRange],
       ["已使用生產線",number(s.group_count)+" 條"]
     ];
-    $("lgmFcsSummary").innerHTML=items.map(([label,value])=>'<div class="border rounded bg-light px-3 py-2 flex-grow-1" style="min-width:145px"><div class="text-secondary text-nowrap">'+label+'</div><div class="fw-bold text-dark fs-6">'+esc(value)+'</div></div>').join("");
+    $("lgmFcsSummary").innerHTML=items.map(([label,value])=>'<div class="lgm-summary-item border rounded bg-light px-2 py-1"><div class="lgm-summary-label text-secondary text-nowrap">'+label+'</div><div class="lgm-summary-value fw-bold text-dark text-nowrap">'+esc(value)+'</div></div>').join("");
   }
   async function load(){
     $("lgmMessage").textContent="正在載入班組…";

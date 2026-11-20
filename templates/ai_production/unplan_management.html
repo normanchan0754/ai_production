@@ -36,7 +36,7 @@
       <label class="form-label">工廠</label>
       <div class="form-control bg-light" id="filterFactory" data-factory="{{ factory|escape }}">{{ factory|default:"未指定 APS FILE" }}</div>
     </div>
-    <div class="col-xl-3 col-md-4">
+    <div class="col-xl-2 col-lg-4 col-md-6">
       <label class="form-label" for="filterGroup">GROUP</label>
       <select class="form-select" id="filterGroup"><option value="">全部 GROUP</option></select>
     </div>
@@ -48,7 +48,7 @@
       <label class="form-label" for="dateFrom">最新交期起</label>
       <input type="date" class="form-control" id="dateFrom">
     </div>
-    <div class="col-xl-3 col-md-6">
+    <div class="col-xl-2 col-lg-4 col-md-6">
       <label class="form-label" for="dateTo">最新交期止</label>
       <input type="date" class="form-control" id="dateTo">
     </div>
@@ -71,9 +71,9 @@
     <table class="table table-sm table-hover align-middle mb-0">
       <thead><tr>
         <th class="ps-3">ID</th><th>工廠</th><th>款號</th><th>BUY</th><th>客戶</th><th>季別</th>
-        <th>交期年月</th><th>最新交期</th><th>未排件數</th><th>天數</th><th>效率</th>
+        <th>交期年月</th><th>最新交期</th><th>未排件數</th><th>天數</th>
         <th>件數</th><th>已排數量</th><th>MPO</th><th>同款</th><th>標准到廠期</th>
-        <th>預計到廠期</th><th>未排FOB</th><th>訂單FOB</th><th>FOBUNIT</th>
+        <th>系列</th><th>未排FOB</th><th>訂單FOB</th><th>FOBUNIT</th>
         <th>下單日</th><th>已排班組</th><th>FCS已排數量</th><th>FCS未排件數</th><th class="pe-3">FCS已排班組</th>
       </tr></thead>
       <tbody id="unplanRows"><tr><td colspan="24" class="text-center text-secondary py-4">載入中…</td></tr></tbody>
@@ -119,6 +119,7 @@
     const visibleRows=document.getElementById("filterUnplannedOnly").checked
       ? cachedRows.filter(item=>Number(item.planqty_int||0)===0)
       : cachedRows;
+    infoEl.textContent="顯示 "+visibleRows.length.toLocaleString()+" / "+cachedRows.length.toLocaleString()+" 筆";
     if(!visibleRows.length){
       const tr=document.createElement("tr"),td=cell(tr,"沒有符合條件的 PO UNPLAN DATA。");
       td.colSpan=24;td.className="text-center text-secondary py-4";rowsEl.appendChild(tr);return;
@@ -132,7 +133,6 @@
       });
       rowsEl.appendChild(tr);
     });
-    infoEl.textContent="顯示 "+visibleRows.length.toLocaleString()+" / "+cachedRows.length.toLocaleString()+" 筆";
   }
   async function loadRows(){
     infoEl.textContent="載入中…";limitEl.textContent="";

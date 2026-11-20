@@ -7,14 +7,9 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
       </div>
       <div class="modal-body">
-        <div class="d-flex justify-content-between align-items-center mb-2">
-          <strong class="small">LINE GROUP</strong>
-          <div class="d-flex gap-2 align-items-center">
-            <label class="form-check small mb-0"><input class="form-check-input" type="checkbox" id="lgmSelectAll" checked> 全選</label>
-            <button type="button" class="btn btn-sm btn-outline-primary" id="lgmAddGroups">新增 GROUP</button>
-          </div>
+        <div class="d-flex justify-content-end mb-2">
+          <button type="button" class="btn btn-sm btn-outline-primary" id="lgmAddGroups">新增 GROUP</button>
         </div>
-        <div id="lgmGroups" class="d-flex flex-wrap gap-3 border rounded p-2 mb-3"><span class="small text-secondary">載入中…</span></div>
         <div id="lgmGroupPicker" class="border rounded p-2 mb-3 d-none">
           <div class="small fw-semibold mb-2">選擇要新增的 GROUP</div>
           <div id="lgmAvailableGroups" class="d-flex flex-wrap gap-3"></div>
@@ -22,7 +17,7 @@
         </div>
         <div class="table-responsive">
           <table class="table table-sm table-bordered align-middle small mb-0">
-            <thead class="table-light"><tr><th>GROUP / 生產線</th><th>工人人數</th><th>可生產日期</th><th>每小時產能</th><th>每日產能</th><th>加班每日產能</th><th>IE Rate (%)</th><th>效率小時產量</th><th>轉款系數</th><th>Optimize</th></tr></thead>
+            <thead class="table-light"><tr><th><label class="form-check small mb-0 text-nowrap"><input class="form-check-input" type="checkbox" id="lgmSelectAll" checked> 全選　GROUP / 生產線</label></th><th>工人人數</th><th>可生產日期</th><th>每小時產能</th><th>每日產能</th><th>加班每日產能</th><th>IE Rate (%)</th><th>效率小時產量</th><th>轉款系數</th><th>Optimize</th></tr></thead>
             <tbody id="lgmLineRows"><tr><td colspan="10" class="text-center text-secondary">載入中…</td></tr></tbody>
           </table>
         </div>
@@ -47,8 +42,7 @@
 <style>
 #lineGroupSharedModal .modal-dialog{max-width: min(1500px,96vw)}
 #lineGroupSharedModal .form-control-sm,#lineGroupSharedModal .form-select-sm{min-width:75px}
-#lineGroupSharedModal #lgmGroups{min-height:38px}
-#lineGroupSharedModal .lgm-group{white-space:nowrap}
+#lineGroupSharedModal .lgm-line-check{margin-right:6px}
 </style>
 <script>
 document.addEventListener("DOMContentLoaded",function(){
@@ -70,23 +64,17 @@ document.addEventListener("DOMContentLoaded",function(){
     const response=await fetch(url,{...options,headers:{"Content-Type":"application/json","X-CSRFToken":csrf(),...(options.headers||{})}});
     const data=await response.json();if(!response.ok)throw new Error(data.error||"操作失敗");return data;
   }
-  function selectedGroups(){return Array.from($("lgmGroups").querySelectorAll(".lgm-check:checked")).map(x=>x.value);}
-  function renderGroups(){
-    const selected=new Set(selectedGroups());
-    $("lgmGroups").innerHTML=[...new Set([...lines.map(x=>x.line_name),...defaultGroups])].sort((a,b)=>a.localeCompare(b,"zh-Hant",{numeric:true})).map(name=>'<label class="form-check form-check-inline lgm-group mb-0"><input class="form-check-input lgm-check" type="checkbox" value="'+esc(name)+'" '+(selected.has(name)?"checked":"")+'> <span class="form-check-label">'+esc(name)+'</span></label>').join("")||'<span class="small text-secondary">尚未設定 GROUP</span>';
-    $("lgmSelectAll").checked=selectedGroups().length>0 && selectedGroups().length===$("lgmGroups").querySelectorAll(".lgm-check").length;
-  }
+  function selectedGroups(){return Array.from($("lgmLineRows").querySelectorAll(".lgm-check:checked")).map(x=>x.value);}
   function renderLines(){
     const chosen=new Set(selectedGroups());
-    const rows=lines.filter(x=>chosen.has(x.line_name));
-    $("lgmLineRows").innerHTML=rows.map(r=>'<tr data-id="'+r.id+'"><td class="text-nowrap">'+esc(r.line_name)+'</td><td><input class="form-control form-control-sm lgm-workers" type="number" min="0" value="'+r.workers+'"></td><td><input class="form-control form-control-sm lgm-date" type="date" value="'+esc(r.style_available_date)+'"></td><td><input class="form-control form-control-sm lgm-capacity" type="number" min="0" step="0.1" value="'+esc(r.capacity_per_hour)+'"></td><td class="text-end">'+r.capacity_per_day+'</td><td class="text-end">'+r.capacity_per_dayOT+'</td><td><input class="form-control form-control-sm lgm-ie" type="number" min="0" step="0.01" value="'+esc(r.ie_rate)+'"></td><td class="text-end">'+(r.capacity_per_hour||0)+'</td><td><input class="form-control form-control-sm lgm-switch" type="number" min="0" value="'+r.switch_time+'"></td><td class="text-center"><input class="form-check-input lgm-optimize" type="checkbox" '+(r.optimize?"checked":"")+'></td></tr>').join("")||'<tr><td colspan="10" class="text-center text-secondary">請選擇或新增 LINE GROUP</td></tr>';
+    $("lgmLineRows").innerHTML=lines.map(r=>'<tr data-id="'+r.id+'"><td class="text-nowrap"><label class="form-check mb-0 text-nowrap"><input class="form-check-input lgm-check lgm-line-check" type="checkbox" value="'+esc(r.line_name)+'" '+(defaultGroups.includes(r.line_name)?"checked":"")+'> <span class="form-check-label">'+esc(r.line_name)+'</span></label></td><td><input class="form-control form-control-sm lgm-workers" type="number" min="0" value="'+r.workers+'"></td><td><input class="form-control form-control-sm lgm-date" type="date" value="'+esc(r.style_available_date)+'"></td><td><input class="form-control form-control-sm lgm-capacity" type="number" min="0" step="0.1" value="'+esc(r.capacity_per_hour)+'"></td><td class="text-end">'+r.capacity_per_day+'</td><td class="text-end">'+r.capacity_per_dayOT+'</td><td><input class="form-control form-control-sm lgm-ie" type="number" min="0" step="0.01" value="'+esc(r.ie_rate)+'"></td><td class="text-end">'+(r.capacity_per_hour||0)+'</td><td><input class="form-control form-control-sm lgm-switch" type="number" min="0" value="'+r.switch_time+'"></td><td class="text-center"><input class="form-check-input lgm-optimize" type="checkbox" '+(r.optimize?"checked":"")+'></td></tr>').join("")||'<tr><td colspan="10" class="text-center text-secondary">請選擇或新增 LINE GROUP</td></tr>';
   }
   async function load(){
     $("lgmMessage").textContent="正在載入班組…";
     const p=new URLSearchParams({fty_text:factory,Similar_text:similar});
     const [lineData,groupData]=await Promise.all([api(urls.lines+"?"+p),api(urls.groups+"?"+p)]);
     lines=lineData.rows||[];available=groupData.groups||[];
-    renderGroups();renderLines();$("lgmMessage").textContent="";
+    renderLines();$("lgmMessage").textContent="";
   }
   window.openSharedLineGroupModal=async function(opts){
     factory=opts.factory||"";similar=opts.similar||"";entryMode=opts.entry||"aps";
@@ -95,19 +83,21 @@ document.addEventListener("DOMContentLoaded",function(){
     const s=opts.settings||{};
     $("lgmHours").value=s.hours??"9";$("lgmLead").value=s.lead??"7";
     $("lgmAscending").value=s.ascending??"1";$("lgmMaterial").value=s.material??"1";$("lgmLineSelect").value=s.lineSelect??"1";
-    $("lgmGroups").innerHTML='<span class="small text-secondary">載入中…</span>';
     $("lgmLineRows").innerHTML='<tr><td colspan="10" class="text-center text-secondary">載入中…</td></tr>';
     modal.show();
     try{
       await load();
-      const all=Array.from($("lgmGroups").querySelectorAll(".lgm-check"));
-      if(entryMode==="style")all.forEach(x=>x.checked=true);
-      else all.forEach(x=>x.checked=defaultGroups.includes(x.value));
-      renderGroups();renderLines();
+      $("lgmLineRows").querySelectorAll(".lgm-check").forEach(x=>{x.checked=entryMode==="style" || defaultGroups.includes(x.value);});
+      updateSelectAll();
     }catch(e){$("lgmMessage").textContent=e.message;}
   };
-  $("lgmGroups").addEventListener("change",e=>{if(e.target.matches(".lgm-check"))renderLines();});
-  $("lgmSelectAll").addEventListener("change",()=>{$("lgmGroups").querySelectorAll(".lgm-check").forEach(x=>x.checked=$("lgmSelectAll").checked);renderLines();});
+  function updateSelectAll(){
+    const checks=Array.from($("lgmLineRows").querySelectorAll(".lgm-check"));
+    $("lgmSelectAll").checked=checks.length>0 && checks.every(x=>x.checked);
+    $("lgmSelectAll").indeterminate=checks.some(x=>x.checked) && !checks.every(x=>x.checked);
+  }
+  $("lgmLineRows").addEventListener("change",e=>{if(e.target.matches(".lgm-check"))updateSelectAll();});
+  $("lgmSelectAll").addEventListener("change",()=>{$("lgmLineRows").querySelectorAll(".lgm-check").forEach(x=>x.checked=$("lgmSelectAll").checked);updateSelectAll();});
   $("lgmAddGroups").addEventListener("click",()=>{
     $("lgmGroupPicker").classList.toggle("d-none");
     $("lgmAvailableGroups").innerHTML=available.map(g=>'<label class="form-check form-check-inline lgm-group"><input class="form-check-input lgm-new-check" type="checkbox" value="'+esc(g.name)+'"> <span class="form-check-label">'+esc(g.name)+(g.is_old?"（舊 GROUP）":"")+'</span></label>').join("")||'<span class="small text-secondary">沒有可新增的 GROUP</span>';
@@ -118,8 +108,8 @@ document.addEventListener("DOMContentLoaded",function(){
     try{
       await api(urls.bulkAdd,{method:"POST",body:JSON.stringify({fty_text:factory,Similar_text:similar,groups})});
       defaultGroups=[...new Set([...defaultGroups,...groups])];await load();
-      $("lgmGroups").querySelectorAll(".lgm-check").forEach(x=>{if(groups.includes(x.value))x.checked=true;});
-      renderGroups();renderLines();$("lgmGroupPicker").classList.add("d-none");
+      $("lgmLineRows").querySelectorAll(".lgm-check").forEach(x=>{if(groups.includes(x.value))x.checked=true;});
+      updateSelectAll();$("lgmGroupPicker").classList.add("d-none");
     }catch(e){$("lgmMessage").textContent=e.message;}
   });
   $("lgmSave").addEventListener("click",async()=>{

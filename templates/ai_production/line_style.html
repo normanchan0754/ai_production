@@ -207,7 +207,7 @@
         groupsCell.addEventListener("dblclick",()=>{
           window.openSharedLineGroupModal({
             entry:"style",factory:$("filterFactory").value,similar:tr.dataset.style,groups:[],
-            apsFileId:"{{ aps_file_id|default:'' }}",
+            apsFileId:"{{ aps_file_id|default:''|escapejs }}",
             settings:{
               hours:"{{ aps_record.hours_per_day_int|default:9 }}",
               lead:"{{ aps_record.pre_leadtime_int|default:7 }}",

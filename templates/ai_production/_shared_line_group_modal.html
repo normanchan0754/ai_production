@@ -87,10 +87,11 @@ document.addEventListener("DOMContentLoaded",function(){
     const number=value=>Number(value||0).toLocaleString("en-US",{maximumFractionDigits:2});
     const dateRange=s.date_from?(s.date_from===s.date_to?s.date_from:(s.date_from+" ～ "+s.date_to)):"—";
     const items=[
-      ["待排數量",number(s.pending_qty)],
+      ["需排數量",number(s.pending_qty)],
+      ["未排數量",number(s.unplanned_qty)],
       ["FCS 已排數量",number(s.total_qty)],
       ["LOCK 數量",number(s.locked_qty)],
-      ["可調動數量",number(s.movable_qty)],
+      ["UNLOCK 數量",number(s.movable_qty)],
       ["排產筆數",number(s.row_count)],
       ["排產日期",dateRange],
       ["已使用生產線",number(s.group_count)+" 條"]

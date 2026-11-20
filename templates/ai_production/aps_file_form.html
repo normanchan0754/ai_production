@@ -160,6 +160,13 @@
                   data-busy-text="正在更新訂單…">
                   <span class="visually-hidden">更新訂單</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 5V2l-2 2a6 6 0 1 0 1.5 6"/></svg>
                 </button>
+                <a class="btn btn-outline-secondary btn-sm"
+                   href="{% url 'ai_production:unplan_management' %}?aps_file_id={{ record.pk }}"
+                   title="UNPLAN MANAGEMENT" aria-label="UNPLAN MANAGEMENT">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 5h16M4 12h16M4 19h16"/><path d="M8 3v4M16 10v4M11 17v4"/>
+                  </svg>
+                </a>
             </div>
           {% endif %}
         </div>

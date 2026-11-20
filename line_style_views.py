@@ -753,3 +753,42 @@ def line_style_lock_api(request):
         "locked_bool": setting.locked_bool,
         "unlocked_fcs_count": unlocked_fcs_count,
     }, json_dumps_params={"ensure_ascii": False})
+
+
+@require_GET
+def line_style_fcs_summary_api(request):
+    """回傳工廠 + Similar_text 在 FCS_DAILY 的排產摘要。"""
+    factory = (request.GET.get("fty_text") or "").strip()
+    similar = (request.GET.get("Similar_text") or "").strip()
+    if not factory or not similar:
+        return JsonResponse({"summary": {}})
+
+    FcsDaily = apps.get_model("pki", "Fcs_Dialy")
+    records = list(FcsDaily.objects.filter(
+        fty_text=factory, Similar_text=similar
+    ).values_list("qty_int", "locked_bool", "group_text", "prod_date"))
+
+    total_qty = 0.0
+    locked_qty = 0.0
+    groups = set()
+    dates = []
+    for qty, locked, group, prod_date in records:
+        qty_value = float(qty or 0)
+        total_qty += qty_value
+        if locked:
+            locked_qty += qty_value
+        if group and group.strip():
+            groups.add(group.strip())
+        if prod_date:
+            dates.append(prod_date)
+
+    movable_qty = total_qty - locked_qty
+    return JsonResponse({"summary": {
+        "total_qty": total_qty,
+        "locked_qty": locked_qty,
+        "movable_qty": movable_qty,
+        "row_count": len(records),
+        "date_from": min(dates).isoformat() if dates else "",
+        "date_to": max(dates).isoformat() if dates else "",
+        "group_count": len(groups),
+    }}, json_dumps_params={"ensure_ascii": False})

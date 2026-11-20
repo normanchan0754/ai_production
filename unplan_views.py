@@ -70,6 +70,7 @@ def unplan_management_rows_api(request):
             fcs_queryset = Fcs_Dialy.objects.filter(
                 fty_text=factory,
                 mpo_text__in=mpo_list,
+                prod_date__isnull=False,
             ).exclude(group_text__icontains="unplan")
             for item in fcs_queryset.values("mpo_text").annotate(total=Sum("qty_int")):
                 fcs_qty_by_mpo[item["mpo_text"]] = item["total"] or 0

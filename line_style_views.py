@@ -777,7 +777,7 @@ def line_style_fcs_summary_api(request):
         total_qty += qty_value
         if locked:
             locked_qty += qty_value
-        if group and group.strip():
+        if group and group.strip() and group.strip().casefold() != "unplan":
             groups.add(group.strip())
         if prod_date:
             dates.append(prod_date)

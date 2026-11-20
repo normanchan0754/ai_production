@@ -185,10 +185,18 @@ class POAPSRunner:
                     "LOCK 數量合併規則尚未完成，為避免重複排程，本次沒有寫入任何資料。"
                 )
 
+        # UNPLAN / 待排 只保留在 APS Preview，不寫入 FCS_DAILY。
+        # BLANK 及其他正常排產／換款記錄仍按原流程寫入。
+        write_check = check.loc[
+            ~check["班組"].fillna("").astype(str).str.strip().str.lower().isin(
+                {"unplan", "待排"}
+            )
+        ].copy()
+
         Fcs_Dialy = apps.get_model("pki", "Fcs_Dialy")
         objects = []
 
-        for index, row in check.iterrows():
+        for index, row in write_check.iterrows():
             prod_date = self._value(row["date"])
             if hasattr(prod_date, "date") and not isinstance(prod_date, pd.Timestamp):
                 prod_date = prod_date.date()

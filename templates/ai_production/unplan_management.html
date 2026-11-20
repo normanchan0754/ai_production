@@ -112,7 +112,7 @@
     if(value===null||value===undefined||value==="")return "";
     const number=Number(value);
     if(!Number.isFinite(number))return String(value);
-    return new Intl.NumberFormat("en-US",{maximumFractionDigits:6}).format(number);
+    return new Intl.NumberFormat("en-US",{maximumFractionDigits:0}).format(Math.round(number));
   }
   function renderRows(){
     rowsEl.replaceChildren();

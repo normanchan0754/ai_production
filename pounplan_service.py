@@ -203,20 +203,16 @@ def update_pounplan_from_aps_file(aps_file):
         key = (str(row["mpo_text"] or "").strip(), str(row["fty_text"] or "").strip())
         fcs_planned[key] = fcs_planned.get(key, 0.0) + float(row["qty_int"] or 0)
 
-    polist_fields = {field.name for field in Polist._meta.get_fields()}
-    if "mpo_text" not in polist_fields:
-        raise ValidationError(
-            "Polist 模型沒有 mpo_text 欄位，無法按 MPO + 工廠計算 FCS 原始訂單數量。"
+    # FCS 未排件數 = 同一工廠 + MPO 的 UNPLAN 未排件數總和 - FCS 實際已排數量。
+    unplan_totals = {}
+    for _, item in df_polist.iterrows():
+        key = (
+            str(_safe_value(item.get("MPO"), "") or "").strip(),
+            str(_safe_value(item.get("工廠"), "") or "").strip(),
         )
-
-    fcs_original = {}
-    for row in Polist.objects.filter(
-        bulk_text="FCS",
-        sea_text__in=season_list,
-        planfty_text=factory,
-    ).values("mpo_text", "planfty_text", "poqty_int"):
-        key = (str(row["mpo_text"] or "").strip(), str(row["planfty_text"] or "").strip())
-        fcs_original[key] = fcs_original.get(key, 0) + int(row["poqty_int"] or 0)
+        unplan_totals[key] = unplan_totals.get(key, 0) + int(
+            _safe_value(item.get("未排件数"), 0) or 0
+        )
 
     objects = []
     for _, row in df_polist.iterrows():
@@ -247,7 +243,7 @@ def update_pounplan_from_aps_file(aps_file):
             buy_date=_safe_date(row.get("下單日")),
             group_text=erp_groups.get(key, "")[:100],
             fcs_planqty_int=fcs_planned.get(key, 0),
-            fcs_unplanqty_int=fcs_original.get(key, 0) - fcs_planned.get(key, 0),
+            fcs_unplanqty_int=unplan_totals.get(key, 0) - fcs_planned.get(key, 0),
             fcs_group_text=fcs_groups.get(key, "")[:100],
         ))
 

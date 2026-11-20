@@ -5,6 +5,7 @@
 <style>
   /* APS Configuration：保持原有欄位排列，只縮小卡片及表單間距。 */
   .aps-config-form .ap-card { padding: .85rem 1rem !important; }
+  .aps-settings-toggle { position: absolute; top: 50%; right: 0; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 34px; padding: 0; }
   .aps-config-form .ap-card h6 { margin-bottom: .55rem !important; }
   .aps-config-form .row { --bs-gutter-x: .8rem; --bs-gutter-y: .45rem; }
   .aps-config-form .mb-3 { margin-bottom: .55rem !important; }
@@ -92,16 +93,19 @@
 <form method="post" enctype="multipart/form-data" novalidate class="aps-config-form">
   {% csrf_token %}
   {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
-  <div class="ap-card p-4 mb-3">
-    <div class="d-flex align-items-center justify-content-between gap-3">
-      <div class="fw-bold">01–05　基本資料至排程功能</div>
-      <button class="btn btn-outline-secondary btn-sm px-3" type="button"
-              data-bs-toggle="collapse" data-bs-target="#apsSettingsGroup"
-              aria-expanded="false" aria-controls="apsSettingsGroup"
-              title="展開／收起" aria-label="展開／收起">
-        <span class="aps-collapse-icon" aria-hidden="true">＋</span>
-      </button>
-    </div>
+  <div class="ap-card p-3 mb-3 position-relative">
+    <div class="fw-bold">01–05　基本資料至排程功能</div>
+    <button class="btn btn-outline-secondary btn-sm aps-settings-toggle" type="button"
+            data-bs-toggle="collapse" data-bs-target="#apsSettingsGroup"
+            aria-expanded="false" aria-controls="apsSettingsGroup"
+            title="展開／收起" aria-label="展開／收起">
+      <svg class="aps-icon-plus" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M12 5v14M5 12h14"/>
+      </svg>
+      <svg class="aps-icon-minus d-none" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M5 12h14"/>
+      </svg>
+    </button>
   </div>
   <div class="collapse" id="apsSettingsGroup">
     <div class="ap-card p-4 mb-3">
@@ -337,10 +341,17 @@
 document.addEventListener("DOMContentLoaded", function () {
   const panel = document.getElementById("apsSettingsGroup");
   const toggle = document.querySelector('[data-bs-target="#apsSettingsGroup"]');
-  const icon = toggle ? toggle.querySelector(".aps-collapse-icon") : null;
-  if (!panel || !toggle || !icon) return;
-  panel.addEventListener("show.bs.collapse", () => { icon.textContent = "－"; });
-  panel.addEventListener("hide.bs.collapse", () => { icon.textContent = "＋"; });
+  const plusIcon = toggle ? toggle.querySelector(".aps-icon-plus") : null;
+  const minusIcon = toggle ? toggle.querySelector(".aps-icon-minus") : null;
+  if (!panel || !toggle || !plusIcon || !minusIcon) return;
+  panel.addEventListener("show.bs.collapse", () => {
+    plusIcon.classList.add("d-none");
+    minusIcon.classList.remove("d-none");
+  });
+  panel.addEventListener("hide.bs.collapse", () => {
+    minusIcon.classList.add("d-none");
+    plusIcon.classList.remove("d-none");
+  });
 });
 </script>
 <script>

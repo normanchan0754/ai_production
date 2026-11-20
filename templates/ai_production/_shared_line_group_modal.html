@@ -7,6 +7,9 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
       </div>
       <div class="modal-body">
+        <div id="lgmFcsSummary" class="d-flex flex-wrap align-items-center gap-3 border rounded bg-light px-3 py-2 mb-3 small">
+          <div class="text-secondary">FCS_DAILY SUMMARY 載入中…</div>
+        </div>
         <div class="d-flex justify-content-end mb-2">
           <button type="button" class="btn btn-sm btn-outline-primary" id="lgmAddGroups">新增 GROUP</button>
         </div>
@@ -61,6 +64,7 @@ document.addEventListener("DOMContentLoaded",function(){
   const $=id=>document.getElementById(id);
   const urls={
     lines:"{% url 'ai_production:line_style_lines_api' %}",
+    summary:"{% url 'ai_production:line_style_fcs_summary_api' %}",
     groups:"{% url 'ai_production:line_style_groups_api' %}",
     bulkAdd:"{% url 'ai_production:line_style_bulk_add_lines_api' %}",
     save:"{% url 'ai_production:line_style_save_line_api' %}"
@@ -78,12 +82,27 @@ document.addEventListener("DOMContentLoaded",function(){
     const chosen=new Set(selectedGroups());
     $("lgmLineRows").innerHTML=lines.map(r=>'<tr data-id="'+r.id+'"><td class="text-nowrap"><label class="form-check mb-0 text-nowrap"><input class="form-check-input lgm-check lgm-line-check" type="checkbox" value="'+esc(r.line_name)+'" '+(defaultGroups.includes(r.line_name)?"checked":"")+'> <span class="form-check-label">'+esc(r.line_name)+'</span></label></td><td><input class="form-control form-control-sm lgm-workers" type="number" min="0" value="'+r.workers+'"></td><td><input class="form-control form-control-sm lgm-date" type="date" value="'+esc(r.style_available_date)+'"></td><td><input class="form-control form-control-sm lgm-capacity" type="number" min="0" step="0.1" value="'+esc(r.capacity_per_hour)+'"></td><td class="text-end">'+r.capacity_per_day+'</td><td class="text-end">'+r.capacity_per_dayOT+'</td><td><input class="form-control form-control-sm lgm-ie" type="number" min="0" step="0.01" value="'+esc(r.ie_rate)+'"></td><td class="text-end">'+(r.capacity_per_hour||0)+'</td><td><input class="form-control form-control-sm lgm-switch" type="number" min="0" value="'+r.switch_time+'"></td><td class="text-center"><input class="form-check-input lgm-optimize" type="checkbox" '+(r.optimize?"checked":"")+'></td></tr>').join("")||'<tr><td colspan="10" class="text-center text-secondary">請選擇或新增 LINE GROUP</td></tr>';
   }
+  function renderSummary(s){
+    const number=value=>Number(value||0).toLocaleString("en-US",{maximumFractionDigits:2});
+    const dateRange=s.date_from?(s.date_from===s.date_to?s.date_from:(s.date_from+" ～ "+s.date_to)):"—";
+    const items=[
+      ["FCS 已排數量",number(s.total_qty)],
+      ["LOCK 數量",number(s.locked_qty)],
+      ["可調動數量",number(s.movable_qty)],
+      ["排產筆數",number(s.row_count)],
+      ["排產日期",dateRange],
+      ["已使用生產線",number(s.group_count)+" 條"]
+    ];
+    $("lgmFcsSummary").innerHTML=items.map(([label,value])=>'<div class="me-2"><span class="text-secondary">'+label+'</span><div class="fw-bold text-dark">'+esc(value)+'</div></div>').join("");
+  }
   async function load(){
     $("lgmMessage").textContent="正在載入班組…";
     const p=new URLSearchParams({fty_text:factory,Similar_text:similar});
-    const [lineData,groupData]=await Promise.all([api(urls.lines+"?"+p),api(urls.groups+"?"+p)]);
+    const [lineData,groupData,summaryData]=await Promise.all([
+      api(urls.lines+"?"+p),api(urls.groups+"?"+p),api(urls.summary+"?"+p)
+    ]);
     lines=lineData.rows||[];available=groupData.groups||[];
-    renderLines();$("lgmMessage").textContent="";
+    renderLines();renderSummary(summaryData.summary||{});$("lgmMessage").textContent="";
   }
   window.openSharedLineGroupModal=async function(opts){
     factory=opts.factory||"";similar=opts.similar||"";entryMode=opts.entry||"aps";

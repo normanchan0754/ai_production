@@ -3,6 +3,7 @@ import json
 from django.apps import apps
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
+from django.db.models import Sum
 from django.views.decorators.http import require_GET
 
 
@@ -52,6 +53,41 @@ def unplan_management_rows_api(request):
         "group_text", "fcs_planqty_int", "fcs_unplanqty_int", "fcs_group_text",
     ]
     rows = list(qs.values(*fields)[:5000])
+
+    # 每次開啟／重新載入時，直接按目前 FCS_DAILY 資料計算，不寫回 POUNPLAN。
+    fcs_qty_by_mpo = {}
+    fcs_groups_by_mpo = {}
+    if factory:
+        all_unplan = POUNPLAN.objects.filter(fty_text=factory)
+        unplan_qty_by_mpo = {
+            item["mpo_text"]: item["total"] or 0
+            for item in all_unplan.values("mpo_text").annotate(total=Sum("unplanqty_int"))
+        }
+        mpo_list = list(unplan_qty_by_mpo)
+        if mpo_list:
+            Fcs_Dialy = apps.get_model("pki", "Fcs_Dialy")
+            fcs_queryset = Fcs_Dialy.objects.filter(
+                fty_text=factory,
+                mpo_text__in=mpo_list,
+            ).exclude(group_text__icontains="unplan")
+            for item in fcs_queryset.values("mpo_text").annotate(total=Sum("qty_int")):
+                fcs_qty_by_mpo[item["mpo_text"]] = item["total"] or 0
+            for item in fcs_queryset.values_list("mpo_text", "group_text").distinct():
+                mpo, group_name = item
+                group_name = (group_name or "").strip()
+                if group_name:
+                    fcs_groups_by_mpo.setdefault(mpo, set()).add(group_name)
+
+    for row in rows:
+        mpo = row["mpo_text"]
+        latest_fcs_qty = fcs_qty_by_mpo.get(mpo, 0)
+        row["latest_fcs_planqty_int"] = latest_fcs_qty
+        row["latest_fcs_unplanqty_int"] = (
+            unplan_qty_by_mpo.get(mpo, 0) - latest_fcs_qty
+        )
+        row["latest_fcs_group_text"] = "/".join(
+            sorted(fcs_groups_by_mpo.get(mpo, set()))
+        )
     date_fields = {"pocrd_date", "Material_date", "buy_date"}
     for row in rows:
         for field in date_fields:

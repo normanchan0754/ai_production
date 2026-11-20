@@ -20,6 +20,7 @@ def line_style_page(request):
     crd_month_to = ""
     buy_month = ""
     aps_seasons = []
+    aps_record = None
     if aps_file_id:
         try:
             APSFile = apps.get_model("pki", "APS_FILE")
@@ -43,7 +44,7 @@ def line_style_page(request):
     customers = list(orders.exclude(customer_text="").values_list("customer_text", flat=True).distinct().order_by("customer_text"))
     return render(request, "ai_production/line_style.html", {
         "factory_text": factory, "seasons": seasons,
-        "customers": customers, "aps_file_id": aps_file_id,
+        "customers": customers, "aps_file_id": aps_file_id, "aps_record": aps_record,
         "crd_month_from": crd_month_from, "crd_month_to": crd_month_to,
         "buy_month": buy_month,
     })

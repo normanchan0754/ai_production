@@ -95,6 +95,7 @@
   </table></div>
 </section>
 </div>
+{% include "ai_production/_shared_line_group_modal.html" %}
 {% endblock %}
 {% block extra_js %}
 <script>
@@ -198,6 +199,26 @@
         <td class="text-center"><input class="form-check-input style-lock" type="checkbox" ${r.locked_bool?"checked":""} title="LINE_STYLE LOCK：工廠 + Similar_text"></td>
         <td><button type="button" class="btn btn-outline-secondary btn-sm refresh-style me-1" title="REFRESH IE / OLD GROUP / FCS GROUP" aria-label="REFRESH IE / OLD GROUP / FCS GROUP"><span class="visually-hidden">REFRESH IE / OLD GROUP / FCS GROUP</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 3.5v4h-4"/><path d="M13.1 7.5A5.5 5.5 0 1 0 14 10"/></svg></button><button type="button" class="btn btn-outline-danger btn-sm delete-style" title="刪除 STYLE" aria-label="刪除 STYLE"><span class="visually-hidden">刪除 STYLE</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h12M6 4V2h4v2m-6 0 1 10h6l1-10M7 7v4m2-4v4"/></svg></button></td>
       </tr>`).join("")||'<tr><td colspan="13" class="text-center text-secondary py-4">沒有符合的 Similar_text</td></tr>';
+    $("styleTbody").querySelectorAll("tr[data-style]").forEach(tr=>{
+      const groupsCell=tr.cells[5];
+      if(groupsCell){
+        groupsCell.style.cursor="pointer";
+        groupsCell.title="雙擊開啟同款 LINE GROUP 共用窗口";
+        groupsCell.addEventListener("dblclick",()=>{
+          window.openSharedLineGroupModal({
+            entry:"style",factory:$("filterFactory").value,similar:tr.dataset.style,groups:[],
+            settings:{
+              hours:"{{ aps_record.hours_per_day_int|default:9 }}",
+              lead:"{{ aps_record.pre_leadtime_int|default:7 }}",
+              priority:"{{ aps_record.priority_crd_int|default:30 }}",
+              ascending:"{{ aps_record.ascending_int|default:1 }}",
+              material:"{{ aps_record.material_priority_int|default:1 }}",
+              lineSelect:"{{ aps_record.lineselect_int|default:1 }}"
+            }
+          });
+        });
+      }
+    });
     $("styleTbody").querySelectorAll(".choose-style").forEach(b=>{
       b.addEventListener("click",()=>selectStyle(b.closest("tr").dataset.style));
       b.addEventListener("dblclick",()=>{$("lineSettingSection").scrollIntoView({behavior:"smooth",block:"start"});});

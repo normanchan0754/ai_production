@@ -51,101 +51,103 @@ def replan_style(*, aps_file, similar, groups, settings):
         pounplan_rows = list(
             POUNPLAN.objects.select_for_update().filter(
                 fty_text=factory, Similar_text=similar
-            ).values_list("season_text", flat=True).distinct()
+            ).values("season_text", "unplanqty_int")
         )
-        seasons = sorted({str(value or "").strip() for value in pounplan_rows if str(value or "").strip()})
+        seasons = sorted({
+            str(row["season_text"] or "").strip()
+            for row in pounplan_rows
+            if str(row["season_text"] or "").strip()
+        })
         if not seasons:
             raise ValidationError("POUNPLAN 找不到此工廠及同款的訂單。")
 
-        pending_qty = float(
-            POUNPLAN.objects.filter(
-                fty_text=factory, Similar_text=similar
-            ).aggregate(total=__import__("django.db.models", fromlist=["Sum"]).Sum("unplanqty_int"))["total"] or 0
-        )
+        pending_qty = sum(float(row["unplanqty_int"] or 0) for row in pounplan_rows)
         replan_qty = max(0.0, pending_qty - locked_qty)
 
-        adapter = POAPSAdapter(aps_file)
-        adapter.seasons = seasons
-        engine_kwargs = adapter.build_engine_kwargs()
-
-        orders = engine_kwargs["ORDERS"].copy()
-        orders = orders.loc[
-            orders["同款"].fillna("").astype(str).str.strip().eq(similar)
-        ].copy()
-        if orders.empty:
-            raise ValidationError("APS 找不到此同款的有效未排訂單。")
-
-        # 先按訂單號扣除可識別的 LOCK；沒有訂單號或無法匹配的 LOCK，
-        # 再從訂單尾端扣除，確保送入 APS 的總需求精確等於未排數量減 LOCK。
-        orders["未排件数"] = pd.to_numeric(
-            orders["未排件数"], errors="coerce"
-        ).fillna(0).astype(float)
-        order_lock_map = {}
-        unmatched_locked_qty = 0.0
-        order_ids = set(orders["訂單號"].fillna("").astype(str))
-        for row in locked_rows:
-            qty = float(row["qty_int"] or 0)
-            order_id = str(row["order_id"] or "").strip()
-            if order_id and order_id in order_ids:
-                order_lock_map[order_id] = order_lock_map.get(order_id, 0.0) + qty
-            else:
-                unmatched_locked_qty += qty
-
-        matched_deduction = 0.0
-        for index, row in orders.iterrows():
-            order_id = str(row.get("訂單號") or "")
-            deduction = min(
-                float(orders.at[index, "未排件数"]),
-                order_lock_map.get(order_id, 0.0),
-            )
-            orders.at[index, "未排件数"] -= deduction
-            matched_deduction += deduction
-
-        remaining_lock_qty = max(0.0, locked_qty - matched_deduction)
-        if remaining_lock_qty:
-            for index in reversed(list(orders.index)):
-                available_qty = max(0.0, float(orders.at[index, "未排件数"]))
-                deduction = min(available_qty, remaining_lock_qty)
-                orders.at[index, "未排件数"] -= deduction
-                remaining_lock_qty -= deduction
-                if remaining_lock_qty <= 0:
-                    break
-
-        orders = orders.loc[orders["未排件数"] > 0].copy()
-        if replan_qty <= 0 or orders.empty:
+        if replan_qty <= 0:
             daily_df = pd.DataFrame()
+            orders = pd.DataFrame()
+            engine_kwargs = None
         else:
-            # 扣除後的訂單總量必須與重排目標一致，避免 LOCK 重複計入。
-            order_total = float(orders["未排件数"].sum())
-            if not math.isclose(order_total, replan_qty, rel_tol=0, abs_tol=0.01):
-                raise ValidationError(
-                    f"訂單扣除 LOCK 後數量不一致：目標 {replan_qty:,.2f}，APS 訂單 {order_total:,.2f}。"
-                )
+            adapter = POAPSAdapter(aps_file)
+            adapter.seasons = seasons
+            engine_kwargs = adapter.build_engine_kwargs()
 
-            lines = engine_kwargs["LINES"].copy()
-            lines = lines.loc[
-                lines["style"].fillna("").astype(str).str.strip().eq(similar)
-                & lines["line_name"].fillna("").astype(str).str.strip().isin(groups)
+            orders = engine_kwargs["ORDERS"].copy()
+            orders = orders.loc[
+                orders["同款"].fillna("").astype(str).str.strip().eq(similar)
             ].copy()
-            if lines.empty:
-                raise ValidationError("所選 LINE GROUP 沒有此同款的有效產能設定。")
+            if orders.empty:
+                raise ValidationError("APS 找不到此同款的有效未排訂單。")
 
-            engine_kwargs["ORDERS"] = orders
-            engine_kwargs["LINES"] = lines
-            engine_kwargs["ONLY_STYLE"] = similar
-            engine_kwargs["HOURS_PER_DAY"] = float(settings.get("hours", aps_file.hours_per_day_int or 9))
-            engine_kwargs["PRE_LEADTIME"] = int(settings.get("lead", aps_file.pre_leadtime_int or 0))
-            engine_kwargs["IS_ASCENDING"] = bool(int(settings.get("ascending", aps_file.ascending_int or 0)))
-            engine_kwargs["MATERIAL_PRIORITY"] = int(settings.get("material", aps_file.material_priority_int or 0))
-            engine_kwargs["LINES_PRIORITY"] = int(settings.get("lineSelect", aps_file.lineselect_int or 0))
-            engine_kwargs["OPTIMIZE"] = 0
-            engine_kwargs["FCSAPS"] = pd.DataFrame()
-            engine_kwargs["RETURN_DATAFRAME"] = True
+            # 先按訂單號扣除可識別的 LOCK；沒有訂單號或無法匹配的 LOCK，
+            # 再從訂單尾端扣除，確保送入 APS 的總需求精確等於未排數量減 LOCK。
+            orders["未排件数"] = pd.to_numeric(
+                orders["未排件数"], errors="coerce"
+            ).fillna(0).astype(float)
+            order_lock_map = {}
+                order_ids = set(orders["訂單號"].fillna("").astype(str))
+            for row in locked_rows:
+                qty = float(row["qty_int"] or 0)
+                order_id = str(row["order_id"] or "").strip()
+                if order_id and order_id in order_ids:
+                    order_lock_map[order_id] = order_lock_map.get(order_id, 0.0) + qty
+                else:
+    
+            matched_deduction = 0.0
+            for index, row in orders.iterrows():
+                order_id = str(row.get("訂單號") or "")
+                deduction = min(
+                    float(orders.at[index, "未排件数"]),
+                    order_lock_map.get(order_id, 0.0),
+                )
+                orders.at[index, "未排件数"] -= deduction
+                matched_deduction += deduction
 
-            daily_df = poplanaps.APS(**engine_kwargs)
-            if not isinstance(daily_df, pd.DataFrame):
-                raise ValidationError("APS Engine 沒有回傳 DAILY DataFrame，重排已停止。")
+            remaining_lock_qty = max(0.0, locked_qty - matched_deduction)
+            if remaining_lock_qty:
+                for index in reversed(list(orders.index)):
+                    available_qty = max(0.0, float(orders.at[index, "未排件数"]))
+                    deduction = min(available_qty, remaining_lock_qty)
+                    orders.at[index, "未排件数"] -= deduction
+                    remaining_lock_qty -= deduction
+                    if remaining_lock_qty <= 0:
+                        break
 
+            orders = orders.loc[orders["未排件数"] > 0].copy()
+            if replan_qty <= 0 or orders.empty:
+                daily_df = pd.DataFrame()
+            else:
+                # 扣除後的訂單總量必須與重排目標一致，避免 LOCK 重複計入。
+                order_total = float(orders["未排件数"].sum())
+                if not math.isclose(order_total, replan_qty, rel_tol=0, abs_tol=0.01):
+                    raise ValidationError(
+                        f"訂單扣除 LOCK 後數量不一致：目標 {replan_qty:,.2f}，APS 訂單 {order_total:,.2f}。"
+                    )
+
+                lines = engine_kwargs["LINES"].copy()
+                lines = lines.loc[
+                    lines["style"].fillna("").astype(str).str.strip().eq(similar)
+                    & lines["line_name"].fillna("").astype(str).str.strip().isin(groups)
+                ].copy()
+                if lines.empty:
+                    raise ValidationError("所選 LINE GROUP 沒有此同款的有效產能設定。")
+
+                engine_kwargs["ORDERS"] = orders
+                engine_kwargs["LINES"] = lines
+                engine_kwargs["ONLY_STYLE"] = similar
+                engine_kwargs["HOURS_PER_DAY"] = float(settings.get("hours", aps_file.hours_per_day_int or 9))
+                engine_kwargs["PRE_LEADTIME"] = int(settings.get("lead", aps_file.pre_leadtime_int or 0))
+                engine_kwargs["IS_ASCENDING"] = bool(int(settings.get("ascending", aps_file.ascending_int or 0)))
+                engine_kwargs["MATERIAL_PRIORITY"] = int(settings.get("material", aps_file.material_priority_int or 0))
+                engine_kwargs["LINES_PRIORITY"] = int(settings.get("lineSelect", aps_file.lineselect_int or 0))
+                engine_kwargs["OPTIMIZE"] = 0
+                engine_kwargs["FCSAPS"] = pd.DataFrame()
+                engine_kwargs["RETURN_DATAFRAME"] = True
+
+                daily_df = poplanaps.APS(**engine_kwargs)
+                if not isinstance(daily_df, pd.DataFrame):
+                    raise ValidationError("APS Engine 沒有回傳 DAILY DataFrame，重排已停止。")
         objects = []
         if not daily_df.empty:
             required = {
@@ -167,9 +169,9 @@ def replan_style(*, aps_file, similar, groups, settings):
             runner = POAPSRunner(aps_file)
             for index, row in check.iterrows():
                 prod_date = runner._value(row["date"])
-                if isinstance(prod_date, pd.Timestamp):
+                if hasattr(prod_date, "date") and not isinstance(prod_date, pd.Timestamp):
                     prod_date = prod_date.date()
-                elif hasattr(prod_date, "date") and not hasattr(prod_date, "year"):
+                elif isinstance(prod_date, pd.Timestamp):
                     prod_date = prod_date.date()
                 if prod_date is None:
                     raise ValidationError(f"DAILY 第 {index + 1} 筆缺少排程日期。")

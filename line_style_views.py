@@ -11,6 +11,7 @@ from django.shortcuts import render
 from django.views.decorators.http import require_GET, require_POST
 
 from .models import POUNPLAN, ProductionLineStyle, StyleSchedulingSetting
+from .poaps_replan_service import replan_style
 
 
 def line_style_page(request):
@@ -857,4 +858,56 @@ def line_style_recall_api(request):
         ).count(),
         "message": f"已收回 {len(row_ids)} 筆，數量 {recalled_qty:,.2f}",
     }, json_dumps_params={"ensure_ascii": False})
+
+
+@require_POST
+def line_style_replan_api(request):
+    """獨立重排同款；保留 LOCK，清除該款所有 LINE 的非 LOCK 後只排入已選 LINE。"""
+    data = _json_body(request)
+    if data is None:
+        return JsonResponse({"error": "JSON 格式錯誤"}, status=400)
+
+    factory = str(data.get("fty_text") or "").strip()
+    similar = str(data.get("Similar_text") or "").strip()
+    groups = data.get("groups")
+    aps_file_id = data.get("aps_file_id")
+    settings = data.get("settings") or {}
+    if not factory or not similar:
+        return JsonResponse({"error": "缺少工廠或同款"}, status=400)
+    if not isinstance(groups, list):
+        return JsonResponse({"error": "請選擇要重排的 LINE GROUP"}, status=400)
+    if not isinstance(settings, dict):
+        return JsonResponse({"error": "重排設定格式錯誤"}, status=400)
+    groups = list(dict.fromkeys(
+        str(group).strip() for group in groups if str(group).strip()
+    ))
+    if not groups:
+        return JsonResponse({"error": "請至少選擇一條 LINE GROUP"}, status=400)
+    if not aps_file_id:
+        return JsonResponse({"error": "請從 APS FILE 開啟此窗口，才能取得排程日期及工時設定。"}, status=400)
+
+    APSFile = apps.get_model("pki", "APS_File")
+    try:
+        aps_file = APSFile.objects.get(pk=int(aps_file_id))
+    except (TypeError, ValueError, APSFile.DoesNotExist):
+        return JsonResponse({"error": "APS FILE 不存在，請重新載入頁面。"}, status=404)
+    if (aps_file.fty_text or "").strip() != factory:
+        return JsonResponse({"error": "APS FILE 工廠與目前窗口不一致。"}, status=400)
+
+    try:
+        result = replan_style(
+            aps_file=aps_file,
+            similar=similar,
+            groups=groups,
+            settings=settings,
+        )
+    except Exception as exc:
+        from django.core.exceptions import ValidationError
+        if isinstance(exc, ValidationError):
+            message = "; ".join(exc.messages)
+        else:
+            raise
+        return JsonResponse({"error": message}, status=400)
+
+    return JsonResponse({"ok": True, **result}, json_dumps_params={"ensure_ascii": False})
 

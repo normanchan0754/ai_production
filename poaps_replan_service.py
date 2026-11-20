@@ -80,6 +80,9 @@ def replan_style(*, aps_file, similar, groups, settings):
             # 優先按 FCS_DAILY.order_id 扣除對應 LOCK；舊資料無法對應訂單時，
             # 再由訂單尾端扣除，確保 APS 收到的總需求不重複計入 LOCK。
             order_ids = set(orders["訂單號"].fillna("").astype(str))
+            original_order_qty = (
+                orders.groupby(orders["訂單號"].fillna("").astype(str))["未排件数"].sum().to_dict()
+            )
             lock_by_order = {}
             unmatched_lock_qty = 0.0
             for row in locked_rows:
@@ -90,7 +93,6 @@ def replan_style(*, aps_file, similar, groups, settings):
                 else:
                     unmatched_lock_qty += qty
 
-            matched_deduction = 0.0
             for index in orders.index:
                 order_id = str(orders.at[index, "訂單號"] or "")
                 deduction = min(
@@ -98,12 +100,9 @@ def replan_style(*, aps_file, similar, groups, settings):
                     lock_by_order.get(order_id, 0.0),
                 )
                 orders.at[index, "未排件数"] -= deduction
-                matched_deduction += deduction
 
             remaining_lock_qty = unmatched_lock_qty + sum(
-                max(0.0, qty - float(orders.loc[
-                    orders["訂單號"].astype(str).eq(order_id), "未排件数"
-                ].sum()))
+                max(0.0, qty - float(original_order_qty.get(order_id, 0)))
                 for order_id, qty in lock_by_order.items()
             )
             # 若同一訂單的 LOCK 超過該訂單未排數量，超出部分也要扣除。

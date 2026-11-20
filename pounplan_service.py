@@ -187,19 +187,19 @@ def update_pounplan_from_aps_file(aps_file):
         ).values("mpo_text", "ftyname_text", "group_text"),
         "ftyname_text",
     )
+    # FCS 已排統計及班組顯示均排除名稱包含 unplan 的班組。
+    fcs_queryset = Fcs_Dialy.objects.filter(
+        season_text__in=season_list,
+        fty_text=factory,
+    ).exclude(group_text__icontains="unplan")
+
     fcs_groups = _group_map(
-        Fcs_Dialy.objects.filter(
-            season_text__in=season_list,
-            fty_text=factory,
-        ).values("mpo_text", "fty_text", "group_text"),
+        fcs_queryset.values("mpo_text", "fty_text", "group_text"),
         "fty_text",
     )
 
     fcs_planned = {}
-    for row in Fcs_Dialy.objects.filter(
-        season_text__in=season_list,
-        fty_text=factory,
-    ).values("mpo_text", "fty_text", "qty_int"):
+    for row in fcs_queryset.values("mpo_text", "fty_text", "qty_int"):
         key = (str(row["mpo_text"] or "").strip(), str(row["fty_text"] or "").strip())
         fcs_planned[key] = fcs_planned.get(key, 0.0) + float(row["qty_int"] or 0)
 

@@ -19,6 +19,7 @@ urlpatterns = [
     path("line-style/api/styles/lock/", views.line_style_lock_api, name="line_style_lock_api"),
     path("line-style/api/lines/", views.line_style_lines_api, name="line_style_lines_api"),
     path("line-style/api/fcs-summary/", views.line_style_fcs_summary_api, name="line_style_fcs_summary_api"),
+    path("line-style/api/recall/", views.line_style_recall_api, name="line_style_recall_api"),
     path("line-style/api/lines/save/", views.line_style_save_line_api, name="line_style_save_line_api"),
     path("line-style/api/lines/delete/", views.line_style_delete_line_api, name="line_style_delete_line_api"),
     path("line-style/api/lines/reorder/", views.line_style_reorder_lines_api, name="line_style_reorder_lines_api"),

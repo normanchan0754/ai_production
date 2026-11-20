@@ -7,7 +7,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
       </div>
       <div class="modal-body">
-        <div id="lgmFcsSummary" class="d-flex flex-wrap align-items-center gap-3 border rounded bg-light px-3 py-2 mb-3 small">
+        <div id="lgmFcsSummary" class="d-flex flex-wrap align-items-stretch gap-2 mb-3 small">
           <div class="text-secondary">FCS_DAILY SUMMARY 載入中…</div>
         </div>
         <div class="d-flex justify-content-end mb-2">
@@ -93,7 +93,7 @@ document.addEventListener("DOMContentLoaded",function(){
       ["排產日期",dateRange],
       ["已使用生產線",number(s.group_count)+" 條"]
     ];
-    $("lgmFcsSummary").innerHTML=items.map(([label,value])=>'<div class="me-2"><span class="text-secondary">'+label+'</span><div class="fw-bold text-dark">'+esc(value)+'</div></div>').join("");
+    $("lgmFcsSummary").innerHTML=items.map(([label,value])=>'<div class="border rounded bg-light px-3 py-2 flex-grow-1" style="min-width:145px"><div class="text-secondary text-nowrap">'+label+'</div><div class="fw-bold text-dark fs-6">'+esc(value)+'</div></div>').join("");
   }
   async function load(){
     $("lgmMessage").textContent="正在載入班組…";

@@ -14,7 +14,7 @@ def _fcs_model():
 
 @require_GET
 def fcs_daily_page(request):
-    APSFile = apps.get_model("ai_production", "APSFile")
+    APSFile = apps.get_model("pki", "APS_File")
     aps_file_id = request.GET.get("aps_file_id")
     record = get_object_or_404(APSFile, pk=aps_file_id) if aps_file_id else None
     return render(request, "ai_production/fcs_daily.html", {

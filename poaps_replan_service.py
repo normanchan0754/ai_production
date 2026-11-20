@@ -150,7 +150,50 @@ def replan_style(*, aps_file, similar, groups, settings):
             engine_kwargs["MATERIAL_PRIORITY"] = material_priority
             engine_kwargs["LINES_PRIORITY"] = line_select
             engine_kwargs["OPTIMIZE"] = 0
-            engine_kwargs["FCSAPS"] = pd.DataFrame()
+
+            # 只把已 LOCK 的實際生產列作為 NEW / CO 歷史。
+            # FCSAPS 同時會累加 hours_used 作為已佔產能，因此歷史列的
+            # hours_used 必須設為 0，避免把 LOCK 工時再次佔用。
+            history_rows = list(
+                FcsDaily.objects.filter(
+                    fty_text=factory,
+                    group_text__in=groups,
+                    locked_bool=True,
+                    qty_int__gt=0,
+                ).order_by(
+                    "group_text", "prod_date", "sequence", "id"
+                ).values(
+                    "group_text", "prod_date", "sequence",
+                    "style_text", "order_id", "qty_int", "switch_time",
+                )
+            )
+            history_df = pd.DataFrame.from_records(history_rows)
+            if history_df.empty:
+                engine_kwargs["FCSAPS"] = pd.DataFrame()
+            else:
+                history_df["switch_time"] = pd.to_numeric(
+                    history_df["switch_time"], errors="coerce"
+                ).fillna(0)
+                # 換款紀錄本身不代表已生產，不可加入歷史款式。
+                history_df = history_df.loc[
+                    history_df["switch_time"].le(1e-9)
+                    & history_df["style_text"].fillna("").astype(str).str.strip().ne("")
+                    & ~history_df["style_text"].fillna("").astype(str).str.strip().str.upper().isin(
+                        {"BLANK", "UNPLAN"}
+                    )
+                ].copy()
+                engine_kwargs["FCSAPS"] = pd.DataFrame({
+                    "line_name": history_df["group_text"],
+                    "prod_date": history_df["prod_date"],
+                    "sequence": history_df["sequence"],
+                    "style_text": history_df["style_text"],
+                    "order_id": history_df["order_id"],
+                    "qty_int": history_df["qty_int"],
+                    # FCSAPS 用此欄累加產線已佔工時；歷史只供 NEW / CO 判斷。
+                    "hours_used": 0.0,
+                    "switch_time": 0.0,
+                })
+
             engine_kwargs["RETURN_DATAFRAME"] = True
 
             daily_df = poplanaps.APS(**engine_kwargs)

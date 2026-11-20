@@ -55,6 +55,7 @@ def unplan_management_rows_api(request):
     rows = list(qs.values(*fields)[:5000])
 
     # 每次開啟／重新載入時，直接按目前 FCS_DAILY 資料計算，不寫回 POUNPLAN。
+    unplan_qty_by_mpo = {}
     fcs_qty_by_mpo = {}
     fcs_groups_by_mpo = {}
     if factory:

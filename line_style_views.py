@@ -763,6 +763,11 @@ def line_style_fcs_summary_api(request):
     if not factory or not similar:
         return JsonResponse({"summary": {}})
 
+    pending_qty = POUNPLAN.objects.filter(
+        fty_text=factory,
+        Similar_text=similar,
+    ).aggregate(total=Sum("unplanqty_int"))["total"] or 0
+
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
     records = list(FcsDaily.objects.filter(
         fty_text=factory,
@@ -787,6 +792,7 @@ def line_style_fcs_summary_api(request):
 
     movable_qty = total_qty - locked_qty
     return JsonResponse({"summary": {
+        "pending_qty": pending_qty,
         "total_qty": total_qty,
         "locked_qty": locked_qty,
         "movable_qty": movable_qty,

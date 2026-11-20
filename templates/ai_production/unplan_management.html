@@ -93,6 +93,8 @@
   const infoEl=document.getElementById("resultInfo");
   const limitEl=document.getElementById("limitInfo");
   let cachedRows=[];
+  let styleSearchTimer=null;
+  let activeRequest=null;
 
   const columns=[
     "id","fty_text","style_text","buy_text","customer_text","season_text","crdmon_text",
@@ -135,6 +137,8 @@
     });
   }
   async function loadRows(){
+    if(activeRequest)activeRequest.abort();
+    activeRequest=new AbortController();
     infoEl.textContent="載入中…";limitEl.textContent="";
     const params=new URLSearchParams({
       fty_text:factoryText,group_text:groupEl.value,
@@ -143,7 +147,7 @@
       date_to:document.getElementById("dateTo").value
     });
     try{
-      const response=await fetch("{% url 'ai_production:unplan_management_rows_api' %}?"+params.toString());
+      const response=await fetch("{% url 'ai_production:unplan_management_rows_api' %}?"+params.toString(),{signal:activeRequest.signal});
       const data=await response.json();
       if(!response.ok)throw new Error(data.error||"查詢失敗");
       cachedRows=data.rows||[];
@@ -154,12 +158,18 @@
       infoEl.textContent="共 "+Number(data.total||0).toLocaleString()+" 筆";
       if(data.truncated)limitEl.textContent="目前最多顯示 5,000 筆，請增加篩選條件以縮小範圍。";
       renderRows();
-    }catch(error){infoEl.textContent="查詢失敗："+error.message;}
+    }catch(error){if(error.name!=="AbortError")infoEl.textContent="查詢失敗："+error.message;}
   }
   document.getElementById("btnSearch").addEventListener("click",loadRows);
   groupEl.addEventListener("change",loadRows);
   document.getElementById("filterUnplannedOnly").addEventListener("change",renderRows);
-  document.getElementById("filterStyle").addEventListener("keydown",e=>{if(e.key==="Enter")loadRows();});
+  document.getElementById("filterStyle").addEventListener("input",()=>{
+    clearTimeout(styleSearchTimer);
+    styleSearchTimer=setTimeout(loadRows,300);
+  });
+  document.getElementById("filterStyle").addEventListener("keydown",e=>{
+    if(e.key==="Enter"){clearTimeout(styleSearchTimer);loadRows();}
+  });
   document.getElementById("dateFrom").addEventListener("change",loadRows);
   document.getElementById("dateTo").addEventListener("change",loadRows);
   loadRows();

@@ -1,0 +1,143 @@
+{% comment %}LINE GROUP 共用窗口：兩個入口共用；排程參數只保存在本次視窗。{% endcomment %}
+<div class="modal fade" id="lineGroupSharedModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <div><h5 class="modal-title fs-6 fw-bold mb-0">同款 LINE GROUP 設定</h5><div class="small text-secondary">工廠：<span id="lgmFactory"></span>　同款：<strong id="lgmStyle" class="text-primary"></strong></div></div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+      </div>
+      <div class="modal-body">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <strong class="small">LINE GROUP</strong>
+          <div class="d-flex gap-2 align-items-center">
+            <label class="form-check small mb-0"><input class="form-check-input" type="checkbox" id="lgmSelectAll" checked> 全選</label>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="lgmAddGroups">新增 GROUP</button>
+          </div>
+        </div>
+        <div id="lgmGroups" class="d-flex flex-wrap gap-3 border rounded p-2 mb-3"><span class="small text-secondary">載入中…</span></div>
+        <div id="lgmGroupPicker" class="border rounded p-2 mb-3 d-none">
+          <div class="small fw-semibold mb-2">選擇要新增的 GROUP</div>
+          <div id="lgmAvailableGroups" class="d-flex flex-wrap gap-3"></div>
+          <div class="text-end mt-2"><button type="button" class="btn btn-sm btn-primary" id="lgmConfirmAdd">加入所選 GROUP</button></div>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered align-middle small mb-0">
+            <thead class="table-light"><tr><th>GROUP / 生產線</th><th>工人人數</th><th>可生產日期</th><th>每小時產能</th><th>每日產能</th><th>加班每日產能</th><th>IE Rate (%)</th><th>效率小時產量</th><th>轉款系數</th><th>Optimize</th></tr></thead>
+            <tbody id="lgmLineRows"><tr><td colspan="10" class="text-center text-secondary">載入中…</td></tr></tbody>
+          </table>
+        </div>
+        <hr>
+        <div class="small fw-semibold mb-2">本次排程設定（不保存至 APS FILE）</div>
+        <div class="row g-2">
+          <div class="col-6 col-md-2"><label class="form-label small">工作時數</label><input id="lgmHours" type="number" min="1" step="0.5" class="form-control form-control-sm"></div>
+          <div class="col-6 col-md-2"><label class="form-label small">上線前置天數</label><input id="lgmLead" type="number" min="0" class="form-control form-control-sm"></div>
+          <div class="col-6 col-md-2"><label class="form-label small">優先排入天數</label><input id="lgmPriorityDays" type="number" min="0" class="form-control form-control-sm"></div>
+          <div class="col-6 col-md-2"><label class="form-label small">生產順序</label><select id="lgmAscending" class="form-select form-select-sm"><option value="1">最早上線</option><option value="0">最晚上線</option></select></div>
+          <div class="col-6 col-md-2"><label class="form-label small">訂單排序</label><select id="lgmMaterial" class="form-select form-select-sm"><option value="1">材料</option><option value="0">貨期</option></select></div>
+          <div class="col-6 col-md-2"><label class="form-label small">生產線選擇</label><select id="lgmLineSelect" class="form-select form-select-sm"><option value="1">款序優先</option><option value="0">最早可上線</option></select></div>
+        </div>
+        <div id="lgmMessage" class="small mt-2 text-secondary"></div>
+      </div>
+      <div class="modal-footer py-2 justify-content-between">
+        <div class="d-flex gap-2"><button type="button" class="btn btn-sm btn-outline-danger" id="lgmRecall">收回</button><button type="button" class="btn btn-sm btn-outline-primary" id="lgmReplan">重排</button><button type="button" class="btn btn-sm btn-primary" id="lgmOptimize">優化</button></div>
+        <div class="d-flex gap-2"><button type="button" class="btn btn-sm btn-success" id="lgmSave">保存班組設定</button><button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">關閉</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+<style>
+#lineGroupSharedModal .modal-dialog{max-width: min(1500px,96vw)}
+#lineGroupSharedModal .form-control-sm,#lineGroupSharedModal .form-select-sm{min-width:75px}
+#lineGroupSharedModal #lgmGroups{min-height:38px}
+#lineGroupSharedModal .lgm-group{white-space:nowrap}
+</style>
+<script>
+document.addEventListener("DOMContentLoaded",function(){
+  const modalEl=document.getElementById("lineGroupSharedModal");
+  if(!modalEl || !window.bootstrap)return;
+  const modal=bootstrap.Modal.getOrCreateInstance(modalEl);
+  const $=id=>document.getElementById(id);
+  const urls={
+    lines:"{% url 'ai_production:line_style_lines_api' %}",
+    groups:"{% url 'ai_production:line_style_groups_api' %}",
+    bulkAdd:"{% url 'ai_production:line_style_bulk_add_lines_api' %}",
+    save:"{% url 'ai_production:line_style_save_line_api' %}"
+  };
+  const csrf=()=>document.querySelector('[name=csrfmiddlewaretoken]')?.value || (document.cookie.split("; ").find(x=>x.startsWith("csrftoken="))||"").split("=").slice(1).join("=");
+  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  let factory="",similar="",lines=[],available=[],defaultGroups=[],entryMode="aps";
+  let settings={hours:"9",lead:"7",priority:"30",ascending:"1",material:"1",lineSelect:"1"};
+  async function api(url,options={}){
+    const response=await fetch(url,{...options,headers:{"Content-Type":"application/json","X-CSRFToken":csrf(),...(options.headers||{})}});
+    const data=await response.json();if(!response.ok)throw new Error(data.error||"操作失敗");return data;
+  }
+  function selectedGroups(){return Array.from($("lgmGroups").querySelectorAll(".lgm-check:checked")).map(x=>x.value);}
+  function renderGroups(){
+    const selected=new Set(selectedGroups());
+    $("lgmGroups").innerHTML=[...new Set([...lines.map(x=>x.line_name),...defaultGroups])].sort((a,b)=>a.localeCompare(b,"zh-Hant",{numeric:true})).map(name=>'<label class="form-check form-check-inline lgm-group mb-0"><input class="form-check-input lgm-check" type="checkbox" value="'+esc(name)+'" '+(selected.has(name)?"checked":"")+'> <span class="form-check-label">'+esc(name)+'</span></label>').join("")||'<span class="small text-secondary">尚未設定 GROUP</span>';
+    $("lgmSelectAll").checked=selectedGroups().length>0 && selectedGroups().length===$("lgmGroups").querySelectorAll(".lgm-check").length;
+  }
+  function renderLines(){
+    const chosen=new Set(selectedGroups());
+    const rows=lines.filter(x=>chosen.has(x.line_name));
+    $("lgmLineRows").innerHTML=rows.map(r=>'<tr data-id="'+r.id+'"><td class="text-nowrap">'+esc(r.line_name)+'</td><td><input class="form-control form-control-sm lgm-workers" type="number" min="0" value="'+r.workers+'"></td><td><input class="form-control form-control-sm lgm-date" type="date" value="'+esc(r.style_available_date)+'"></td><td><input class="form-control form-control-sm lgm-capacity" type="number" min="0" step="0.1" value="'+esc(r.capacity_per_hour)+'"></td><td class="text-end">'+r.capacity_per_day+'</td><td class="text-end">'+r.capacity_per_dayOT+'</td><td><input class="form-control form-control-sm lgm-ie" type="number" min="0" step="0.01" value="'+esc(r.ie_rate)+'"></td><td class="text-end">'+(r.capacity_per_hour||0)+'</td><td><input class="form-control form-control-sm lgm-switch" type="number" min="0" value="'+r.switch_time+'"></td><td class="text-center"><input class="form-check-input lgm-optimize" type="checkbox" '+(r.optimize?"checked":"")+'></td></tr>').join("")||'<tr><td colspan="10" class="text-center text-secondary">請選擇或新增 LINE GROUP</td></tr>';
+  }
+  async function load(){
+    $("lgmMessage").textContent="正在載入班組…";
+    const p=new URLSearchParams({fty_text:factory,Similar_text:similar});
+    const [lineData,groupData]=await Promise.all([api(urls.lines+"?"+p),api(urls.groups+"?"+p)]);
+    lines=lineData.rows||[];available=groupData.groups||[];
+    renderGroups();renderLines();$("lgmMessage").textContent="";
+  }
+  window.openSharedLineGroupModal=async function(opts){
+    factory=opts.factory||"";similar=opts.similar||"";entryMode=opts.entry||"aps";
+    defaultGroups=Array.isArray(opts.groups)?opts.groups:[];
+    $("lgmFactory").textContent=factory;$("lgmStyle").textContent=similar;
+    const s=opts.settings||{};
+    $("lgmHours").value=s.hours??"9";$("lgmLead").value=s.lead??"7";$("lgmPriorityDays").value=s.priority??"30";
+    $("lgmAscending").value=s.ascending??"1";$("lgmMaterial").value=s.material??"1";$("lgmLineSelect").value=s.lineSelect??"1";
+    $("lgmGroups").innerHTML='<span class="small text-secondary">載入中…</span>';
+    $("lgmLineRows").innerHTML='<tr><td colspan="10" class="text-center text-secondary">載入中…</td></tr>';
+    modal.show();
+    try{
+      await load();
+      const all=Array.from($("lgmGroups").querySelectorAll(".lgm-check"));
+      if(entryMode==="style")all.forEach(x=>x.checked=true);
+      else all.forEach(x=>x.checked=defaultGroups.includes(x.value));
+      renderGroups();renderLines();
+    }catch(e){$("lgmMessage").textContent=e.message;}
+  };
+  $("lgmGroups").addEventListener("change",e=>{if(e.target.matches(".lgm-check"))renderLines();});
+  $("lgmSelectAll").addEventListener("change",()=>{$("lgmGroups").querySelectorAll(".lgm-check").forEach(x=>x.checked=$("lgmSelectAll").checked);renderLines();});
+  $("lgmAddGroups").addEventListener("click",()=>{
+    $("lgmGroupPicker").classList.toggle("d-none");
+    $("lgmAvailableGroups").innerHTML=available.map(g=>'<label class="form-check form-check-inline lgm-group"><input class="form-check-input lgm-new-check" type="checkbox" value="'+esc(g.name)+'"> <span class="form-check-label">'+esc(g.name)+(g.is_old?"（舊 GROUP）":"")+'</span></label>').join("")||'<span class="small text-secondary">沒有可新增的 GROUP</span>';
+  });
+  $("lgmConfirmAdd").addEventListener("click",async()=>{
+    const groups=Array.from($("lgmAvailableGroups").querySelectorAll(".lgm-new-check:checked")).map(x=>x.value);
+    if(!groups.length)return;
+    try{
+      await api(urls.bulkAdd,{method:"POST",body:JSON.stringify({fty_text:factory,Similar_text:similar,groups})});
+      defaultGroups=[...new Set([...defaultGroups,...groups])];await load();
+      $("lgmGroups").querySelectorAll(".lgm-check").forEach(x=>{if(groups.includes(x.value))x.checked=true;});
+      renderGroups();renderLines();$("lgmGroupPicker").classList.add("d-none");
+    }catch(e){$("lgmMessage").textContent=e.message;}
+  });
+  $("lgmSave").addEventListener("click",async()=>{
+    try{
+      const rows=Array.from($("lgmLineRows").querySelectorAll("tr[data-id]")).map(tr=>({
+        id:Number(tr.dataset.id),line_name:tr.cells[0].textContent.trim(),
+        workers:tr.querySelector(".lgm-workers").value,style_available_date:tr.querySelector(".lgm-date").value,
+        capacity_per_hour:tr.querySelector(".lgm-capacity").value,ie_rate:tr.querySelector(".lgm-ie").value,
+        switch_time:tr.querySelector(".lgm-switch").value,optimize:tr.querySelector(".lgm-optimize").checked
+      }));
+      if(rows.length)await api(urls.save,{method:"POST",body:JSON.stringify({fty_text:factory,Similar_text:similar,rows})});
+      $("lgmMessage").textContent="班組設定已保存";
+      await load();
+    }catch(e){$("lgmMessage").textContent=e.message;}
+  });
+  ["lgmRecall","lgmReplan","lgmOptimize"].forEach(id=>$(id).addEventListener("click",()=>{
+    $("lgmMessage").textContent="此按鈕暫時只保留介面；收回／重排／優化功能尚未接駁。";
+  }));
+});
+</script>

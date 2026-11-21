@@ -10,6 +10,10 @@
   </div>
   <div class="d-flex align-items-center gap-2">
     {% if aps_file_excel_url %}
+    <span class="small text-secondary text-truncate" id="excelFileName"
+          data-filename="{{ aps_file_excel_name|escape }}"
+          style="max-width:260px"
+          title="{{ aps_file_excel_name|escape }}"></span>
     <a class="btn btn-outline-success" id="openExcelButton" href="{{ aps_file_excel_url }}"
        download="{{ aps_file_excel_name|escape }}"
        title="下載最新更新後的 APS Excel" aria-label="下載最新更新後的 APS Excel">
@@ -112,7 +116,17 @@
   const infoEl=document.getElementById("resultInfo");
   const limitEl=document.getElementById("limitInfo");
   const lockedOnly=document.getElementById("lockedOnly");
+  const excelFileNameEl=document.getElementById("excelFileName");
   let cachedRows=[];
+
+  function updateExcelFileName(filename){
+    if(!excelFileNameEl||!filename)return;
+    const fullName=String(filename).split("/").pop();
+    // 顯示檔名主體，不顯示 .xlsx / .xlsm 等副檔名。
+    excelFileNameEl.textContent=fullName.replace(/\\.[^.]+$/,"");
+    excelFileNameEl.title=fullName;
+  }
+  if(excelFileNameEl)updateExcelFileName(excelFileNameEl.dataset.filename);
 
   function csrfToken(){
     const item=document.cookie.split("; ").find(x=>x.startsWith("csrftoken="));
@@ -226,6 +240,7 @@
             if(excelButton){
               excelButton.href=result.excel_url;
               excelButton.download=result.excel_file||"APS.xlsx";
+              updateExcelFileName(result.excel_file||"APS.xlsx");
             }
           }
           messages.push(result.message);

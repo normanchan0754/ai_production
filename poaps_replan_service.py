@@ -183,6 +183,10 @@ def replan_style(*, aps_file, similar, groups, settings):
                     )
                 ].copy()
                 engine_kwargs["FCSAPS"] = pd.DataFrame({
+                    # REPLAN 的 FCSAPS 只供 NEW / CO 歷史初始化。
+                    # 空白 season_text 避免引擎把已有 LOCK 的 season/style
+                    # 當成整季已排完，進而錯誤剔除本次仍需重排的訂單。
+                    "season_text": "",
                     "line_name": history_df["group_text"],
                     "prod_date": history_df["prod_date"],
                     "sequence": history_df["sequence"],

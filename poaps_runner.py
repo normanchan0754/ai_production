@@ -252,7 +252,7 @@ class POAPSRunner:
                 prod_date=prod_date,
                 mpo_text=mpo_text,
                 sequence=sequence,
-                order_id=str(self._value(row.get("order_id"), "") or ""),
+                order_id=str(self._value(row.get("order_id"), "") or "")[:50],
                 qty_int=quantity,
                 dailyqty_int=daily_target_qty,
                 aps_qty_int=self._int_value(row.get("已排數量")),

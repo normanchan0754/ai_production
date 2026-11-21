@@ -20,8 +20,8 @@
         </div>
         <div class="table-responsive">
           <table class="table table-sm table-bordered align-middle small mb-0">
-            <thead class="table-light"><tr><th><label class="form-check small mb-0 text-nowrap"><input class="form-check-input" type="checkbox" id="lgmSelectAll" checked> 全選　GROUP / 生產線</label></th><th>工人人數</th><th>可生產日期</th><th>每小時產能</th><th>每日產能</th><th>加班每日產能</th><th>IE Rate (%)</th><th>效率小時產量</th><th>轉款系數</th><th>Optimize</th></tr></thead>
-            <tbody id="lgmLineRows"><tr><td colspan="10" class="text-center text-secondary">載入中…</td></tr></tbody>
+            <thead class="table-light"><tr><th><label class="form-check small mb-0 text-nowrap"><input class="form-check-input" type="checkbox" id="lgmSelectAll" checked> 全選　GROUP / 生產線</label></th><th>工人人數</th><th>可生產日期</th><th>每小時產能</th><th>每日產能</th><th>加班每日產能</th><th>IE Rate (%)</th><th>效率小時產量</th><th>轉款系數</th><th>Optimize</th><th>操作</th></tr></thead>
+            <tbody id="lgmLineRows"><tr><td colspan="11" class="text-center text-secondary">載入中…</td></tr></tbody>
           </table>
         </div>
         <hr>
@@ -46,7 +46,7 @@
       </div>
       <div class="modal-footer py-2 justify-content-between">
         <div class="d-flex gap-2"><button type="button" class="btn btn-sm btn-outline-danger" id="lgmRecall">收回</button><button type="button" class="btn btn-sm btn-outline-primary" id="lgmReplan">重排</button><button type="button" class="btn btn-sm btn-primary" id="lgmOptimize">優化</button></div>
-        <div class="d-flex gap-2"><button type="button" class="btn btn-sm btn-success" id="lgmSave">保存班組設定</button><button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">關閉</button></div>
+        <div class="d-flex align-items-center gap-2"><span class="small text-secondary">GRID 修改即時保存</span><button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">關閉</button></div>
       </div>
     </div>
   </div>
@@ -55,6 +55,8 @@
 #lineGroupSharedModal .modal-dialog{max-width: min(1250px,94vw)}
 #lineGroupSharedModal .form-control-sm,#lineGroupSharedModal .form-select-sm{min-width:75px}
 #lineGroupSharedModal .lgm-line-check{margin-right:6px}
+#lineGroupSharedModal .lgm-drag-handle{cursor:grab;font-size:16px;line-height:1}
+#lineGroupSharedModal tr[draggable="true"]{cursor:default}
 #lineGroupSharedModal #lgmFcsSummary{width:100%;overflow-x:auto}
 #lineGroupSharedModal .lgm-summary-item{flex:1 1 0;min-width:0}
 #lineGroupSharedModal .lgm-summary-label{font-size:.68rem;line-height:1.25}
@@ -74,11 +76,13 @@ document.addEventListener("DOMContentLoaded",function(){
     replan:"{% url 'ai_production:line_style_replan_api' %}",
     groups:"{% url 'ai_production:line_style_groups_api' %}",
     bulkAdd:"{% url 'ai_production:line_style_bulk_add_lines_api' %}",
-    save:"{% url 'ai_production:line_style_save_line_api' %}"
+    save:"{% url 'ai_production:line_style_save_line_api' %}",
+    deleteLine:"{% url 'ai_production:line_style_delete_line_api' %}",
+    reorderLines:"{% url 'ai_production:line_style_reorder_lines_api' %}"
   };
   const csrf=()=>document.querySelector('[name=csrfmiddlewaretoken]')?.value || (document.cookie.split("; ").find(x=>x.startsWith("csrftoken="))||"").split("=").slice(1).join("=");
   const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  let factory="",similar="",lines=[],available=[],defaultGroups=[],entryMode="aps",apsFileId="";
+  let factory="",similar="",lines=[],available=[],defaultGroups=[],entryMode="aps",apsFileId="",draggedLine=null;
   let settings={hours:"9",lead:"7",priority:"30",ascending:"1",material:"1",lineSelect:"1"};
   async function api(url,options={}){
     const response=await fetch(url,{...options,headers:{"Content-Type":"application/json","X-CSRFToken":csrf(),...(options.headers||{})}});
@@ -87,7 +91,7 @@ document.addEventListener("DOMContentLoaded",function(){
   function selectedGroups(){return Array.from($("lgmLineRows").querySelectorAll(".lgm-check:checked")).map(x=>x.value);}
   function renderLines(){
     const chosen=new Set(selectedGroups());
-    $("lgmLineRows").innerHTML=lines.map(r=>'<tr data-id="'+r.id+'"><td class="text-nowrap"><label class="form-check mb-0 text-nowrap"><input class="form-check-input lgm-check lgm-line-check" type="checkbox" value="'+esc(r.line_name)+'" '+(defaultGroups.includes(r.line_name)?"checked":"")+'> <span class="form-check-label">'+esc(r.line_name)+'</span></label></td><td><input class="form-control form-control-sm lgm-workers" type="number" min="0" value="'+r.workers+'"></td><td><input class="form-control form-control-sm lgm-date" type="date" value="'+esc(r.style_available_date)+'"></td><td><input class="form-control form-control-sm lgm-capacity" type="number" min="0" step="0.1" value="'+esc(r.capacity_per_hour)+'"></td><td class="text-end">'+r.capacity_per_day+'</td><td class="text-end">'+r.capacity_per_dayOT+'</td><td><input class="form-control form-control-sm lgm-ie" type="number" min="0" step="0.01" value="'+esc(r.ie_rate)+'"></td><td class="text-end">'+(r.capacity_per_hour||0)+'</td><td><input class="form-control form-control-sm lgm-switch" type="number" min="0" value="'+r.switch_time+'"></td><td class="text-center"><input class="form-check-input lgm-optimize" type="checkbox" '+(r.optimize?"checked":"")+'></td></tr>').join("")||'<tr><td colspan="10" class="text-center text-secondary">請選擇或新增 LINE GROUP</td></tr>';
+    $("lgmLineRows").innerHTML=lines.map(r=>'<tr data-id="'+r.id+'" draggable="true"><td class="text-nowrap"><div class="d-flex align-items-center gap-2"><span class="lgm-drag-handle text-secondary" title="拖曳排序">⠿</span><label class="form-check mb-0 text-nowrap"><input class="form-check-input lgm-check lgm-line-check" type="checkbox" value="'+esc(r.line_name)+'" '+(chosen.has(r.line_name)?"checked":"")+'> <span class="form-check-label">'+esc(r.line_name)+'</span></label></div></td><td><input class="form-control form-control-sm lgm-workers" type="number" min="0" value="'+r.workers+'"></td><td><input class="form-control form-control-sm lgm-date" type="date" value="'+esc(r.style_available_date)+'"></td><td><input class="form-control form-control-sm lgm-capacity" type="number" min="0" step="0.1" value="'+esc(r.capacity_per_hour)+'"></td><td class="text-end">'+r.capacity_per_day+'</td><td class="text-end">'+r.capacity_per_dayOT+'</td><td><input class="form-control form-control-sm lgm-ie" type="number" min="0" step="0.01" value="'+esc(r.ie_rate)+'"></td><td class="text-end">'+(r.capacity_per_hour||0)+'</td><td><input class="form-control form-control-sm lgm-switch" type="number" min="0" value="'+r.switch_time+'"></td><td class="text-center"><input class="form-check-input lgm-optimize" type="checkbox" '+(r.optimize?"checked":"")+'></td><td class="text-center"><button type="button" class="btn btn-outline-danger btn-sm lgm-delete-line" title="刪除產線" aria-label="刪除產線">×</button></td></tr>').join("")||'<tr><td colspan="11" class="text-center text-secondary">請選擇或新增 LINE GROUP</td></tr>';
   }
   function renderSummary(s){
     const number=value=>Number(value||0).toLocaleString("en-US",{maximumFractionDigits:2});
@@ -153,18 +157,61 @@ document.addEventListener("DOMContentLoaded",function(){
       updateSelectAll();$("lgmGroupPicker").classList.add("d-none");
     }catch(e){$("lgmMessage").textContent=e.message;}
   });
-  $("lgmSave").addEventListener("click",async()=>{
+  async function saveLineRow(tr){
+    if(!tr||!tr.dataset.id)return;
+    const payload={
+      id:Number(tr.dataset.id),fty_text:factory,Similar_text:similar,
+      line_name:tr.querySelector(".lgm-line-check").value,
+      workers:tr.querySelector(".lgm-workers").value,
+      style_available_date:tr.querySelector(".lgm-date").value,
+      capacity_per_hour:tr.querySelector(".lgm-capacity").value,
+      ie_rate:tr.querySelector(".lgm-ie").value,
+      switch_time:tr.querySelector(".lgm-switch").value,
+      optimize:tr.querySelector(".lgm-optimize").checked
+    };
     try{
-      const rows=Array.from($("lgmLineRows").querySelectorAll("tr[data-id]")).map(tr=>({
-        id:Number(tr.dataset.id),line_name:tr.cells[0].textContent.trim(),
-        workers:tr.querySelector(".lgm-workers").value,style_available_date:tr.querySelector(".lgm-date").value,
-        capacity_per_hour:tr.querySelector(".lgm-capacity").value,ie_rate:tr.querySelector(".lgm-ie").value,
-        switch_time:tr.querySelector(".lgm-switch").value,optimize:tr.querySelector(".lgm-optimize").checked
-      }));
-      if(rows.length)await api(urls.save,{method:"POST",body:JSON.stringify({fty_text:factory,Similar_text:similar,rows})});
-      $("lgmMessage").textContent="班組設定已保存";
-      await load();
+      await api(urls.save,{method:"POST",body:JSON.stringify(payload)});
+      $("lgmMessage").textContent=payload.line_name+" 已即時保存";
     }catch(e){$("lgmMessage").textContent=e.message;}
+  }
+  $("lgmLineRows").addEventListener("change",e=>{
+    if(e.target.matches(".lgm-workers,.lgm-date,.lgm-capacity,.lgm-ie,.lgm-switch,.lgm-optimize")){
+      saveLineRow(e.target.closest("tr[data-id]"));
+    }
+  });
+  $("lgmLineRows").addEventListener("click",async e=>{
+    const button=e.target.closest(".lgm-delete-line");
+    if(!button)return;
+    const tr=button.closest("tr[data-id]");
+    if(!window.confirm("確定刪除 "+tr.querySelector(".lgm-line-check").value+" 的 LINE 設定？"))return;
+    button.disabled=true;
+    try{
+      await api(urls.deleteLine,{method:"POST",body:JSON.stringify({id:Number(tr.dataset.id),fty_text:factory,Similar_text:similar})});
+      await load();
+      $("lgmMessage").textContent="產線設定已刪除";
+    }catch(e){button.disabled=false;$("lgmMessage").textContent=e.message;}
+  });
+  $("lgmLineRows").addEventListener("dragstart",e=>{
+    const tr=e.target.closest("tr[data-id]");
+    if(!tr||!e.target.closest(".lgm-drag-handle")){e.preventDefault();return;}
+    draggedLine=tr;tr.classList.add("table-active");e.dataTransfer.effectAllowed="move";
+  });
+  $("lgmLineRows").addEventListener("dragover",e=>{
+    const tr=e.target.closest("tr[data-id]");
+    if(!draggedLine||!tr||draggedLine===tr)return;
+    e.preventDefault();
+    const rect=tr.getBoundingClientRect();
+    tr.parentNode.insertBefore(draggedLine,e.clientY<rect.top+rect.height/2?tr:tr.nextSibling);
+  });
+  $("lgmLineRows").addEventListener("dragend",async()=>{
+    if(!draggedLine)return;
+    draggedLine.classList.remove("table-active");draggedLine=null;
+    const ids=Array.from($("lgmLineRows").querySelectorAll("tr[data-id]")).map(tr=>Number(tr.dataset.id));
+    try{
+      await api(urls.reorderLines,{method:"POST",body:JSON.stringify({fty_text:factory,Similar_text:similar,ids})});
+      $("lgmMessage").textContent="LINE GROUP 順序已即時保存";
+      await load();
+    }catch(e){$("lgmMessage").textContent=e.message;await load();}
   });
   $("lgmRecall").addEventListener("click",async()=>{
     const groups=selectedGroups();

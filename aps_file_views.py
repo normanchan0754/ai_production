@@ -812,3 +812,21 @@ def aps_file_update_sewing(request, pk):
         "excel_url": record.F_file.url if record.F_file else "",
         **result,
     }, json_dumps_params={"ensure_ascii": False})
+
+
+@require_GET
+def aps_file_group_optimize_api(request, pk):
+    """Run a read-only optimizer preview for exactly one GROUP."""
+    from django.http import JsonResponse
+    from django.core.exceptions import ValidationError
+    from .poaps_group_optimizer import build_group_optimization_preview
+
+    record = get_object_or_404(APSFile, pk=pk)
+    group = (request.GET.get("group") or "").strip()
+    try:
+        result = build_group_optimization_preview(record, group)
+    except ValidationError as exc:
+        return JsonResponse({"error": str(exc)}, status=400)
+    except Exception as exc:
+        return JsonResponse({"error": f"優化 PREVIEW 執行失敗：{exc}"}, status=500)
+    return JsonResponse(result, json_dumps_params={"ensure_ascii": False})

@@ -105,7 +105,7 @@
       <thead><tr>
         <th>GROUP</th><th>STYLE</th><th>SIMILAR</th><th>BUY</th><th>MPO</th><th>CRD (PO CRD DATE)</th>
         <th>生產日期</th><th class="text-end">每日排產數量</th><th class="text-end">目標數</th>
-        <th>STYLE LOCK</th><th class="text-end pe-3">操作</th><th class="text-center">LOCK</th><th>鎖定時間</th><th>操作人</th>
+        <th>STYLE LOCK</th><th class="text-center">LOCK</th><th>鎖定時間</th><th>操作人</th>
       </tr></thead>
       <tbody id="fcsRows"><tr><td colspan="15" class="text-center text-secondary py-4">請按「查詢 / 重新載入」</td></tr></tbody>
     </table>
@@ -232,18 +232,19 @@
       lineLock.innerHTML=item.line_style_locked_bool
         ? '<svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-danger" role="img" aria-label="STYLE LOCK 已鎖定" title="STYLE LOCK 已鎖定"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>'
         : '<svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-secondary" role="img" aria-label="STYLE LOCK 未鎖定" title="STYLE LOCK 未鎖定"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 7.5-2"/></svg>';
-      const action=cell(tr,"","text-end pe-3");
-      const btn=document.createElement("button");
-      btn.type="button";btn.className="btn btn-sm "+(item.locked_bool?"btn-outline-secondary":"btn-outline-danger");
-      btn.textContent=item.locked_bool?"UNLOCK":"LOCK";
-      btn.disabled=!item.line_style_locked_bool&&!item.locked_bool;
-      if(!item.line_style_locked_bool&&!item.locked_bool)btn.title="請先啟用 LINE_STYLE LOCK";
-      btn.addEventListener("click",()=>toggleLock(item,btn));
-      action.appendChild(btn);
       const state=cell(tr,"","text-center");
-      state.innerHTML=item.locked_bool
-        ? '<svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#dc3545" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="已鎖定" title="已鎖定"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>'
-        : '<svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-secondary" role="img" aria-label="未鎖定" title="未鎖定"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 7.5-2"/></svg>';
+      const btn=document.createElement("button");
+      btn.type="button";
+      btn.className="btn btn-link p-0 border-0 align-baseline";
+      btn.setAttribute("aria-label",item.locked_bool?"UNLOCK":"LOCK");
+      btn.title=item.locked_bool?"點擊解除 LOCK":"點擊 LOCK";
+      btn.disabled=!item.line_style_locked_bool&&!item.locked_bool;
+      if(btn.disabled)btn.title="請先啟用 LINE_STYLE LOCK";
+      btn.innerHTML=item.locked_bool
+        ? '<svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#dc3545" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="已鎖定"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>'
+        : '<svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-secondary" role="img" aria-label="未鎖定"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 7.5-2"/></svg>';
+      btn.addEventListener("click",()=>toggleLock(item,btn));
+      state.appendChild(btn);
       cell(tr,item.locked_at?String(item.locked_at).slice(0,10):"");cell(tr,item.locked_by||"");
       tr.dataset.rowId=item.id;
       rowsEl.appendChild(tr);

@@ -92,7 +92,9 @@ document.addEventListener("DOMContentLoaded", async function () {
     (data.rows || []).forEach(item => addRow(document.getElementById("sourceRows"), [
       cell(item.id), cell(item.date), cell(item.sequence), cell(item.style), cell(item.similar),
       cell(item.buy), cell(item.mpo), cell(item.crd), number(item.qty),
-      item.is_switch ? "NEW / CO" : (item.locked ? "🔒 LOCK" : "UNLOCK"),
+      item.is_switch
+        ? (item.optimization_locked ? "🔒 NEW / CO（隨 LOCK 固定）" : "NEW / CO")
+        : (item.locked ? "🔒 LOCK" : "UNLOCK"),
       cell(item.switch_type), number(item.hours_used), cell(item.order_id)
     ]));
     document.getElementById("rowCount").textContent = (data.rows || []).length.toLocaleString() + " 筆";

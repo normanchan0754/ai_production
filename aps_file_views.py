@@ -236,36 +236,29 @@ def aps_file_group_source_api(request, pk):
         "switch_type", "locked_bool",
     ))
 
-    # LOCK 生產記錄前，屬於同一 GROUP／ORDER／STYLE 的 NEW／CO 一併固定。
-    # 以日期、SEQUENCE、ID 判斷先後；不修改資料庫原始欄位。
+    # 以實際排程順序配對：換款記錄只屬於其後第一段同訂單／同款生產，
+    # 不可把更早已完成的 NEW／CO 一併鎖定。
     def row_order(item):
         return (item["prod_date"], int(item["sequence"] or 0), int(item["id"] or 0))
 
-    locked_productions = [
-        item for item in source_rows
-        if not item["is_switch_record"] and item["locked_bool"]
-    ]
     paired_switch_ids = set()
-    for production in locked_productions:
-        production_key = (
-            production["group_text"],
-            production["order_id"],
-            production["style_text"],
+    pending_switches = {}
+    for item in sorted(source_rows, key=row_order):
+        key = (
+            (item["group_text"] or "").strip(),
+            (item["order_id"] or "").strip(),
+            (item["style_text"] or "").strip(),
         )
-        if not production_key[1]:
+        if not key[1]:
             continue
-        for switch_row in source_rows:
-            switch_key = (
-                switch_row["group_text"],
-                switch_row["order_id"],
-                switch_row["style_text"],
-            )
-            if (
-                switch_row["is_switch_record"]
-                and switch_key == production_key
-                and row_order(switch_row) <= row_order(production)
-            ):
-                paired_switch_ids.add(switch_row["id"])
+        if item["is_switch_record"]:
+            pending_switches.setdefault(key, []).append(item["id"])
+        else:
+            # 只在這筆生產本身 LOCK 時，固定緊鄰其生產段的換款記錄。
+            if item["locked_bool"]:
+                paired_switch_ids.update(pending_switches.get(key, []))
+            # 換款只配對第一段同訂單／同款生產；之後不重複沿用。
+            pending_switches.pop(key, None)
 
     def number(value):
         try:

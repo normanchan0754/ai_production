@@ -123,7 +123,7 @@
     if(!excelFileNameEl||!filename)return;
     const fullName=String(filename).split("/").pop();
     // 顯示檔名主體，不顯示 .xlsx / .xlsm 等副檔名。
-    excelFileNameEl.textContent=fullName.replace(/\\.[^.]+$/,"");
+    excelFileNameEl.textContent=fullName.replace(/\.[^.]+$/,"");
     excelFileNameEl.title=fullName;
   }
   if(excelFileNameEl)updateExcelFileName(excelFileNameEl.dataset.filename);

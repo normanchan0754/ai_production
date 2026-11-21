@@ -38,7 +38,7 @@
     <div class="card-body">
       <h6 class="fw-bold mb-3">優化後每日工時</h6>
       <div class="table-responsive"><table class="table table-sm table-bordered align-middle mb-0">
-        <thead class="table-light"><tr><th>日期</th><th class="text-end">可用工時</th><th class="text-end">原生產工時</th><th class="text-end">優化生產工時</th><th class="text-end">原數量</th><th class="text-end">優化數量</th><th class="text-end">NEW／CO 工時</th><th class="text-end">剩餘工時</th><th class="text-end">生產筆數</th><th class="text-end">換款筆數</th></tr></thead>
+        <thead class="table-light"><tr><th>日期</th><th class="text-end">可用工時</th><th class="text-end">原生產工時</th><th class="text-end">原換款工時</th><th class="text-end">優化生產工時</th><th class="text-end">原數量</th><th class="text-end">優化數量</th><th class="text-end">NEW／CO 工時</th><th class="text-end">剩餘工時</th><th class="text-end">生產筆數</th><th class="text-end">換款筆數</th></tr></thead>
         <tbody id="optimizedDailyRows"></tbody>
       </table></div>
     </div>
@@ -228,7 +228,7 @@ document.addEventListener("DOMContentLoaded", async function () {
         ["CRD 次序倒置訂單對", "—", "—", number(audit.crd_inversion_count)]
       ].forEach(row => addRow(document.getElementById("auditRows"), row));
       (result.daily_summary || []).forEach(item => addRow(document.getElementById("optimizedDailyRows"), [
-        cell(item.date), number(item.capacity_hours), number(item.baseline_production_hours),
+        cell(item.date), number(item.capacity_hours), number(item.baseline_production_hours), number(item.baseline_switch_hours),
         number(item.production_hours), number(item.baseline_qty), number(item.optimized_qty),
         number(item.switch_hours), number(item.available_hours),
         number(item.production_rows), number(item.switch_rows)

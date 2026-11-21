@@ -87,6 +87,54 @@
     <a href="{% url 'ai_production:aps_file_list' %}" class="btn btn-outline-secondary" title="返回列表" aria-label="返回列表"><span class="visually-hidden">返回列表</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5M5 8h9"/></svg></a>
   </div>
 </div>
+{% if not is_create %}
+<div class="ap-card p-3 mb-3">
+  <div class="row align-items-center g-2">
+    <div class="col-auto">
+      <label for="poapsPreviewGroup" class="form-label fw-bold mb-0">POAPS PREVIEW　GROUP</label>
+    </div>
+    <div class="col-md-3 col-sm-6">
+      <select id="poapsPreviewGroup" class="form-select form-select-sm" disabled>
+        <option value="">正在載入 GROUP...</option>
+      </select>
+    </div>
+    <div class="col">
+      <span id="poapsPreviewGroupStatus" class="small text-secondary">每次 PREVIEW 只選擇一個 GROUP。</span>
+    </div>
+  </div>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded", async function () {
+  const select = document.getElementById("poapsPreviewGroup");
+  const status = document.getElementById("poapsPreviewGroupStatus");
+  if (!select || !status) return;
+  try {
+    const response = await fetch("{% url 'ai_production:aps_file_groups_api' record.pk %}", {
+      method: "GET",
+      headers: {"Accept": "application/json"}
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "GROUP 載入失敗");
+    select.innerHTML = '<option value="">請選擇 GROUP</option>';
+    (result.groups || []).forEach(item => {
+      const option = document.createElement("option");
+      option.value = item.value;
+      option.textContent = item.label;
+      select.appendChild(option);
+    });
+    select.disabled = false;
+    status.textContent = "共 " + (result.groups || []).length + " 個 GROUP；每次只能選擇一個。";
+    if (!(result.groups || []).length) {
+      select.disabled = true;
+      status.textContent = "目前 APS FILE 條件下沒有可選擇的 GROUP。";
+    }
+  } catch (error) {
+    select.innerHTML = '<option value="">GROUP 載入失敗</option>';
+    status.textContent = error.message;
+  }
+});
+</script>
+{% endif %}
 {% if messages %}{% for message in messages %}<div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show">{{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>{% endfor %}{% endif %}
 <form method="post" enctype="multipart/form-data" novalidate class="aps-config-form">
   {% csrf_token %}

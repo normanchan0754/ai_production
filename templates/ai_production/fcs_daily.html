@@ -133,9 +133,24 @@
   const limitEl=document.getElementById("limitInfo");
   const lockedOnly=document.getElementById("lockedOnly");
   const onlyOrder=document.getElementById("onlyOrder");
+  const dateFromEl=document.getElementById("dateFrom");
+  const dateToEl=document.getElementById("dateTo");
   const excelFileNameEl=document.getElementById("excelFileName");
   let cachedRows=[];
   let groupInitialized=false;
+
+  // 預設起日為本月第一天；止日為起日往後 10 個月的最後一天。
+  const today=new Date();
+  const defaultStart=new Date(today.getFullYear(),today.getMonth(),1);
+  const defaultEnd=new Date(defaultStart.getFullYear(),defaultStart.getMonth()+11,0);
+  const toDateInputValue=date=>{
+    const year=date.getFullYear();
+    const month=String(date.getMonth()+1).padStart(2,"0");
+    const day=String(date.getDate()).padStart(2,"0");
+    return year+"-"+month+"-"+day;
+  };
+  dateFromEl.value=toDateInputValue(defaultStart);
+  dateToEl.value=toDateInputValue(defaultEnd);
 
   function updateExcelFileName(filename){
     if(!excelFileNameEl||!filename)return;

@@ -53,6 +53,24 @@ def fcs_daily_rows_api(request):
 
     qs = qs.order_by("fty_text", "group_text", "prod_date", "sequence", "id")
     total = qs.count()
+    # SUMMARY 使用完整篩選結果，不受 GRID 最多顯示 2,000 筆限制。
+    monthly = {}
+    summary_records = qs.exclude(group_text__iexact="unplan").values_list(
+        "prod_date", "style_text", "qty_int", "fobamt_float", "hours_used"
+    )
+    for prod_date, style_text, qty, amount, hours in summary_records:
+        if not prod_date:
+            continue
+        month = prod_date.strftime("%Y%m")
+        item = monthly.setdefault(month, {
+            "month": month, "qty": 0.0, "amount": 0.0, "blank_hours": 0.0,
+        })
+        if str(style_text or "").strip().upper() == "BLANK":
+            item["blank_hours"] += float(hours or 0)
+        else:
+            item["qty"] += float(qty or 0)
+            item["amount"] += float(amount or 0)
+
     rows = list(qs.values(
         "id", "fty_text", "group_text", "style_text", "Similar_text",
         "buy_text", "mpo_text", "prod_date", "pocrd_date",
@@ -94,6 +112,7 @@ def fcs_daily_rows_api(request):
         "total": total,
         "truncated": total > len(rows),
         "groups": groups,
+        "monthly_summary": [monthly[key] for key in sorted(monthly)],
     }, json_dumps_params={"ensure_ascii": False})
 
 

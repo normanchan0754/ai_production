@@ -141,6 +141,13 @@ def replan_style(*, aps_file, similar, groups, settings):
             if schedule_hours <= 0 or lead_days < 0 or ascending not in (0, 1) or material_priority not in (0, 1) or line_select not in (0, 1):
                 raise ValidationError("重排設定超出有效範圍。")
 
+            # APS Engine 的 FCSAPS 篩選使用「季別」欄位；
+            # Adapter 輸出欄位為「季節」，送入引擎前統一轉成引擎原有欄名。
+            # poplanaps 產生 DAILY 時會再把「季別」轉回「季節」。
+            if "季節" not in orders.columns:
+                raise ValidationError("APS 訂單資料缺少「季節」欄位，無法轉換季別。")
+            orders = orders.rename(columns={"季節": "季別"})
+
             engine_kwargs["ORDERS"] = orders
             engine_kwargs["LINES"] = lines
             engine_kwargs["ONLY_STYLE"] = similar

@@ -65,10 +65,6 @@
   <div><div class="small text-primary fw-bold text-uppercase mb-1">APS Configuration</div><h3 class="fw-bold mb-1">{% if is_create %}新增 APS FILE{% else %}{{ record.plan_text }}{% endif %}</h3><div class="text-secondary">維護 APS_FILE 的基本資料及排程參數。</div></div>
   <div class="d-flex gap-2">
     {% if not is_create %}
-      <button id="updateSewingButton" class="btn btn-outline-primary" type="button"
-              title="UPDATE SEWING" aria-label="UPDATE SEWING">
-        UPDATE SEWING
-      </button>
       <form method="post" action="{% url 'ai_production:aps_file_preview' record.pk %}" class="m-0">
         {% csrf_token %}
         <button type="submit" class="btn btn-outline-success" title="執行 APS PREVIEW（只計算，不寫入 FCS DAILY）">
@@ -406,66 +402,6 @@ document.addEventListener("DOMContentLoaded", function () {
       button.disabled = false;
     }
   });
-
-  const updateSewingButton = document.getElementById("updateSewingButton");
-  if (updateSewingButton) {
-    updateSewingButton.addEventListener("click", async function () {
-      if (!window.confirm("確定依序更新 capacities、holiday，再重新產生 Sewing？三個 SHEET 都會寫入目前 APS FILE。")) return;
-      const button = this;
-      const progressOverlay = document.getElementById("capacitiesProgressOverlay");
-      const progressTitle = document.getElementById("capacitiesProgressTitle");
-      const progressMessage = document.getElementById("capacitiesProgressMessage");
-      const originalTitle = progressTitle.textContent;
-      const originalMessage = progressMessage.textContent;
-      const steps = [
-        {
-          title: "正在更新 capacities",
-          message: "正在從 LINE_STYLE MODEL 寫入 capacities…",
-          url: "{% url 'ai_production:aps_file_update_capacities' record.pk %}",
-          fallback: "更新 capacities 失敗"
-        },
-        {
-          title: "正在更新 holiday",
-          message: "正在從 PKI Holiday MODEL 寫入未來假日…",
-          url: "{% url 'ai_production:aps_file_update_holiday' record.pk %}",
-          fallback: "更新 holiday 失敗"
-        },
-        {
-          title: "正在更新 Sewing",
-          message: "正在讀取 Fcs_Dialy、合併連續工作日，並執行原 POAPS 公式及格式化…",
-          url: "{% url 'ai_production:aps_file_update_sewing' record.pk %}",
-          fallback: "更新 Sewing 失敗"
-        }
-      ];
-      const messages = [];
-      button.disabled = true;
-      document.body.setAttribute("aria-busy", "true");
-      progressOverlay.hidden = false;
-      try {
-        for (const step of steps) {
-          progressTitle.textContent = step.title;
-          progressMessage.textContent = step.message + "請勿操作。";
-          const response = await fetch(step.url, {
-            method: "POST",
-            headers: {"X-CSRFToken": csrfToken}
-          });
-          const result = await response.json();
-          if (!response.ok) throw new Error(result.error || step.fallback);
-          messages.push(result.message);
-        }
-        window.alert(messages.join("\\n"));
-      } catch (error) {
-        window.alert(error.message + "\\n流程已停止，請修正問題後重新執行。");
-      } finally {
-        progressOverlay.hidden = true;
-        document.body.removeAttribute("aria-busy");
-        progressTitle.textContent = originalTitle;
-        progressMessage.textContent = originalMessage;
-        button.disabled = false;
-      }
-    });
-  }
-
 
   // SEARCH STYLE / GROUP：同時搜尋「同款」及「GROUPS（班組）」欄位。
   const lineStyleSearch = document.getElementById("lineStyleSearch");

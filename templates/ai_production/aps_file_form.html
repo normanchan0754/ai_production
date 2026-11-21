@@ -5,7 +5,7 @@
 <style>
   /* APS Configuration：保持原有欄位排列，只縮小卡片及表單間距。 */
   .aps-config-form .ap-card { padding: .85rem 1rem !important; }
-  .aps-settings-toggle { position: absolute; top: 50%; right: 0; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 34px; padding: 0; }
+  .aps-settings-toggle { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 34px; padding: 0; color: #183653; border-color: #183653; font-size: 23px; font-weight: 700; line-height: 1; }\n  .aps-settings-toggle:hover, .aps-settings-toggle:focus { color: #fff; background: #183653; border-color: #183653; }
   .aps-config-form .ap-card h6 { margin-bottom: .55rem !important; }
   .aps-config-form .row { --bs-gutter-x: .8rem; --bs-gutter-y: .45rem; }
   .aps-config-form .mb-3 { margin-bottom: .55rem !important; }
@@ -95,12 +95,8 @@
             data-bs-toggle="collapse" data-bs-target="#apsSettingsGroup"
             aria-expanded="false" aria-controls="apsSettingsGroup"
             title="展開／收起" aria-label="展開／收起">
-      <svg class="aps-icon-plus" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-        <path d="M12 5v14M5 12h14"/>
-      </svg>
-      <svg class="aps-icon-minus d-none" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-        <path d="M5 12h14"/>
-      </svg>
+      <span class="aps-icon-plus" aria-hidden="true">⌄</span>
+      <span class="aps-icon-minus d-none" aria-hidden="true">⌃</span>
     </button>
   </div>
   <div class="collapse" id="apsSettingsGroup">

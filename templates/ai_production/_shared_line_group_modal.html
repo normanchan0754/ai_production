@@ -192,9 +192,12 @@ document.addEventListener("DOMContentLoaded",function(){
     }catch(e){button.disabled=false;$("lgmMessage").textContent=e.message;}
   });
   $("lgmLineRows").addEventListener("dragstart",e=>{
+    // draggable 設在 TR，瀏覽器的 dragstart target 通常是 TR，
+    // 不一定是滑鼠實際按下的 drag handle，因此不能用 e.target 判斷 ICON。
     const tr=e.target.closest("tr[data-id]");
-    if(!tr||!e.target.closest(".lgm-drag-handle")){e.preventDefault();return;}
+    if(!tr){e.preventDefault();return;}
     draggedLine=tr;tr.classList.add("table-active");e.dataTransfer.effectAllowed="move";
+    if(e.dataTransfer.setData)e.dataTransfer.setData("text/plain",tr.dataset.id);
   });
   $("lgmLineRows").addEventListener("dragover",e=>{
     const tr=e.target.closest("tr[data-id]");

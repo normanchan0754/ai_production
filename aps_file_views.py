@@ -328,6 +328,15 @@ def aps_file_group_source_api(request, pk):
 
 
 
+@require_GET
+def aps_file_group_preview_page(request, pk):
+    record = get_object_or_404(APSFile, pk=pk)
+    return render(request, "ai_production/aps_group_preview.html", {
+        "record": record,
+        "group": (request.GET.get("group") or "").strip(),
+    })
+
+
 @require_POST
 def aps_file_delete(request, pk):
     record = get_object_or_404(APSFile, pk=pk)

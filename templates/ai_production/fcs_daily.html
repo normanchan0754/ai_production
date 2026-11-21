@@ -9,6 +9,13 @@
     <div class="text-secondary">管理 Fcs_Dialy 排程記錄及逐筆鎖定；LOCK 只更新鎖定欄位，不修改排程內容。</div>
   </div>
   <div class="d-flex align-items-center gap-2">
+    {% if aps_file_id %}
+    <button class="btn btn-outline-primary" id="updateSewingButton" type="button" title="UPDATE SEWING" aria-label="UPDATE SEWING">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 21h6l11-11a4.24 4.24 0 0 0-6-6L3 15v6Z"/><path d="m14 6 4 4"/>
+      </svg>
+    </button>
+    {% endif %}
     <button class="btn btn-outline-primary" id="btnSearch" type="button" title="重新載入" aria-label="重新載入">
       <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.5-2L20 12M4 12l2.9 5a7 7 0 0 0 11.5-2"/>
@@ -75,6 +82,14 @@
   </div>
 </div>
 <div class="small text-secondary mt-2" id="limitInfo"></div>
+<div id="sewingProgressOverlay" hidden style="position:fixed;inset:0;z-index:20000;background:rgba(15,23,42,.48);align-items:center;justify-content:center;">
+  <div class="bg-white rounded-3 shadow p-4 text-center" style="width:min(440px,calc(100vw - 32px));">
+    <div class="fw-bold fs-5 mb-2" id="sewingProgressTitle">正在更新</div>
+    <div class="text-secondary mb-3" id="sewingProgressMessage">請稍候，執行期間請勿操作。</div>
+    <div class="progress" style="height:8px;"><div class="progress-bar progress-bar-striped progress-bar-animated" style="width:100%"></div></div>
+  </div>
+</div>
+
 {% endblock %}
 
 {% block extra_js %}
@@ -174,6 +189,41 @@
       renderRows();
     }catch(error){window.alert("LOCK 狀態更新失敗："+error.message);button.disabled=false;}
   }
+  const updateSewingButton=document.getElementById("updateSewingButton");
+  if(updateSewingButton){
+    updateSewingButton.addEventListener("click",async()=>{
+      if(!window.confirm("確定依序更新 capacities、holiday，再重新產生 Sewing？三個 SHEET 都會寫入目前 APS FILE。"))return;
+      const overlay=document.getElementById("sewingProgressOverlay");
+      const title=document.getElementById("sewingProgressTitle");
+      const message=document.getElementById("sewingProgressMessage");
+      const steps=[
+        {title:"正在更新 capacities",message:"從 LINE_STYLE MODEL 寫入 capacities…",url:"{% url 'ai_production:aps_file_update_capacities' aps_file_id %}",fallback:"更新 capacities 失敗"},
+        {title:"正在更新 holiday",message:"從 PKI Holiday MODEL 寫入未來假日…",url:"{% url 'ai_production:aps_file_update_holiday' aps_file_id %}",fallback:"更新 holiday 失敗"},
+        {title:"正在更新 Sewing",message:"讀取 Fcs_Dialy、合併連續工作日，並執行原 POAPS 公式及格式化…",url:"{% url 'ai_production:aps_file_update_sewing' aps_file_id %}",fallback:"更新 Sewing 失敗"}
+      ];
+      const messages=[];
+      updateSewingButton.disabled=true;
+      document.body.setAttribute("aria-busy","true");
+      overlay.hidden=false;overlay.style.display="flex";
+      try{
+        for(const step of steps){
+          title.textContent=step.title;message.textContent=step.message+" 請勿操作。";
+          const response=await fetch(step.url,{method:"POST",headers:{"X-CSRFToken":csrfToken()}});
+          const result=await response.json();
+          if(!response.ok)throw new Error(result.error||step.fallback);
+          messages.push(result.message);
+        }
+        window.alert(messages.join("\\n"));
+      }catch(error){
+        window.alert(error.message+"\\n流程已停止，請修正問題後重新執行。");
+      }finally{
+        overlay.hidden=true;overlay.style.display="none";
+        document.body.removeAttribute("aria-busy");
+        updateSewingButton.disabled=false;
+      }
+    });
+  }
+
   document.getElementById("btnSearch").addEventListener("click",loadRows);
   groupEl.addEventListener("change",loadRows);
   lockedOnly.addEventListener("change",renderRows);

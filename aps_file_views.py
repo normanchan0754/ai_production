@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
 from django.db.models import Sum, Max
 from django.apps import apps
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from .forms import APSFileForm, APSFile
 from .models import ProductionLineStyle, StyleSchedulingSetting
@@ -163,6 +163,40 @@ def aps_file_edit(request, pk):
 
 
 @require_POST
+
+@require_GET
+def aps_file_groups_api(request, pk):
+    from django.http import JsonResponse
+
+    record = get_object_or_404(APSFile, pk=pk)
+    Fcs_Dialy = apps.get_model("pki", "Fcs_Dialy")
+
+    season_list = [
+        item.strip() for item in (record.season_text or "").split(",") if item.strip()
+    ]
+    rows = Fcs_Dialy.objects.filter(
+        fty_text=record.fty_text,
+        prod_date__isnull=False,
+        is_switch_record=False,
+    ).exclude(style_text__iexact="BLANK").exclude(
+        group_text__isnull=True,
+    ).exclude(group_text="")
+
+    if season_list:
+        rows = rows.filter(season_text__in=season_list)
+
+    groups = sorted({
+        value.strip()
+        for value in rows.values_list("group_text", flat=True).distinct()
+        if value and value.strip()
+    })
+
+    return JsonResponse({
+        "groups": [{"value": group, "label": group} for group in groups],
+    }, json_dumps_params={"ensure_ascii": False})
+
+
+
 def aps_file_delete(request, pk):
     record = get_object_or_404(APSFile, pk=pk)
     name = record.plan_text

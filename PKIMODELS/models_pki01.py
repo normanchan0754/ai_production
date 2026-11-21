@@ -1823,7 +1823,7 @@ class Fcs_Dialy(models.Model):
 
     # POAPS 排程資料；qty_int 保存 APS 每日實際排產數量，dailyqty_int 保存 APS 目標數
     sequence = models.IntegerField(default=0, verbose_name='APS排程順序')
-    order_id = models.CharField(max_length=50, blank=True, default='', verbose_name='APS訂單識別')
+    order_id = models.CharField(max_length=128, blank=True, default='', verbose_name='APS訂單識別')
     quantity_int = models.IntegerField(default=0, verbose_name='APS原始安排數')
     aps_qty_int = models.IntegerField(default=0, verbose_name='APS已排數量')
     capacity_per_hour = models.FloatField(default=0, verbose_name='每小時目標數')
@@ -1866,7 +1866,7 @@ class Fcs_Dialy_APS(models.Model):
     prod_date = models.DateField(verbose_name='生產日期', )
     sequence = models.IntegerField(default=0, verbose_name='排程順序', )
     style_text = models.CharField(max_length=30, blank=True, verbose_name='款號', )
-    order_id = models.CharField(max_length=50, blank=True, verbose_name='訂單', )
+    order_id = models.CharField(max_length=128, blank=True, verbose_name='訂單', )
 
     # DAILY 原始安排數
     quantity_int = models.IntegerField(default=0, verbose_name='安排數', )

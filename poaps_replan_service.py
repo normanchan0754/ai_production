@@ -38,7 +38,7 @@ def replan_style(*, aps_file, similar, groups, settings):
         old_rows = list(
             FcsDaily.objects.select_for_update().filter(
                 fty_text=factory, Similar_text=similar
-            ).values("id", "qty_int", "locked_bool", "order_id")
+            ).values("id", "qty_int", "locked_bool", "order_id", "season_text")
         )
         locked_rows = [row for row in old_rows if row["locked_bool"]]
         locked_qty = sum(float(row["qty_int"] or 0) for row in locked_rows)
@@ -83,13 +83,38 @@ def replan_style(*, aps_file, similar, groups, settings):
             original_order_qty = (
                 orders.groupby(orders["訂單號"].fillna("").astype(str))["未排件数"].sum().to_dict()
             )
+
+            # 新 ORDER_ID 已加入季節。舊 FCS DAILY 的 LOCK 仍可能保存
+            # 「工廠|MPO|交期|STYLE|BUY」格式，需用 LOCK 存的季節轉成新 ID。
+            legacy_order_map = {}
+            for _, order in orders.iterrows():
+                new_order_id = str(order["訂單號"] or "").strip()
+                season = str(order.get("季節", "") or "").strip()
+                if "|" not in new_order_id:
+                    continue
+                legacy_order_id = new_order_id.rsplit("|", 1)[0]
+                legacy_key = (legacy_order_id, season)
+                if legacy_key in legacy_order_map and legacy_order_map[legacy_key] != new_order_id:
+                    legacy_order_map[legacy_key] = None
+                else:
+                    legacy_order_map[legacy_key] = new_order_id
+
             lock_by_order = {}
             unmatched_lock_qty = 0.0
             for row in locked_rows:
                 qty = float(row["qty_int"] or 0)
                 order_id = str(row["order_id"] or "").strip()
-                if order_id and order_id in order_ids:
-                    lock_by_order[order_id] = lock_by_order.get(order_id, 0.0) + qty
+                season = str(row.get("season_text") or "").strip()
+
+                # 先按新 ID 精確匹配；找不到才按舊 ID + 季節相容匹配。
+                matched_order_id = order_id if order_id in order_ids else None
+                if matched_order_id is None:
+                    matched_order_id = legacy_order_map.get((order_id, season))
+
+                if matched_order_id:
+                    lock_by_order[matched_order_id] = (
+                        lock_by_order.get(matched_order_id, 0.0) + qty
+                    )
                 else:
                     unmatched_lock_qty += qty
 
@@ -294,7 +319,7 @@ def replan_style(*, aps_file, similar, groups, settings):
                         prod_date=prod_date,
                         mpo_text=mpo_text,
                         sequence=runner._int_value(row.get("_allocation_seq", index + 1)),
-                        order_id=str(runner._value(row.get("order_id"), "") or "")[:50],
+                        order_id=str(runner._value(row.get("order_id"), "") or ""),
                         qty_int=runner._float_value(row["quantity"]),
                         dailyqty_int=runner._float_value(row.get("目標數", 0)),
                         aps_qty_int=runner._int_value(row.get("已排數量")),

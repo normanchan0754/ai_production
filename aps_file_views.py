@@ -194,6 +194,139 @@ def aps_file_groups_api(request, pk):
     }, json_dumps_params={"ensure_ascii": False})
 
 
+@require_GET
+def aps_file_group_source_api(request, pk):
+    """POAPS GROUP PREVIEW source data; read-only, never writes FCS_Dialy."""
+    from django.http import JsonResponse
+    from collections import defaultdict
+
+    record = get_object_or_404(APSFile, pk=pk)
+    group = (request.GET.get("group") or "").strip()
+    if not group:
+        return JsonResponse({"error": "請先選擇一個 GROUP。"}, status=400)
+
+    Fcs_Dialy = apps.get_model("pki", "Fcs_Dialy")
+    season_list = [
+        item.strip() for item in (record.season_text or "").split(",") if item.strip()
+    ]
+    base_rows = Fcs_Dialy.objects.filter(
+        fty_text=record.fty_text,
+        prod_date__isnull=False,
+    )
+    if season_list:
+        base_rows = base_rows.filter(season_text__in=season_list)
+
+    eligible_groups = {
+        value.strip()
+        for value in base_rows.filter(
+            is_switch_record=False,
+        ).exclude(style_text__iexact="BLANK").exclude(
+            group_text__isnull=True,
+        ).exclude(group_text="").values_list("group_text", flat=True).distinct()
+        if value and value.strip()
+    }
+    if group not in eligible_groups:
+        return JsonResponse({"error": "所選 GROUP 不在目前 APS FILE 的工廠／季節範圍內。"}, status=400)
+
+    queryset = base_rows.filter(group_text=group).exclude(style_text__iexact="BLANK")
+    source_rows = list(queryset.order_by("prod_date", "sequence", "pk").values(
+        "id", "group_text", "style_text", "Similar_text", "buy_text", "mpo_text",
+        "season_text", "prod_date", "qty_int", "dailyqty_int", "pocrd_date",
+        "sequence", "order_id", "hours_used", "switch_time", "is_switch_record",
+        "switch_type", "locked_bool",
+    ))
+
+    def number(value):
+        try:
+            return float(value or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    rows = []
+    production_by_similar = defaultdict(list)
+    similar_values = set()
+    line_names = set()
+    for item in source_rows:
+        date_value = item["prod_date"]
+        similar = (item["Similar_text"] or "").strip()
+        line_name = (item["group_text"] or "").strip()
+        is_switch = bool(item["is_switch_record"])
+        row = {
+            "id": item["id"],
+            "date": date_value.isoformat() if date_value else None,
+            "group": line_name,
+            "sequence": item["sequence"],
+            "style": item["style_text"],
+            "similar": similar,
+            "buy": item["buy_text"],
+            "mpo": item["mpo_text"],
+            "season": item["season_text"],
+            "qty": number(item["qty_int"]),
+            "target_qty": number(item["dailyqty_int"]),
+            "crd": item["pocrd_date"].isoformat() if item["pocrd_date"] else None,
+            "order_id": item["order_id"],
+            "hours_used": number(item["hours_used"]),
+            "switch_time": number(item["switch_time"]),
+            "is_switch": is_switch,
+            "switch_type": item["switch_type"],
+            "locked": bool(item["locked_bool"]),
+        }
+        rows.append(row)
+        if similar:
+            similar_values.add(similar)
+        line_names.add(line_name)
+        # 日期範圍只按實際生產記錄（LOCK + UNLOCK）計算，排除純 NEW / CO。
+        if not is_switch and similar:
+            production_by_similar[similar].append(row)
+
+    style_summary = []
+    for similar in sorted(production_by_similar):
+        items = production_by_similar[similar]
+        dates = [item["date"] for item in items if item["date"]]
+        style_summary.append({
+            "similar": similar,
+            "start_date": min(dates) if dates else None,
+            "end_date": max(dates) if dates else None,
+            "total_qty": sum(item["qty"] for item in items),
+            "locked_qty": sum(item["qty"] for item in items if item["locked"]),
+            "unlocked_qty": sum(item["qty"] for item in items if not item["locked"]),
+            "production_rows": len(items),
+        })
+
+    line_settings = list(
+        ProductionLineStyle.objects.filter(
+            fty_text=record.fty_text,
+            line_name__in=line_names,
+            Similar_text__in=similar_values,
+        ).order_by("line_name", "LINE_PRIORITY", "Similar_text", "pk").values(
+            "line_name", "Similar_text", "capacity_per_hour", "switch_time",
+            "style_available_date", "workers", "LINE_PRIORITY",
+        )
+    )
+    for item in line_settings:
+        item["capacity_per_hour"] = number(item["capacity_per_hour"])
+        item["switch_time"] = number(item["switch_time"])
+        item["style_available_date"] = (
+            item["style_available_date"].isoformat()
+            if item["style_available_date"] else None
+        )
+
+    return JsonResponse({
+        "factory": record.fty_text,
+        "group": group,
+        "seasons": season_list,
+        "daily_hours": number(record.hours_per_day_int),
+        "row_count": len(rows),
+        "production_row_count": sum(len(items) for items in production_by_similar.values()),
+        "switch_row_count": sum(1 for item in rows if item["is_switch"]),
+        "locked_row_count": sum(1 for item in rows if item["locked"]),
+        "styles": style_summary,
+        "line_settings": line_settings,
+        "rows": rows,
+        "read_only": True,
+    }, json_dumps_params={"ensure_ascii": False})
+
+
 
 @require_POST
 def aps_file_delete(request, pk):

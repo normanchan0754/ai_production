@@ -77,6 +77,7 @@ class POAPSAdapter:
         df["工廠"] = df["fty_text"].fillna("").astype(str).str.strip()
         df["MPO"] = df["mpo_text"].fillna("").astype(str).str.strip()
         df["style_text"] = df["style_text"].fillna("").astype(str).str.strip()
+        df["season_text"] = df["season_text"].fillna("").astype(str).str.strip()
 
         if df["工廠"].eq("").any() or df["MPO"].eq("").any():
             raise ValidationError("POUNPLAN 存在工廠或 MPO 空白的資料，已停止排程。")
@@ -86,13 +87,14 @@ class POAPSAdapter:
             .dt.strftime("%Y%m%d").fillna("")
         )
 
-        # KEY：工廠 + MPO + 最新交期 + 款號 + BUY
-        key_columns = ["工廠", "MPO", "_貨期KEY", "style_text", "buy_text"]
+        # KEY：工廠 + MPO + 最新交期 + 款號 + 季節 + BUY
+        key_columns = [
+            "工廠", "MPO", "_貨期KEY", "style_text", "season_text", "buy_text"
+        ]
 
         # 其他描述欄位必須一致；下單日及預計到廠期忽略
         check_columns = [
-            "customer_text", "season_text",
-            "crdmon_text", "Similar_text", "Material_date",
+            "customer_text", "crdmon_text", "Similar_text", "Material_date",
         ]
 
         grouped = df.groupby(key_columns, dropna=False, sort=False)
@@ -137,6 +139,7 @@ class POAPSAdapter:
         df["訂單號"] = (
             df["工廠"] + "|" + df["MPO"] + "|"
             + df["_貨期KEY"] + "|" + df["style_text"] + "|"
+            + df["season_text"] + "|"
             + df["buy_text"].fillna("").astype(str).str.strip()
         )
         if df["訂單號"].str.len().gt(50).any():

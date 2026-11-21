@@ -323,11 +323,120 @@ def build_group_optimization_preview(aps_file, group):
         item["prod_date"], item["sequence"], item["id"]
     ))]
 
+    # Compare original FCS_DAILY and optimized result by the same order identity.
+    def order_key(row):
+        return (
+            str(row.get("order_id") or "").strip(),
+            str(row.get("season") or row.get("season_text") or "").strip(),
+            str(row.get("buy") or row.get("buy_text") or "").strip(),
+            str(row.get("mpo") or row.get("mpo_text") or "").strip(),
+            str(row.get("style") or row.get("style_text") or "").strip(),
+            str(row.get("similar") or row.get("Similar_text") or "").strip(),
+        )
+
+    baseline_by_order = {}
+    baseline_daily = defaultdict(lambda: {"production_hours": 0.0, "qty": 0.0})
+    baseline_switch_rows = [
+        row for row in source
+        if row["is_switch_record"]
+        and str(row["style_text"] or "").strip().upper() != "BLANK"
+    ]
+    for row in production:
+        key = order_key(row)
+        item = baseline_by_order.setdefault(key, {
+            "qty": 0.0, "start": row["prod_date"], "end": row["prod_date"],
+        })
+        item["qty"] += float(row["qty_int"] or 0)
+        item["start"] = min(item["start"], row["prod_date"])
+        item["end"] = max(item["end"], row["prod_date"])
+        baseline_daily[row["prod_date"].isoformat()]["qty"] += float(row["qty_int"] or 0)
+        baseline_daily[row["prod_date"].isoformat()]["production_hours"] += float(row["hours_used"] or 0)
+
+    optimized_by_order = {}
+    optimized_daily = defaultdict(lambda: {"production_hours": 0.0, "qty": 0.0})
+    optimized_switch_rows = [row for row in optimized_rows if row["is_switch"]]
+    for row in optimized_rows:
+        if row["is_switch"]:
+            continue
+        key = order_key(row)
+        row_date = date.fromisoformat(row["date"])
+        item = optimized_by_order.setdefault(key, {
+            "qty": 0.0, "start": row_date, "end": row_date,
+        })
+        item["qty"] += float(row["qty"] or 0)
+        item["start"] = min(item["start"], row_date)
+        item["end"] = max(item["end"], row_date)
+        optimized_daily[row["date"]]["qty"] += float(row["qty"] or 0)
+        optimized_daily[row["date"]]["production_hours"] += float(row["hours_used"] or 0)
+
+    quantity_mismatch_count = 0
+    date_range_violation_count = 0
+    for item in order_summary:
+        key = (
+            item["order_id"], item["season"], item["buy"],
+            item["mpo"], item["style"], item["similar"],
+        )
+        original = baseline_by_order.get(key, {})
+        optimized = optimized_by_order.get(key, {})
+        item["original_start_date"] = original.get("start").isoformat() if original.get("start") else None
+        item["original_end_date"] = original.get("end").isoformat() if original.get("end") else None
+        item["optimized_start_date"] = optimized.get("start").isoformat() if optimized.get("start") else None
+        item["optimized_end_date"] = optimized.get("end").isoformat() if optimized.get("end") else None
+        item["quantity_difference"] = float(optimized.get("qty", 0.0)) - float(original.get("qty", 0.0))
+        item["quantity_match"] = abs(item["quantity_difference"]) <= 0.01
+        if not item["quantity_match"]:
+            quantity_mismatch_count += 1
+        allowed_range = ranges[item["similar"]]
+        outside_range = (
+            optimized.get("start") is not None
+            and (optimized["start"] < allowed_range[0] or optimized["end"] > allowed_range[1])
+        )
+        item["date_range_match"] = not outside_range
+        if outside_range:
+            date_range_violation_count += 1
+
+    crd_completion = [
+        item for item in order_summary
+        if item["crd"] and item["optimized_end_date"]
+    ]
+    crd_inversion_count = 0
+    for index, left in enumerate(crd_completion):
+        for right in crd_completion[index + 1:]:
+            if left["crd"] < right["crd"] and left["optimized_end_date"] > right["optimized_end_date"]:
+                crd_inversion_count += 1
+            elif right["crd"] < left["crd"] and right["optimized_end_date"] > left["optimized_end_date"]:
+                crd_inversion_count += 1
+
+    for item in daily_summary:
+        day_key = item["date"]
+        original = baseline_daily[day_key]
+        item["baseline_production_hours"] = original["production_hours"]
+        item["baseline_qty"] = original["qty"]
+        item["optimized_qty"] = optimized_daily[day_key]["qty"]
+
     original_qty = sum(item["qty"] for item in orders.values())
     scheduled_qty = sum(item["qty"] for item in orders.values()) - sum(
         item["remaining"] for item in orders.values()
     )
     unscheduled_qty = sum(item["remaining"] for item in orders.values())
+    original_switch_hours = sum(float(row["hours_used"] or 0) for row in baseline_switch_rows)
+    optimized_switch_hours = sum(float(row["hours_used"] or 0) for row in optimized_switch_rows)
+    audit = {
+        "quantity_match": quantity_mismatch_count == 0 and unscheduled_qty <= 0.01,
+        "quantity_mismatch_count": quantity_mismatch_count,
+        "date_range_match": date_range_violation_count == 0,
+        "date_range_violation_count": date_range_violation_count,
+        "crd_inversion_count": crd_inversion_count,
+        "baseline_switch_count": len(baseline_switch_rows),
+        "optimized_switch_count": len(optimized_switch_rows),
+        "switch_count_reduced": len(optimized_switch_rows) < len(baseline_switch_rows),
+        "baseline_switch_hours": original_switch_hours,
+        "optimized_switch_hours": optimized_switch_hours,
+        "switch_hours_saved": original_switch_hours - optimized_switch_hours,
+        "baseline_production_hours": sum(item["production_hours"] for item in baseline_daily.values()),
+        "optimized_production_hours": sum(item["production_hours"] for item in optimized_daily.values()),
+        "crd_completion_order": "以優化後各訂單最後生產日期比較 CRD 次序倒置的訂單對數",
+    }
     return {
         "factory": factory,
         "group": group,
@@ -341,6 +450,7 @@ def build_group_optimization_preview(aps_file, group):
         "optimized_rows": optimized_rows,
         "daily_summary": daily_summary,
         "order_summary": order_summary,
+        "audit": audit,
         "confirmable": unscheduled_qty <= 0.01,
         "read_only": True,
         "lock_mode": "NO_DAILY_LOCK_ONLY",

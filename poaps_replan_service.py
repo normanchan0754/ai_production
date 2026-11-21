@@ -200,6 +200,10 @@ def replan_style(*, aps_file, similar, groups, settings):
                     "style_text": history_df["style_text"],
                     "order_id": history_df["order_id"],
                     "qty_int": history_df["qty_int"],
+                    # poplanaps 的 FCSAPS 輸出合併還會讀取這兩個日期欄位。
+                    # 歷史列只用於 NEW / CO 判斷，並不作為本次新排產資料。
+                    "latest_crd_date": pd.NaT,
+                    "standard_arrival_date": pd.NaT,
                     # FCSAPS 用此欄累加產線已佔工時；歷史只供 NEW / CO 判斷。
                     "hours_used": 0.0,
                     "switch_time": 0.0,
@@ -212,6 +216,14 @@ def replan_style(*, aps_file, similar, groups, settings):
                 raise ValidationError("APS Engine 沒有回傳 DAILY DataFrame，重排已停止。")
 
             if not daily_df.empty:
+                # poplanaps 會把 FCSAPS 歷史列合併到 DAILY，並標記負數
+                # _allocation_seq。這些是既有 LOCK 歷史，不能再次寫成新排產。
+                if "_allocation_seq" in daily_df.columns:
+                    allocation_seq = pd.to_numeric(
+                        daily_df["_allocation_seq"], errors="coerce"
+                    )
+                    daily_df = daily_df.loc[allocation_seq.gt(0)].copy()
+
                 required = {
                     "date", "班組", "款號", "BUY", "客戶", "季節", "MPO",
                     "同款", "配套期", "已排數量", "quantity",

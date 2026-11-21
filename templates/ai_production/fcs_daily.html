@@ -74,7 +74,16 @@
       <input type="date" class="form-control" id="dateTo">
     </div>
     <div class="col-xl-2 col-md-4">
-      <div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="lockedOnly"><label class="form-check-label" for="lockedOnly">只顯示 LOCK</label></div>
+      <div class="form-check form-switch mb-2">
+        <input class="form-check-input" type="checkbox" role="switch" id="lockedOnly">
+        <label class="form-check-label" for="lockedOnly">只顯示 LOCK</label>
+      </div>
+    </div>
+    <div class="col-xl-2 col-md-4">
+      <div class="form-check form-switch mb-2">
+        <input class="form-check-input" type="checkbox" role="switch" id="onlyOrder" checked>
+        <label class="form-check-label" for="onlyOrder">ONLY ORDER</label>
+      </div>
     </div>
   </div>
 </div>
@@ -116,6 +125,7 @@
   const infoEl=document.getElementById("resultInfo");
   const limitEl=document.getElementById("limitInfo");
   const lockedOnly=document.getElementById("lockedOnly");
+  const onlyOrder=document.getElementById("onlyOrder");
   const excelFileNameEl=document.getElementById("excelFileName");
   let cachedRows=[];
 
@@ -146,7 +156,10 @@
   }
   function renderRows(){
     rowsEl.replaceChildren();
-    const visible=cachedRows.filter(x=>!lockedOnly.checked||x.locked_bool);
+    const visible=cachedRows.filter(x=>
+      (!lockedOnly.checked||x.locked_bool) &&
+      (!onlyOrder.checked||String(x.order_id??"").trim()!=="")
+    );
     if(!visible.length){
       const tr=document.createElement("tr"),td=cell(tr,"沒有符合條件的 FCS DAILY 記錄。");
       td.colSpan=15;td.className="text-center text-secondary py-4";rowsEl.appendChild(tr);return;
@@ -259,6 +272,7 @@
   document.getElementById("btnSearch").addEventListener("click",loadRows);
   groupEl.addEventListener("change",loadRows);
   lockedOnly.addEventListener("change",renderRows);
+  onlyOrder.addEventListener("change",renderRows);
   document.getElementById("filterStyle").addEventListener("keydown",e=>{if(e.key==="Enter")loadRows();});
   document.getElementById("dateFrom").addEventListener("change",loadRows);
   document.getElementById("dateTo").addEventListener("change",loadRows);

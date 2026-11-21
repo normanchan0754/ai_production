@@ -1,0 +1,108 @@
+{% extends "ai_production/base.html" %}
+{% block title %}POAPS GROUP PREVIEW | AI PRODUCTION{% endblock %}
+{% block breadcrumb %}<a class="text-decoration-none text-secondary" href="{% url 'ai_production:aps_file_edit' record.pk %}">{{ record.plan_text }}</a> / POAPS GROUP PREVIEW{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <div class="small text-primary fw-bold text-uppercase">POAPS · Source Verification</div>
+    <h3 class="fw-bold mb-1">GROUP {{ group }}</h3>
+    <div class="text-secondary small">工廠：{{ record.fty_text }}　季節：{{ record.season_text|default:"全部" }}</div>
+  </div>
+  <a class="btn btn-outline-secondary" href="{% url 'ai_production:aps_file_edit' record.pk %}">返回 APS FILE</a>
+</div>
+<div class="alert alert-warning py-2">
+  <strong>唯讀資料核對階段</strong>：以下是現有 FCS_DAILY 原始排產，不是優化結果。本頁不會修改 FCS_DAILY，也不會執行 APS CONFIRM。
+</div>
+<div id="loadError" class="alert alert-danger d-none"></div>
+<div id="loading" class="text-secondary py-3">正在讀取 GROUP 原始排產資料…</div>
+<div id="previewContent" class="d-none">
+  <div class="row g-2 mb-3" id="summaryCards"></div>
+  <section class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+      <h6 class="fw-bold mb-3">01　SIMILAR 生產範圍及數量</h6>
+      <div class="table-responsive"><table class="table table-sm table-bordered align-middle mb-0">
+        <thead class="table-light"><tr><th>SIMILAR</th><th>開始日期</th><th>結束日期</th><th class="text-end">總數量</th><th class="text-end">LOCK</th><th class="text-end">UNLOCK</th><th class="text-end">排產筆數</th></tr></thead>
+        <tbody id="styleRows"></tbody>
+      </table></div>
+    </div>
+  </section>
+  <section class="card border-0 shadow-sm mb-3">
+    <div class="card-body">
+      <h6 class="fw-bold mb-3">02　生產線／款式產能設定</h6>
+      <div class="table-responsive"><table class="table table-sm table-bordered align-middle mb-0">
+        <thead class="table-light"><tr><th>GROUP</th><th>SIMILAR</th><th class="text-end">每小時產能</th><th class="text-end">換款設定</th><th>可生產日期</th><th class="text-end">工人</th><th class="text-end">優先級</th></tr></thead>
+        <tbody id="lineRows"></tbody>
+      </table></div>
+    </div>
+  </section>
+  <section class="card border-0 shadow-sm">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h6 class="fw-bold mb-0">03　FCS_DAILY 原始排產明細</h6>
+        <span class="small text-secondary" id="rowCount"></span>
+      </div>
+      <div class="table-responsive" style="max-height:65vh">
+        <table class="table table-sm table-bordered table-hover align-middle mb-0">
+          <thead class="table-light sticky-top"><tr>
+            <th>ID</th><th>日期</th><th>SEQ</th><th>STYLE</th><th>SIMILAR</th><th>BUY</th><th>MPO</th><th>CRD</th>
+            <th class="text-end">數量</th><th>狀態</th><th>換款</th><th class="text-end">已用工時</th><th>ORDER ID</th>
+          </tr></thead>
+          <tbody id="sourceRows"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded", async function () {
+  const group = "{{ group|escapejs }}";
+  const loading = document.getElementById("loading");
+  const errorBox = document.getElementById("loadError");
+  const content = document.getElementById("previewContent");
+  const number = value => Number(value || 0).toLocaleString(undefined, {maximumFractionDigits: 3});
+  const cell = value => value === null || value === undefined || value === "" ? "—" : String(value);
+  const addRow = (target, values) => {
+    const tr = document.createElement("tr");
+    values.forEach((value, index) => {
+      const td = document.createElement("td");
+      td.textContent = value;
+      if (index > 0 && typeof value === "string" && /^[-]?[0-9,.]+$/.test(value)) td.className = "text-end";
+      tr.appendChild(td);
+    });
+    target.appendChild(tr);
+  };
+  try {
+    const url = "{% url 'ai_production:aps_file_group_source_api' record.pk %}?group=" + encodeURIComponent(group);
+    const response = await fetch(url, {headers: {"Accept": "application/json"}});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "讀取失敗");
+    document.getElementById("summaryCards").innerHTML = [
+      ["原始記錄", data.row_count], ["生產記錄", data.production_row_count],
+      ["換款記錄", data.switch_row_count], ["LOCK 筆數", data.locked_row_count],
+      ["每日工作時數設定", number(data.daily_hours)]
+    ].map(item => '<div class="col-6 col-md"><div class="card h-100 border-0 bg-light"><div class="card-body py-2"><div class="small text-secondary">'+item[0]+'</div><div class="fs-5 fw-bold">'+item[1]+'</div></div></div></div>').join("");
+    (data.styles || []).forEach(item => addRow(document.getElementById("styleRows"), [
+      cell(item.similar), cell(item.start_date), cell(item.end_date), number(item.total_qty),
+      number(item.locked_qty), number(item.unlocked_qty), number(item.production_rows)
+    ]));
+    (data.line_settings || []).forEach(item => addRow(document.getElementById("lineRows"), [
+      cell(item.line_name), cell(item.Similar_text), number(item.capacity_per_hour),
+      number(item.switch_time), cell(item.style_available_date), number(item.workers), number(item.LINE_PRIORITY)
+    ]));
+    (data.rows || []).forEach(item => addRow(document.getElementById("sourceRows"), [
+      cell(item.id), cell(item.date), cell(item.sequence), cell(item.style), cell(item.similar),
+      cell(item.buy), cell(item.mpo), cell(item.crd), number(item.qty),
+      item.is_switch ? "NEW / CO" : (item.locked ? "🔒 LOCK" : "UNLOCK"),
+      cell(item.switch_type), number(item.hours_used), cell(item.order_id)
+    ]));
+    document.getElementById("rowCount").textContent = (data.rows || []).length.toLocaleString() + " 筆";
+    loading.classList.add("d-none");
+    content.classList.remove("d-none");
+  } catch (error) {
+    loading.classList.add("d-none");
+    errorBox.textContent = error.message;
+    errorBox.classList.remove("d-none");
+  }
+});
+</script>
+{% endblock %}

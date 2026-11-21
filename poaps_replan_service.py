@@ -235,12 +235,23 @@ def replan_style(*, aps_file, similar, groups, settings):
                         "DAILY 缺少重排寫入欄位：" + ", ".join(missing)
                     )
 
-                check = daily_df.loc[
-                    daily_df["同款"].fillna("").astype(str).str.strip().eq(similar)
-                    & daily_df["班組"].fillna("").astype(str).str.strip().isin(groups)
+                # 正常排產及 NEW / CO 的「同款」為本次重排同款；
+                # BLANK 的「同款」通常是 BLANK，因此另按「款號」保留。
+                # 只保留已選 LINE GROUP 的 BLANK，並排除 UNPLAN / 待排。
+                group_mask = (
+                    daily_df["班組"].fillna("").astype(str).str.strip().isin(groups)
                     & ~daily_df["班組"].fillna("").astype(str).str.strip().str.lower().isin(
                         {"unplan", "待排"}
                     )
+                )
+                similar_mask = (
+                    daily_df["同款"].fillna("").astype(str).str.strip().eq(similar)
+                )
+                blank_mask = (
+                    daily_df["款號"].fillna("").astype(str).str.strip().str.upper().eq("BLANK")
+                )
+                check = daily_df.loc[
+                    group_mask & (similar_mask | blank_mask)
                 ].copy()
 
                 runner = POAPSRunner(aps_file)

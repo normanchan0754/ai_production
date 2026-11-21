@@ -358,12 +358,14 @@ def aps_file_group_source_api(request, pk):
     })
     calendar_map = {}
     if date_values:
+        first_date = date_type.fromisoformat(date_values[0])
+        last_date = date_type.fromisoformat(date_values[-1])
         calendar_map = {
             item.work_date: item
             for item in FactoryCalendar.objects.filter(
                 factory_text=record.fty_text,
-                work_date__gte=min(date_values),
-                work_date__lte=max(date_values),
+                work_date__gte=first_date,
+                work_date__lte=last_date,
             )
         }
 

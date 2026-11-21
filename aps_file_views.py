@@ -254,11 +254,11 @@ def aps_file_group_source_api(request, pk):
         if item["is_switch_record"]:
             pending_switches.setdefault(key, []).append(item["id"])
         else:
-            # 只在這筆生產本身 LOCK 時，固定緊鄰其生產段的換款記錄。
+            # 換款記錄只應配對排程序列中緊接的下一段生產。
+            # 若中間已出現其他款式生產，前一組待配對換款即視為已結束。
             if item["locked_bool"]:
                 paired_switch_ids.update(pending_switches.get(key, []))
-            # 換款只配對第一段同訂單／同款生產；之後不重複沿用。
-            pending_switches.pop(key, None)
+            pending_switches.clear()
 
     def number(value):
         try:

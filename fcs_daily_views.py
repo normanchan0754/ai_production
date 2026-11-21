@@ -62,9 +62,9 @@ def fcs_daily_rows_api(request):
     # SUMMARY 使用完整篩選結果，不受 GRID 最多顯示 2,000 筆限制。
     monthly = {}
     summary_records = qs.exclude(group_text__iexact="unplan").values_list(
-        "prod_date", "style_text", "qty_int", "fobamt_float", "hours_used"
+        "prod_date", "style_text", "qty_int", "fob_float", "hours_used"
     )
-    for prod_date, style_text, qty, amount, hours in summary_records:
+    for prod_date, style_text, qty, fob_unit, hours in summary_records:
         if not prod_date:
             continue
         month = prod_date.strftime("%Y%m")
@@ -74,8 +74,9 @@ def fcs_daily_rows_api(request):
         if str(style_text or "").strip().upper() == "BLANK":
             item["blank_hours"] += float(hours or 0)
         else:
-            item["qty"] += float(qty or 0)
-            item["amount"] += float(amount or 0)
+            planned_qty = float(qty or 0)
+            item["qty"] += planned_qty
+            item["amount"] += planned_qty * float(fob_unit or 0)
 
     rows = list(qs.values(
         "id", "fty_text", "group_text", "style_text", "Similar_text",

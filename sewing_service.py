@@ -362,12 +362,11 @@ def update_sewing_sheet(aps_file):
 
     original_name = os.path.basename(aps_file.F_file.name)
     base_name, extension = os.path.splitext(original_name)
-    base_name = re.sub(r"_\\d{8}_\\d{4}$", "", base_name)
+    base_name = re.sub(r"_\d{8}_\d{4}$", "", base_name)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M")
     directory = os.path.dirname(aps_file.F_file.name)
-    output_name = os.path.join(
-        directory, f"{base_name}_{timestamp}{extension}"
-    ).replace("\\\\", "/")
+    output_filename = f"{base_name}_{timestamp}{extension}"
+    output_name = f"{directory}/{output_filename}" if directory else output_filename
 
     saved_name = aps_file.F_file.storage.save(
         output_name, ContentFile(output.getvalue())

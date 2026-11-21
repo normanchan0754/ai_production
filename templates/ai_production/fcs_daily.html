@@ -88,6 +88,23 @@
   </div>
 </div>
 
+<div class="ap-card p-3 mb-3">
+  <div class="d-flex justify-content-between align-items-center mb-2">
+    <div class="fw-semibold">SUMMARY</div>
+    <div class="small text-secondary" id="summaryInfo">依目前 FILTER 統計</div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-bordered align-middle mb-0">
+      <thead class="table-light">
+        <tr><th>月份（YYYYMM）</th><th class="text-end">排產數量</th><th class="text-end">排產金額</th><th class="text-end">BLANK 時數</th></tr>
+      </thead>
+      <tbody id="fcsMonthlySummary">
+        <tr><td colspan="4" class="text-center text-secondary">載入中…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
 <div class="ap-card overflow-hidden">
   <div class="p-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
     <div class="fw-semibold">FCS DAILY 排程記錄</div>
@@ -155,6 +172,27 @@
     const number=Number(value);
     return Number.isFinite(number)?Math.round(number).toLocaleString():String(value);
   }
+  function renderMonthlySummary(items){
+    const body=document.getElementById("fcsMonthlySummary");
+    const info=document.getElementById("summaryInfo");
+    body.replaceChildren();
+    if(!items.length){
+      const tr=document.createElement("tr"),td=cell(tr,"沒有符合條件的月份資料。");
+      td.colSpan=4;td.className="text-center text-secondary";body.appendChild(tr);
+      info.textContent="依目前 FILTER 統計";
+      return;
+    }
+    const number=value=>Number(value||0).toLocaleString("en-US",{maximumFractionDigits:2});
+    items.forEach(item=>{
+      const tr=document.createElement("tr");
+      cell(tr,item.month);
+      cell(tr,number(item.qty),"text-end");
+      cell(tr,number(item.amount),"text-end");
+      cell(tr,number(item.blank_hours),"text-end");
+      body.appendChild(tr);
+    });
+    info.textContent=items.length+" 個月份；BLANK 時數按 hours_used 加總";
+  }
   function renderRows(){
     rowsEl.replaceChildren();
     const visible=cachedRows.filter(x=>
@@ -173,8 +211,10 @@
       cell(tr,item.prod_date);
       cell(tr,integerDisplay(item.qty_int),"text-end");
       cell(tr,integerDisplay(item.dailyqty_int),"text-end");
-      const lineLock=cell(tr,item.line_style_locked_bool?"LOCKED":"UNLOCKED");
-      lineLock.innerHTML=item.line_style_locked_bool?'<span class="badge text-bg-danger">LOCKED</span>':'<span class="badge text-bg-light">UNLOCKED</span>';
+      const lineLock=cell(tr,"","text-center");
+      lineLock.innerHTML=item.line_style_locked_bool
+        ? '<svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-danger" role="img" aria-label="STYLE LOCK 已鎖定" title="STYLE LOCK 已鎖定"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>'
+        : '<svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-secondary" role="img" aria-label="STYLE LOCK 未鎖定" title="STYLE LOCK 未鎖定"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 7.5-2"/></svg>';
       const state=cell(tr,"","text-center");
       state.innerHTML=item.locked_bool
         ? '<svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-danger" role="img" aria-label="已鎖定" title="已鎖定"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>'
@@ -206,6 +246,7 @@
       const data=await response.json();
       if(!response.ok)throw new Error(data.error||"查詢失敗");
       cachedRows=data.rows||[];
+      renderMonthlySummary(data.monthly_summary||[]);
       const current=groupEl.value;
       groupEl.replaceChildren(new Option("全部 GROUP",""));
       (data.groups||[]).forEach(g=>groupEl.add(new Option(g,g)));

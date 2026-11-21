@@ -5,7 +5,9 @@
 <style>
   /* APS Configuration：保持原有欄位排列，只縮小卡片及表單間距。 */
   .aps-config-form .ap-card { padding: .85rem 1rem !important; }
-  .aps-settings-toggle { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 34px; padding: 0; color: #183653; border-color: #183653; font-size: 23px; font-weight: 700; line-height: 1; }\n  .aps-settings-toggle:hover, .aps-settings-toggle:focus { color: #fff; background: #183653; border-color: #183653; }
+  .aps-settings-toggle { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; color: #fff; background: #183653; border: 0; border-radius: 50%; font-size: 22px; font-weight: 600; line-height: 1; box-shadow: 0 2px 5px rgba(24,54,83,.2); transition: background-color .15s ease, box-shadow .15s ease; }
+  .aps-settings-toggle:hover, .aps-settings-toggle:focus-visible { color: #fff; background: #244b70; box-shadow: 0 0 0 3px rgba(24,54,83,.14); outline: none; }
+  .aps-settings-divider { position: absolute; left: 1rem; right: 1rem; top: 50%; height: 1px; background: #183653; opacity: .55; pointer-events: none; }
   .aps-config-form .ap-card h6 { margin-bottom: .55rem !important; }
   .aps-config-form .row { --bs-gutter-x: .8rem; --bs-gutter-y: .45rem; }
   .aps-config-form .mb-3 { margin-bottom: .55rem !important; }
@@ -90,8 +92,9 @@
   {% csrf_token %}
   {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
   <div class="ap-card p-3 mb-3 position-relative">
-    <div class="fw-bold">01–05　基本資料至排程功能</div>
-    <button class="btn btn-outline-secondary btn-sm aps-settings-toggle" type="button"
+    <div class="aps-settings-divider"></div>
+    <div class="fw-bold position-relative bg-white pe-2" style="width:max-content">01–05　基本資料至排程功能</div>
+    <button class="aps-settings-toggle" type="button"
             data-bs-toggle="collapse" data-bs-target="#apsSettingsGroup"
             aria-expanded="false" aria-controls="apsSettingsGroup"
             title="展開／收起" aria-label="展開／收起">

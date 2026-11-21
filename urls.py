@@ -28,6 +28,7 @@ urlpatterns = [
     path("line-style/api/lines/bulk-add/", views.line_style_bulk_add_lines_api, name="line_style_bulk_add_lines_api"),
     path("aps-files/", views.aps_file_list, name="aps_file_list"),
     path("aps-files/new/", views.aps_file_create, name="aps_file_create"),
+    path("aps-files/<int:pk>/api/groups/", views.aps_file_groups_api, name="aps_file_groups_api"),
     path("aps-files/<int:pk>/", views.aps_file_edit, name="aps_file_edit"),
     path("aps-files/<int:pk>/delete/", views.aps_file_delete, name="aps_file_delete"),
     path("aps-files/<int:pk>/update-pounplan/", views.aps_file_update_pounplan, name="aps_file_update_pounplan"),

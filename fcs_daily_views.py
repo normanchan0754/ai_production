@@ -55,7 +55,8 @@ def fcs_daily_rows_api(request):
     total = qs.count()
     rows = list(qs.values(
         "id", "fty_text", "group_text", "style_text", "Similar_text",
-        "prod_date", "sequence", "qty_int", "dailyqty_int",
+        "buy_text", "mpo_text", "prod_date", "pocrd_date",
+        "sequence", "qty_int", "dailyqty_int",
         "order_id", "locked_bool", "locked_at", "locked_by",
     )[:2000])
 
@@ -76,6 +77,8 @@ def fcs_daily_rows_api(request):
     for row in rows:
         if row["prod_date"]:
             row["prod_date"] = row["prod_date"].isoformat()
+        if row["pocrd_date"]:
+            row["pocrd_date"] = row["pocrd_date"].isoformat()
         if row["locked_at"]:
             row["locked_at"] = row["locked_at"].isoformat()
 

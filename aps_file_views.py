@@ -343,11 +343,17 @@ def aps_file_group_source_api(request, pk):
             if item["style_available_date"] else None
         )
 
-    # 每日產能核算：按 GROUP + SIMILAR 分開計算；LOCK 及其配對 NEW/CO
-    # 的 hours_used 保留，UNLOCK 可用工時不可小於 0。此處只讀取資料，不寫 DB。
+    # 每日產能核算沿用 APS CONFIRM 的工作日規則：
+    # 星期一至六工作、星期日及 Holiday 休息，每日工時使用 APS FILE 設定。
+    # LOCK 工時仍只作唯讀核算，不寫入資料庫。
     from datetime import date as date_type, timedelta
+    from .poaps_adapter import POAPSAdapter
 
-    FactoryCalendar = apps.get_model("pki", "FactoryCalendar")
+    holiday_dates = {
+        date_type.fromisoformat(value)
+        for value in POAPSAdapter(record).build_holidays()
+    }
+    daily_hours = float(record.hours_per_day_int or 9)
     setting_map = defaultdict(list)
     for setting in line_settings:
         setting_map[(setting["line_name"], setting["Similar_text"])].append(setting)
@@ -360,14 +366,16 @@ def aps_file_group_source_api(request, pk):
     if date_values:
         first_date = date_type.fromisoformat(date_values[0])
         last_date = date_type.fromisoformat(date_values[-1])
-        calendar_map = {
-            item.work_date: item
-            for item in FactoryCalendar.objects.filter(
-                factory_text=record.fty_text,
-                work_date__gte=first_date,
-                work_date__lte=last_date,
-            )
-        }
+        current = first_date
+        while current <= last_date:
+            is_workday = current.weekday() != 6 and current not in holiday_dates
+            calendar_map[current] = {
+                "is_workday": is_workday,
+                "work_hours": daily_hours if is_workday else 0.0,
+                "ot_hours": 0.0,
+                "total_hours": daily_hours if is_workday else 0.0,
+            }
+            current += timedelta(days=1)
 
     capacity_days = []
     for similar, items in sorted(production_by_similar.items()):
@@ -386,24 +394,23 @@ def aps_file_group_source_api(request, pk):
         last = date_type.fromisoformat(dates[-1])
         while current <= last:
             calendar = calendar_map.get(current)
-            calendar_missing = calendar is None
-            total_hours = float(calendar.total_hours) if calendar is not None else None
+            total_hours = float(calendar["total_hours"])
             locked_hours = locked_hours_by_date.get(current.isoformat(), 0.0)
-            available_hours = max(0.0, total_hours - locked_hours) if total_hours is not None else None
+            available_hours = max(0.0, total_hours - locked_hours)
             capacity_days.append({
                 "date": current.isoformat(),
                 "group": group,
                 "similar": similar,
                 "capacity_per_hour": capacity_per_hour,
-                "calendar_missing": calendar_missing,
-                "is_workday": bool(calendar.is_workday) if calendar is not None else None,
-                "work_hours": float(calendar.work_hours) if calendar is not None else None,
-                "ot_hours": float(calendar.ot_hours) if calendar is not None else None,
+                "calendar_missing": False,
+                "is_workday": calendar["is_workday"],
+                "work_hours": calendar["work_hours"],
+                "ot_hours": calendar["ot_hours"],
                 "total_hours": total_hours,
-                "daily_capacity_qty": capacity_per_hour * total_hours if total_hours is not None else None,
+                "daily_capacity_qty": capacity_per_hour * total_hours,
                 "locked_hours": locked_hours,
                 "available_hours": available_hours,
-                "locked_over_capacity": locked_hours > total_hours if total_hours is not None else None,
+                "locked_over_capacity": locked_hours > total_hours,
                 "line_setting_count": config_count,
                 "capacity_setting_missing": config_count == 0,
                 "capacity_setting_duplicated": config_count > 1,
@@ -414,7 +421,7 @@ def aps_file_group_source_api(request, pk):
         "factory": record.fty_text,
         "group": group,
         "seasons": season_list,
-        "daily_hours": number(record.hours_per_day_int),
+        "daily_hours": daily_hours,
         "row_count": len(rows),
         "production_row_count": sum(len(items) for items in production_by_similar.values()),
         "switch_row_count": sum(1 for item in rows if item["is_switch"]),

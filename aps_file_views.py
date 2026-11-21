@@ -530,5 +530,6 @@ def aps_file_update_sewing(request, pk):
             f"安排數合計 {result['quantity']:,.6f}，"
             f"換款記錄 {result['switch_rows']:,} 筆。"
         ),
+        "excel_url": record.F_file.url if record.F_file else "",
         **result,
     }, json_dumps_params={"ensure_ascii": False})

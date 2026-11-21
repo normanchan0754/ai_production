@@ -168,6 +168,62 @@ document.addEventListener("DOMContentLoaded", async function () {
     document.getElementById("rowCount").textContent = (data.rows || []).length.toLocaleString() + " 筆";
     loading.classList.add("d-none");
     content.classList.remove("d-none");
+  const optimizeButton = document.getElementById("runOptimizeBtn");
+  optimizeButton.addEventListener("click", async function () {
+    const errorTarget = document.getElementById("optimizeError");
+    const resultTarget = document.getElementById("optimizeResult");
+    errorTarget.classList.add("d-none");
+    resultTarget.classList.add("d-none");
+    optimizeButton.disabled = true;
+    optimizeButton.textContent = "正在計算…";
+    ["optimizedDailyRows", "optimizedRows", "optimizedOrderRows"].forEach(id => {
+      document.getElementById(id).replaceChildren();
+    });
+    try {
+      const optimizeUrl = "{% url 'ai_production:aps_file_group_optimize_api' record.pk %}?group=" + encodeURIComponent(group);
+      const optimizeResponse = await fetch(optimizeUrl, {headers: {"Accept": "application/json"}});
+      const result = await optimizeResponse.json();
+      if (!optimizeResponse.ok) throw new Error(result.error || "優化計算失敗");
+      document.getElementById("optimizeStatus").textContent =
+        result.confirmable
+          ? "數量核對通過：所有原有訂單數量均已排入。這是唯讀 PREVIEW，尚未寫入資料庫。"
+          : "目前有 " + number(result.unscheduled_qty) + " 件未能排入；此結果不可確認。唯讀 PREVIEW，沒有寫入資料庫。";
+      document.getElementById("optimizeSummary").innerHTML = [
+        ["原排產總數", number(result.original_qty)],
+        ["優化已排", number(result.scheduled_qty)],
+        ["未能排入", number(result.unscheduled_qty)],
+        ["訂單數", number(result.order_count)],
+        ["日期範圍", cell(result.start_date) + " 至 " + cell(result.end_date)]
+      ].map(item => '<div class="col-6 col-md"><div class="card h-100 border-0 bg-light"><div class="card-body py-2"><div class="small text-secondary">'+item[0]+'</div><div class="fw-bold">'+item[1]+'</div></div></div></div>').join("");
+      (result.daily_summary || []).forEach(item => addRow(document.getElementById("optimizedDailyRows"), [
+        cell(item.date), number(item.capacity_hours), number(item.production_hours),
+        number(item.switch_hours), number(item.available_hours),
+        number(item.production_rows), number(item.switch_rows)
+      ]));
+      (result.baseline_rows || []).forEach(item => addRow(document.getElementById("optimizedRows"), [
+        "原排程", cell(item.date), cell(item.sequence), cell(item.style), cell(item.similar),
+        cell(item.buy), cell(item.mpo), cell(item.crd), number(item.qty),
+        number(item.hours_used), "—", cell(item.order_id)
+      ]));
+      (result.optimized_rows || []).forEach(item => addRow(document.getElementById("optimizedRows"), [
+        "優化", cell(item.date), cell(item.sequence), cell(item.style), cell(item.similar),
+        cell(item.buy), cell(item.mpo), cell(item.crd),
+        item.is_switch ? "—" : number(item.qty), number(item.hours_used),
+        item.is_switch ? item.switch_type : "—", cell(item.order_id)
+      ]));
+      (result.order_summary || []).forEach(item => addRow(document.getElementById("optimizedOrderRows"), [
+        cell(item.order_id), cell(item.style), cell(item.buy), cell(item.mpo), cell(item.crd),
+        number(item.original_qty), number(item.scheduled_qty), number(item.unscheduled_qty)
+      ]));
+      resultTarget.classList.remove("d-none");
+    } catch (error) {
+      errorTarget.textContent = error.message;
+      errorTarget.classList.remove("d-none");
+    } finally {
+      optimizeButton.disabled = false;
+      optimizeButton.textContent = "重新執行優化 PREVIEW";
+    }
+  });
   } catch (error) {
     loading.classList.add("d-none");
     errorBox.textContent = error.message;

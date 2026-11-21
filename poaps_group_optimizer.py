@@ -336,7 +336,7 @@ def build_group_optimization_preview(aps_file, group):
         )
 
     baseline_by_order = {}
-    baseline_daily = defaultdict(lambda: {"production_hours": 0.0, "qty": 0.0})
+    baseline_daily = defaultdict(lambda: {"production_hours": 0.0, "switch_hours": 0.0, "qty": 0.0})
     baseline_switch_rows = [
         row for row in source
         if row["is_switch_record"]

@@ -87,11 +87,12 @@ class POAPSAdapter:
         )
 
         # KEY：工廠 + MPO + 最新交期 + 款號 + BUY
-        key_columns = ["工廠", "MPO", "_貨期KEY", "style_text", "buy_text", "season_text"]
+        key_columns = ["工廠", "MPO", "_貨期KEY", "style_text", "buy_text"]
 
         # 其他描述欄位必須一致；下單日及預計到廠期忽略
         check_columns = [
-            "customer_text", "crdmon_text", "Similar_text", "Material_date",
+            "customer_text", "season_text",
+            "crdmon_text", "Similar_text", "Material_date",
         ]
 
         grouped = df.groupby(key_columns, dropna=False, sort=False)
@@ -136,12 +137,11 @@ class POAPSAdapter:
         df["訂單號"] = (
             df["工廠"] + "|" + df["MPO"] + "|"
             + df["_貨期KEY"] + "|" + df["style_text"] + "|"
-            + df["buy_text"].fillna("").astype(str).str.strip() + "|"
-            + df["season_text"].fillna("").astype(str).str.strip()
+            + df["buy_text"].fillna("").astype(str).str.strip()
         )
-        if df["訂單號"].str.len().gt(128).any():
+        if df["訂單號"].str.len().gt(50).any():
             raise ValidationError(
-                "order_id 超過 Fcs_Dialy.order_id 的 128 字元限制。"
+                "order_id 超過 Fcs_Dialy.order_id 的 50 字元限制。"
             )
 
         df = df.rename(columns={

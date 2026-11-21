@@ -51,38 +51,38 @@
   </div>
 </div>
 
-<div class="ap-card p-3 mb-3">
-  <div class="row g-2 align-items-end">
-    <div class="col-xl-2 col-md-4">
+<div class="ap-card p-3 mb-3" style="overflow-x:auto;">
+  <div class="d-flex flex-nowrap align-items-end gap-2" style="min-width:1050px;">
+    <div style="flex:0 0 13%;">
       <label class="form-label">工廠</label>
       <div class="form-control bg-light" id="filterFactory" data-factory="{{ factory|escape }}">{{ factory|default:"未指定 APS FILE" }}</div>
     </div>
-    <div class="col-xl-2 col-md-4">
+    <div style="flex:0 0 13%;">
       <label class="form-label" for="filterGroup">GROUP</label>
       <select class="form-select" id="filterGroup"><option value="">全部 GROUP</option></select>
     </div>
-    <div class="col-xl-2 col-md-4">
+    <div style="flex:1 1 18%;min-width:150px;">
       <label class="form-label" for="filterStyle">STYLE</label>
       <input class="form-control" id="filterStyle" placeholder="輸入款號關鍵字">
     </div>
-    <div class="col-xl-2 col-md-4">
+    <div style="flex:0 0 14%;">
       <label class="form-label" for="dateFrom">生產日期起</label>
       <input type="date" class="form-control" id="dateFrom">
     </div>
-    <div class="col-xl-2 col-md-4">
+    <div style="flex:0 0 14%;">
       <label class="form-label" for="dateTo">生產日期止</label>
       <input type="date" class="form-control" id="dateTo">
     </div>
-    <div class="col-xl-2 col-md-4">
+    <div style="flex:0 0 10%;">
       <div class="form-check form-switch mb-2">
         <input class="form-check-input" type="checkbox" role="switch" id="lockedOnly">
-        <label class="form-check-label" for="lockedOnly">只顯示 LOCK</label>
+        <label class="form-check-label text-nowrap" for="lockedOnly">ONLY LOCK</label>
       </div>
     </div>
-    <div class="col-xl-2 col-md-4">
+    <div style="flex:0 0 10%;">
       <div class="form-check form-switch mb-2">
         <input class="form-check-input" type="checkbox" role="switch" id="onlyOrder" checked>
-        <label class="form-check-label" for="onlyOrder">ONLY ORDER</label>
+        <label class="form-check-label text-nowrap" for="onlyOrder">ONLY PO</label>
       </div>
     </div>
   </div>
@@ -128,6 +128,7 @@
   const onlyOrder=document.getElementById("onlyOrder");
   const excelFileNameEl=document.getElementById("excelFileName");
   let cachedRows=[];
+  let groupInitialized=false;
 
   function updateExcelFileName(filename){
     if(!excelFileNameEl||!filename)return;
@@ -204,7 +205,16 @@
       const current=groupEl.value;
       groupEl.replaceChildren(new Option("全部 GROUP",""));
       (data.groups||[]).forEach(g=>groupEl.add(new Option(g,g)));
-      groupEl.value=current;
+      if(!groupInitialized){
+        groupInitialized=true;
+        if((data.groups||[]).length){
+          groupEl.value=data.groups[0];
+          loadRows();
+          return;
+        }
+      }else{
+        groupEl.value=current;
+      }
       infoEl.textContent="共 "+data.total.toLocaleString()+" 筆";
       if(data.truncated)limitEl.textContent="目前最多顯示 2,000 筆，請增加篩選條件以縮小範圍。";
       renderRows();

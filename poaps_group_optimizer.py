@@ -297,6 +297,7 @@ def build_group_optimization_preview(aps_file, group):
         scheduled = order["qty"] - order["remaining"]
         order_summary.append({
             "order_id": order["order_id"],
+            "season": order["season"],
             "style": order["style"],
             "similar": order["similar"],
             "buy": order["buy"],

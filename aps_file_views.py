@@ -162,8 +162,6 @@ def aps_file_edit(request, pk):
     })
 
 
-@require_POST
-
 @require_GET
 def aps_file_groups_api(request, pk):
     from django.http import JsonResponse
@@ -197,6 +195,7 @@ def aps_file_groups_api(request, pk):
 
 
 
+@require_POST
 def aps_file_delete(request, pk):
     record = get_object_or_404(APSFile, pk=pk)
     name = record.plan_text

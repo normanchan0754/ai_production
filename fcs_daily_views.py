@@ -39,6 +39,8 @@ def fcs_daily_rows_api(request):
     style = request.GET.get("style_text", "").strip()
     date_from = request.GET.get("date_from", "").strip()
     date_to = request.GET.get("date_to", "").strip()
+    locked_only = request.GET.get("locked_only", "") == "1"
+    only_order = request.GET.get("only_order", "") == "1"
 
     if factory:
         qs = qs.filter(fty_text=factory)
@@ -50,6 +52,10 @@ def fcs_daily_rows_api(request):
         qs = qs.filter(prod_date__gte=date_from)
     if date_to:
         qs = qs.filter(prod_date__lte=date_to)
+    if locked_only:
+        qs = qs.filter(locked_bool=True)
+    if only_order:
+        qs = qs.exclude(order_id__isnull=True).exclude(order_id="")
 
     qs = qs.order_by("fty_text", "group_text", "prod_date", "sequence", "id")
     total = qs.count()

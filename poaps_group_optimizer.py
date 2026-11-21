@@ -136,7 +136,11 @@ def build_group_optimization_preview(aps_file, group):
     first_date = min(start for start, end in ranges.values())
     last_date = max(end for start, end in ranges.values())
     calendar_rows = {
-        item.work_date: item
+        item.work_date: {
+            "is_workday": item.is_workday,
+            "work_hours": float(item.work_hours or 0),
+            "ot_hours": float(item.ot_hours or 0),
+        }
         for item in FactoryCalendar.objects.filter(
             factory_text=factory,
             work_date__gte=first_date,
@@ -144,19 +148,25 @@ def build_group_optimization_preview(aps_file, group):
         )
     }
 
-    missing_dates = []
+    Holiday = apps.get_model("pki", "Holiday")
+    holiday_dates = set(Holiday.objects.filter(
+        hdate_date__gte=first_date,
+        hdate_date__lte=last_date,
+    ).values_list("hdate_date", flat=True))
+
+    defaulted_calendar_days = 0
     day = first_date
     while day <= last_date:
         if day not in calendar_rows:
-            missing_dates.append(day.isoformat())
+            defaults = FactoryCalendar.default_for_date(day)
+            is_workday = defaults["is_workday"] and day not in holiday_dates
+            calendar_rows[day] = {
+                "is_workday": is_workday,
+                "work_hours": float(defaults["work_hours"]) if is_workday else 0.0,
+                "ot_hours": 0.0,
+            }
+            defaulted_calendar_days += 1
         day += timedelta(days=1)
-    if missing_dates:
-        preview = ", ".join(missing_dates[:10])
-        suffix = "…" if len(missing_dates) > 10 else ""
-        raise ValidationError(
-            f"FactoryCalendar 缺少 {len(missing_dates)} 天：{preview}{suffix}。"
-            "請先補齊日曆，避免把缺失日期當成可生產日。"
-        )
 
     # Existing CO records prove that the style already existed on this line.
     # The first appearance of any other style follows the APS NEW rule.
@@ -178,8 +188,8 @@ def build_group_optimization_preview(aps_file, group):
     while day <= last_date:
         calendar = calendar_rows[day]
         day_capacity = (
-            float(calendar.work_hours or 0) + float(calendar.ot_hours or 0)
-            if calendar.is_workday else 0.0
+            float(calendar["work_hours"] or 0) + float(calendar["ot_hours"] or 0)
+            if calendar["is_workday"] else 0.0
         )
         available_hours = max(0.0, day_capacity)
         used_production_hours = 0.0
@@ -347,4 +357,5 @@ def build_group_optimization_preview(aps_file, group):
         "confirmable": unscheduled_qty <= 0.01,
         "read_only": True,
         "lock_mode": "NO_DAILY_LOCK_ONLY",
+        "defaulted_calendar_days": defaulted_calendar_days,
     }

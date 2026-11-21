@@ -342,6 +342,9 @@ def build_group_optimization_preview(aps_file, group):
         if row["is_switch_record"]
         and str(row["style_text"] or "").strip().upper() != "BLANK"
     ]
+    for row in baseline_switch_rows:
+        if row["prod_date"]:
+            baseline_daily[row["prod_date"].isoformat()]["switch_hours"] += float(row["hours_used"] or 0)
     for row in production:
         key = order_key(row)
         item = baseline_by_order.setdefault(key, {
@@ -412,6 +415,7 @@ def build_group_optimization_preview(aps_file, group):
         day_key = item["date"]
         original = baseline_daily[day_key]
         item["baseline_production_hours"] = original["production_hours"]
+        item["baseline_switch_hours"] = original["switch_hours"]
         item["baseline_qty"] = original["qty"]
         item["optimized_qty"] = optimized_daily[day_key]["qty"]
 

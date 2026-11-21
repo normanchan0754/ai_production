@@ -236,6 +236,37 @@ def aps_file_group_source_api(request, pk):
         "switch_type", "locked_bool",
     ))
 
+    # LOCK 生產記錄前，屬於同一 GROUP／ORDER／STYLE 的 NEW／CO 一併固定。
+    # 以日期、SEQUENCE、ID 判斷先後；不修改資料庫原始欄位。
+    def row_order(item):
+        return (item["prod_date"], int(item["sequence"] or 0), int(item["id"] or 0))
+
+    locked_productions = [
+        item for item in source_rows
+        if not item["is_switch_record"] and item["locked_bool"]
+    ]
+    paired_switch_ids = set()
+    for production in locked_productions:
+        production_key = (
+            production["group_text"],
+            production["order_id"],
+            production["style_text"],
+        )
+        if not production_key[1]:
+            continue
+        for switch_row in source_rows:
+            switch_key = (
+                switch_row["group_text"],
+                switch_row["order_id"],
+                switch_row["style_text"],
+            )
+            if (
+                switch_row["is_switch_record"]
+                and switch_key == production_key
+                and row_order(switch_row) <= row_order(production)
+            ):
+                paired_switch_ids.add(switch_row["id"])
+
     def number(value):
         try:
             return float(value or 0)
@@ -270,6 +301,14 @@ def aps_file_group_source_api(request, pk):
             "is_switch": is_switch,
             "switch_type": item["switch_type"],
             "locked": bool(item["locked_bool"]),
+            "optimization_locked": bool(
+                item["locked_bool"] or item["id"] in paired_switch_ids
+            ),
+            "lock_reason": (
+                "原始 LOCK" if item["locked_bool"]
+                else "對應 LOCK 生產記錄的 NEW／CO" if item["id"] in paired_switch_ids
+                else ""
+            ),
         }
         rows.append(row)
         if similar:
@@ -319,7 +358,9 @@ def aps_file_group_source_api(request, pk):
         "row_count": len(rows),
         "production_row_count": sum(len(items) for items in production_by_similar.values()),
         "switch_row_count": sum(1 for item in rows if item["is_switch"]),
-        "locked_row_count": sum(1 for item in rows if item["locked"]),
+        "locked_row_count": sum(1 for item in rows if item["optimization_locked"]),
+        "original_locked_row_count": sum(1 for item in rows if item["locked"]),
+        "paired_switch_locked_count": len(paired_switch_ids),
         "styles": style_summary,
         "line_settings": line_settings,
         "rows": rows,

@@ -23,6 +23,10 @@ def fcs_daily_page(request):
         # capacities、holiday、Sewing 都直接更新同一個 F_file，
         # 因此這個 URL 永遠指向目前 APS FILE 最新保存的 Excel。
         "aps_file_excel_url": record.F_file.url if record and record.F_file else "",
+        "aps_file_excel_name": (
+            record.F_file.name.rsplit("/", 1)[-1]
+            if record and record.F_file else ""
+        ),
     })
 
 

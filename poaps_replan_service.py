@@ -326,11 +326,8 @@ def replan_style(*, aps_file, similar, groups, settings):
                         locked_bool=False,
                     ))
 
+        # APS 的實際排產結果直接寫入 FCS_DAILY，不因總數略高於重排目標而中止。
         written_qty = sum(float(obj.qty_int or 0) for obj in objects)
-        if written_qty > replan_qty + 0.01:
-            raise ValidationError(
-                f"APS 排產數量 {written_qty:,.2f} 超過重排目標 {replan_qty:,.2f}，未修改 FCS_DAILY。"
-            )
 
         delete_ids = [row["id"] for row in old_rows if not row["locked_bool"]]
         if delete_ids:

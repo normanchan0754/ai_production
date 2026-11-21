@@ -343,6 +343,71 @@ def aps_file_group_source_api(request, pk):
             if item["style_available_date"] else None
         )
 
+    # 每日產能核算：按 GROUP + SIMILAR 分開計算；LOCK 及其配對 NEW/CO
+    # 的 hours_used 保留，UNLOCK 可用工時不可小於 0。此處只讀取資料，不寫 DB。
+    from datetime import date as date_type, timedelta
+
+    FactoryCalendar = apps.get_model("pki", "FactoryCalendar")
+    setting_map = defaultdict(list)
+    for setting in line_settings:
+        setting_map[(setting["line_name"], setting["Similar_text"])].append(setting)
+
+    date_values = sorted({
+        item["date"] for items in production_by_similar.values()
+        for item in items if item.get("date")
+    })
+    calendar_map = {}
+    if date_values:
+        calendar_map = {
+            item.work_date: item
+            for item in FactoryCalendar.objects.filter(
+                factory_text=record.fty_text,
+                work_date__gte=min(date_values),
+                work_date__lte=max(date_values),
+            )
+        }
+
+    capacity_days = []
+    for similar, items in sorted(production_by_similar.items()):
+        dates = sorted({item["date"] for item in items if item.get("date")})
+        if not dates:
+            continue
+        settings = setting_map.get((group, similar), [])
+        capacity_per_hour = settings[0]["capacity_per_hour"] if settings else 0.0
+        config_count = len(settings)
+        locked_hours_by_date = defaultdict(float)
+        for item in rows:
+            if item["similar"] == similar and item["date"] and item["optimization_locked"]:
+                locked_hours_by_date[item["date"]] += item["hours_used"]
+
+        current = date_type.fromisoformat(dates[0])
+        last = date_type.fromisoformat(dates[-1])
+        while current <= last:
+            calendar = calendar_map.get(current)
+            calendar_missing = calendar is None
+            total_hours = float(calendar.total_hours) if calendar is not None else None
+            locked_hours = locked_hours_by_date.get(current.isoformat(), 0.0)
+            available_hours = max(0.0, total_hours - locked_hours) if total_hours is not None else None
+            capacity_days.append({
+                "date": current.isoformat(),
+                "group": group,
+                "similar": similar,
+                "capacity_per_hour": capacity_per_hour,
+                "calendar_missing": calendar_missing,
+                "is_workday": bool(calendar.is_workday) if calendar is not None else None,
+                "work_hours": float(calendar.work_hours) if calendar is not None else None,
+                "ot_hours": float(calendar.ot_hours) if calendar is not None else None,
+                "total_hours": total_hours,
+                "daily_capacity_qty": capacity_per_hour * total_hours if total_hours is not None else None,
+                "locked_hours": locked_hours,
+                "available_hours": available_hours,
+                "locked_over_capacity": locked_hours > total_hours if total_hours is not None else None,
+                "line_setting_count": config_count,
+                "capacity_setting_missing": config_count == 0,
+                "capacity_setting_duplicated": config_count > 1,
+            })
+            current += timedelta(days=1)
+
     return JsonResponse({
         "factory": record.fty_text,
         "group": group,
@@ -356,6 +421,9 @@ def aps_file_group_source_api(request, pk):
         "paired_switch_locked_count": len(paired_switch_ids),
         "styles": style_summary,
         "line_settings": line_settings,
+        "capacity_days": capacity_days,
+        "calendar_missing_count": sum(1 for item in capacity_days if item["calendar_missing"]),
+        "capacity_setting_issue_count": sum(1 for item in capacity_days if item["capacity_setting_missing"] or item["capacity_setting_duplicated"]),
         "rows": rows,
         "read_only": True,
     }, json_dumps_params={"ensure_ascii": False})

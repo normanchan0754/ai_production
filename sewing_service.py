@@ -350,10 +350,34 @@ def update_sewing_sheet(aps_file):
     fac_rate = hours_per_day / 9.5
     addformulawb(workbook, ["Sewing"], fac_rate)
 
-    workbook.save(file_path)
+    # 生成帶時間戳的新檔案，不覆蓋原始 Excel；重複更新時沿用最初的檔名主體。
+    from datetime import datetime
+    from io import BytesIO
+    import re
+    from django.core.files.base import ContentFile
+
+    output = BytesIO()
+    workbook.save(output)
     workbook.close()
+
+    original_name = os.path.basename(aps_file.F_file.name)
+    base_name, extension = os.path.splitext(original_name)
+    base_name = re.sub(r"_\\d{8}_\\d{4}$", "", base_name)
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M")
+    directory = os.path.dirname(aps_file.F_file.name)
+    output_name = os.path.join(
+        directory, f"{base_name}_{timestamp}{extension}"
+    ).replace("\\\\", "/")
+
+    saved_name = aps_file.F_file.storage.save(
+        output_name, ContentFile(output.getvalue())
+    )
+    aps_file.F_file.name = saved_name
+    aps_file.save(update_fields=["F_file"])
+
     return {
         "rows": len(sewing),
         "quantity": float(pd.to_numeric(sewing["安排數"], errors="coerce").fillna(0).sum()),
         "switch_rows": int(sewing["is_switch_record"].fillna(False).astype(bool).sum()),
+        "excel_file": os.path.basename(saved_name),
     }

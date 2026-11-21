@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.apps import apps
 from django.core.exceptions import ValidationError
@@ -28,7 +28,6 @@ def build_group_optimization_preview(aps_file, group):
 
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
     ProductionLineStyle = apps.get_model("ai_production", "ProductionLineStyle")
-    FactoryCalendar = apps.get_model("pki", "FactoryCalendar")
 
     qs = FcsDaily.objects.filter(
         fty_text=factory, group_text=group, prod_date__isnull=False
@@ -135,37 +134,25 @@ def build_group_optimization_preview(aps_file, group):
 
     first_date = min(start for start, end in ranges.values())
     last_date = max(end for start, end in ranges.values())
-    calendar_rows = {
-        item.work_date: {
-            "is_workday": item.is_workday,
-            "work_hours": float(item.work_hours or 0),
-            "ot_hours": float(item.ot_hours or 0),
-        }
-        for item in FactoryCalendar.objects.filter(
-            factory_text=factory,
-            work_date__gte=first_date,
-            work_date__lte=last_date,
-        )
+    # Match APS CONFIRM exactly: Monday-Saturday are workdays,
+    # Sunday and Holiday dates are non-working days; daily hours come
+    # from APS FILE (the same HOURS_PER_DAY passed to poplanaps.APS).
+    from .poaps_adapter import POAPSAdapter
+
+    holiday_dates = {
+        date.fromisoformat(value)
+        for value in POAPSAdapter(aps_file).build_holidays()
     }
-
-    Holiday = apps.get_model("pki", "Holiday")
-    holiday_dates = set(Holiday.objects.filter(
-        hdate_date__gte=first_date,
-        hdate_date__lte=last_date,
-    ).values_list("hdate_date", flat=True))
-
-    defaulted_calendar_days = 0
+    hours_per_day = float(aps_file.hours_per_day_int or 9)
+    calendar_rows = {}
     day = first_date
     while day <= last_date:
-        if day not in calendar_rows:
-            defaults = FactoryCalendar.default_for_date(day)
-            is_workday = defaults["is_workday"] and day not in holiday_dates
-            calendar_rows[day] = {
-                "is_workday": is_workday,
-                "work_hours": float(defaults["work_hours"]) if is_workday else 0.0,
-                "ot_hours": 0.0,
-            }
-            defaulted_calendar_days += 1
+        is_workday = day.weekday() != 6 and day not in holiday_dates
+        calendar_rows[day] = {
+            "is_workday": is_workday,
+            "work_hours": hours_per_day if is_workday else 0.0,
+            "ot_hours": 0.0,
+        }
         day += timedelta(days=1)
 
     # Existing CO records prove that the style already existed on this line.
@@ -357,5 +344,5 @@ def build_group_optimization_preview(aps_file, group):
         "confirmable": unscheduled_qty <= 0.01,
         "read_only": True,
         "lock_mode": "NO_DAILY_LOCK_ONLY",
-        "defaulted_calendar_days": defaulted_calendar_days,
+        "hours_per_day": hours_per_day,
     }

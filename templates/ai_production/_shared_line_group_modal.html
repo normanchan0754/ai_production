@@ -106,7 +106,7 @@ document.addEventListener("DOMContentLoaded",function(){
       ["排產日期",dateRange],
       ["已使用生產線",number(s.group_count)+" 條"]
     ];
-    $("lgmFcsSummary").innerHTML=items.map(([label,value])=>'<div class="lgm-summary-item border rounded bg-light px-2 py-1"><div class="lgm-summary-label text-secondary text-nowrap">'+label+'</div><div class="lgm-summary-value fw-bold text-dark text-nowrap">'+esc(value)+'</div></div>').join("");
+    $("lgmFcsSummary").innerHTML=items.map(([label,value])=>'<div class="lgm-summary-item border rounded bg-light px-2 py-1"><div class="lgm-summary-label text-secondary text-nowrap">'+label+'</div><div class="lgm-summary-value fw-bold text-nowrap '+(label==="未排數量"&&Number(s.unplanned_qty)>0?"text-danger":"text-dark")+'">'+esc(value)+'</div></div>').join("");
   }
   async function load(){
     $("lgmMessage").textContent="正在載入班組…";

@@ -239,7 +239,9 @@
       fty_text:factoryText,group_text:groupEl.value,
       style_text:document.getElementById("filterStyle").value.trim(),
       date_from:document.getElementById("dateFrom").value,
-      date_to:document.getElementById("dateTo").value
+      date_to:document.getElementById("dateTo").value,
+      locked_only:lockedOnly.checked?"1":"0",
+      only_order:onlyOrder.checked?"1":"0"
     });
     try{
       const response=await fetch("{% url 'ai_production:fcs_daily_rows_api' %}?"+params.toString());
@@ -326,8 +328,8 @@
 
   document.getElementById("btnSearch").addEventListener("click",loadRows);
   groupEl.addEventListener("change",loadRows);
-  lockedOnly.addEventListener("change",renderRows);
-  onlyOrder.addEventListener("change",renderRows);
+  lockedOnly.addEventListener("change",loadRows);
+  onlyOrder.addEventListener("change",loadRows);
   document.getElementById("filterStyle").addEventListener("keydown",e=>{if(e.key==="Enter")loadRows();});
   document.getElementById("dateFrom").addEventListener("change",loadRows);
   document.getElementById("dateTo").addEventListener("change",loadRows);

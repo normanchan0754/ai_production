@@ -95,11 +95,8 @@
   </div>
   <div class="table-responsive">
     <table class="table table-sm table-bordered align-middle mb-0">
-      <thead class="table-light">
-        <tr><th>月份（YYYYMM）</th><th class="text-end">排產數量</th><th class="text-end">排產金額</th><th class="text-end">BLANK 時數</th></tr>
-      </thead>
       <tbody id="fcsMonthlySummary">
-        <tr><td colspan="4" class="text-center text-secondary">載入中…</td></tr>
+        <tr><td class="text-center text-secondary">載入中…</td></tr>
       </tbody>
     </table>
   </div>
@@ -178,20 +175,32 @@
     body.replaceChildren();
     if(!items.length){
       const tr=document.createElement("tr"),td=cell(tr,"沒有符合條件的月份資料。");
-      td.colSpan=4;td.className="text-center text-secondary";body.appendChild(tr);
+      td.colSpan=items.length+1;td.className="text-center text-secondary";body.appendChild(tr);
       info.textContent="依目前 FILTER 統計";
       return;
     }
-    const number=value=>Number(value||0).toLocaleString("en-US",{maximumFractionDigits:2});
-    items.forEach(item=>{
+    const months=items.slice().sort((a,b)=>String(a.month).localeCompare(String(b.month)));
+    const rows=[
+      {label:"排產數量",key:"qty"},
+      {label:"排產金額",key:"amount"},
+      {label:"BLANK 時數",key:"blank_hours"}
+    ];
+    const header=document.createElement("tr");
+    cell(header,"月份");
+    months.forEach(item=>cell(header,item.month,"text-end"));
+    header.classList.add("table-light");
+    body.appendChild(header);
+    const number=value=>{
+      const n=Math.round(Number(value||0));
+      return n===0?"":n.toLocaleString("en-US");
+    };
+    rows.forEach(metric=>{
       const tr=document.createElement("tr");
-      cell(tr,item.month);
-      cell(tr,number(item.qty),"text-end");
-      cell(tr,number(item.amount),"text-end");
-      cell(tr,number(item.blank_hours),"text-end");
+      cell(tr,metric.label);
+      months.forEach(item=>cell(tr,number(item[metric.key]),"text-end"));
       body.appendChild(tr);
     });
-    info.textContent=items.length+" 個月份；BLANK 時數按 hours_used 加總";
+    info.textContent=months.length+" 個月份；數字取整，零值留白";
   }
   function renderRows(){
     rowsEl.replaceChildren();

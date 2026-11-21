@@ -193,7 +193,7 @@
           </div>
         </div>
         <div class="row g-3 mt-1">
-          <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.only_style_text %}</div>
+          <div class="col-md-4 d-none">{% include "ai_production/_aps_field.html" with field=form.only_style_text %}</div>
           <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.minqty_int %}</div>
           <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.pocrd_last_date %}</div>
           <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.buydate_last_date %}</div>
@@ -211,7 +211,7 @@
     <div class="ap-card p-4 mb-3">
       <h6 class="fw-bold mb-3">04　排程優先級</h6>
       <div class="row g-3">
-        <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.priority_crd_int %}</div>
+        <div class="col-md-4 d-none">{% include "ai_production/_aps_field.html" with field=form.priority_crd_int %}</div>
         <div class="col-md-4">
           <div class="mb-3">
             <label class="form-label d-block">{{ form.ascending_int.label }}</label>
@@ -238,7 +238,7 @@
     <div class="ap-card p-4 mb-4">
       <h6 class="fw-bold mb-3">05　排程功能</h6>
       <div class="row g-3">
-        <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.updateplan_bool %}</div>
+        <div class="col-md-4 d-none">{% include "ai_production/_aps_field.html" with field=form.updateplan_bool %}</div>
         <div class="col-md-4">{% include "ai_production/_aps_field.html" with field=form.optimize_bool %}</div>
       </div>
     </div>

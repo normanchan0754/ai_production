@@ -185,9 +185,11 @@ document.addEventListener("DOMContentLoaded", async function () {
       const result = await optimizeResponse.json();
       if (!optimizeResponse.ok) throw new Error(result.error || "優化計算失敗");
       document.getElementById("optimizeStatus").textContent =
-        result.confirmable
-          ? "數量核對通過：所有原有訂單數量均已排入。這是唯讀 PREVIEW，尚未寫入資料庫。"
-          : "目前有 " + number(result.unscheduled_qty) + " 件未能排入；此結果不可確認。唯讀 PREVIEW，沒有寫入資料庫。";
+        (result.confirmable
+          ? "數量核對通過：所有原有訂單數量均已排入。"
+          : "目前有 " + number(result.unscheduled_qty) + " 件未能排入；此結果不可確認。") +
+        " 缺少 FactoryCalendar 的日期套用預設日曆：" + number(result.defaulted_calendar_days) +
+        " 天（週一至週六 8 小時、星期日及 Holiday 假日 0 小時；缺少資料時 OT 設為 0）。本次為唯讀 PREVIEW，沒有寫入資料庫。";
       document.getElementById("optimizeSummary").innerHTML = [
         ["原排產總數", number(result.original_qty)],
         ["優化已排", number(result.scheduled_qty)],

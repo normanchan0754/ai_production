@@ -10,7 +10,7 @@
   </div>
   <div class="d-flex align-items-center gap-2">
     {% if aps_file_excel_url %}
-    <a class="btn btn-outline-success" href="{{ aps_file_excel_url }}"
+    <a class="btn btn-outline-success" id="openExcelButton" href="{{ aps_file_excel_url }}"
        download="{{ aps_file_excel_name|escape }}"
        title="下載最新更新後的 APS Excel" aria-label="下載最新更新後的 APS Excel">
       <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -221,6 +221,13 @@
           const response=await fetch(step.url,{method:"POST",headers:{"X-CSRFToken":csrfToken()}});
           const result=await response.json();
           if(!response.ok)throw new Error(result.error||step.fallback);
+          if(result.excel_url){
+            const excelButton=document.getElementById("openExcelButton");
+            if(excelButton){
+              excelButton.href=result.excel_url;
+              excelButton.download=result.excel_file||"APS.xlsx";
+            }
+          }
           messages.push(result.message);
         }
         window.alert(messages.join("\\n"));

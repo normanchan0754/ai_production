@@ -70,7 +70,7 @@
   <div class="table-responsive" style="max-height:70vh">
     <table class="table table-sm table-hover align-middle mb-0" id="unplanTable">
       <thead><tr>
-        <th class="d-none">ID</th><th>工廠</th><th>同款</th><th>款號</th><th>客戶</th><th>BUY</th><th>季別</th>
+        <th class="d-none">ID</th><th>工廠</th><th>同款</th><th>款號</th><th>圖片</th><th>客戶</th><th>BUY</th><th>季別</th>
         <th>交期年月</th><th>最新交期</th><th>件數</th><th>未排件數</th><th>小排已排</th>
         <th>標准到廠期</th><th>最新FCS已排數量</th><th>最新FCS未排件數</th><th>已排班組</th><th>最新指定GROUP</th><th>系列</th>
         <th>MPO</th><th>下單日</th><th class="d-none">FCS已排數量</th><th class="d-none">FCS未排件數</th>
@@ -100,14 +100,14 @@
   let sortState={index:null,direction:1};
 
   const columns=[
-    "id","fty_text","Similar_text","style_text","customer_text","buy_text","season_text",
+    "id","fty_text","Similar_text","style_text","style_photo_url","customer_text","buy_text","season_text",
     "crdmon_text","pocrd_date","poqty_int","unplanqty_int","planqty_int",
     "Material_date","latest_fcs_planqty_int","latest_fcs_unplanqty_int","group_text",
     "latest_fcs_group_text","MaterialPO_date","mpo_text","buy_date",
     "fcs_planqty_int","fcs_unplanqty_int","fcs_group_text","upplanamt_float","fobamt_float","fob_float"
   ];
-  const hiddenColumns=new Set([0,20,21,22]);
-  const numericColumns=new Set([0,9,10,11,13,14,20,21,23,24,25]);
+  const hiddenColumns=new Set([0,21,22,23]);
+  const numericColumns=new Set([0,10,11,12,14,15,21,22,24,25,26]);
 
   function cell(row,value,className){
     const td=document.createElement("td");
@@ -139,7 +139,24 @@
         const hidden=hiddenColumns.has(index);
         const numeric=numericColumns.has(index);
         const className=(hidden?"d-none ":"")+(numeric?"text-end":"")+(index===0?" ps-3":"");
-        cell(tr,numeric?formatNumber(value):value,className.trim());
+        if(key==="style_photo_url"){
+          const td=cell(tr,"","");
+          if(value){
+            const img=document.createElement("img");
+            img.src=value;
+            img.alt=item.style_text||"款式圖片";
+            img.title=item.style_text||"款式圖片";
+            img.loading="lazy";
+            img.style.width="48px";
+            img.style.height="48px";
+            img.style.objectFit="contain";
+            img.style.display="block";
+            img.onerror=()=>img.remove();
+            td.appendChild(img);
+          }
+        }else{
+          cell(tr,numeric?formatNumber(value):value,className.trim());
+        }
       });
       rowsEl.appendChild(tr);
     });

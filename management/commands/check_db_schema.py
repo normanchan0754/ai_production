@@ -9,7 +9,7 @@ def _norm_type(value):
     """Normalize common MySQL type spellings without hiding size differences."""
     value = str(value or "").lower().strip()
     value = value.replace(" integer", " int")
-    value = re.sub(r"\\b(smallint|mediumint|int|bigint)\\(\\d+\\)", r"\\1", value)
+    value = re.sub(r"\b(smallint|mediumint|int|bigint)\(\d+\)", r"\1", value)
     value = " ".join(value.split())
     return value
 

@@ -1,7 +1,7 @@
 from django.apps import apps
 from django.core.management.base import BaseCommand
 from django.db import connection
-from django.db.models import NOT_PROVIDED
+from django.db.models.fields import NOT_PROVIDED
 import re
 
 

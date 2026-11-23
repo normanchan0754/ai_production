@@ -475,7 +475,7 @@ def update_datebase(request, catalog, mytable, para2, para3, para4, progress=Non
                                    season_text__in=Subquery(Polist.objects.all().values('sea_text')), ).update(
             fob_float=Subquery(
                 Polist.objects.filter(style_text=OuterRef('style_text'), sea_text=OuterRef('season_text')).values(
-                    'style_text', 'sea_text').annotate(FOB=Sum("amt_dec") / Sum("poqty_int")).values('FOB')))
+                    'style_text', 'sea_text').annotate(FOB=Sum("amt_dec") / NullIf(Sum("poqty_int"), 0)).values('FOB')))
     elif catalog == '應付評價':
         data = Notes_payable_format(df)
         # datelist = data['delivery_date'].unique()
@@ -865,7 +865,7 @@ class BaseFile(models.Model):
                                        season_text__in=Subquery(Polist.objects.all().values('sea_text')), ).update(
                 fob_float=Subquery(
                     Polist.objects.filter(style_text=OuterRef('style_text'), sea_text=OuterRef('season_text')).values(
-                        'style_text', 'sea_text').annotate(FOB=Sum("amt_dec") / Sum("poqty_int")).values('FOB')))
+                        'style_text', 'sea_text').annotate(FOB=Sum("amt_dec") / NullIf(Sum("poqty_int"), 0)).values('FOB')))
 
             # 存取不一樣的結果
             # if os.path.exists(filediff):
@@ -1162,7 +1162,7 @@ class BUTTONACTION(models.Model):  # 用於後臺更新數據
             data = pd.DataFrame.from_records(
                 Polist.objects.filter(poqty_int__gt=0, sea_text__in=self.param1.split(",")).values('sea_text',
                                                                                                    'style_text').annotate(
-                    fob_float=Sum("amt_dec") / Sum("poqty_int")))
+                    fob_float=Sum("amt_dec") / NullIf(Sum("poqty_int"), 0)))
             data.rename(columns={'sea_text': 'season_text_id'}, inplace=True)
 
             data = pd.merge(data, data_fobie, on=['season_text_id', 'style_text'], how='left')
@@ -1208,7 +1208,7 @@ class BUTTONACTION(models.Model):  # 用於後臺更新數據
                                                                                                    'buy_date',
                                                                                                    'crdmon_text',
                                                                                                    'pocrd_date').annotate(
-                    amt_dec1=Sum("amt_dec"), fob_dec1=Sum("amt_dec") / Sum("poqty_int"),
+                    amt_dec1=Sum("amt_dec"), fob_dec1=Sum("amt_dec") / NullIf(Sum("poqty_int"), 0),
                     poqty_int=Sum("poqty_int"),
                     bulk_text=Value('實際單', output_field=models.CharField()),
                 ))
@@ -1307,15 +1307,15 @@ class DialyFobQuerySet(models.QuerySet):
         # 這裡的聚合計算（Sum）會自動根據 values() 指定的欄位去分組計算，邏輯完全正確。
         return self.annotate(
             efficiency=ExpressionWrapper(
-                Sum(F('wkie_float') * F('qty_int')) / Sum('wkhour_float'),
+                Sum(F('wkie_float') * F('qty_int')) / NullIf(Sum('wkhour_float'), 0),
                 output_field=FloatField()
             ),
             hourly_fob=ExpressionWrapper(
-                Sum(F('fob_float') * F('qty_int')) / Sum('hour_int'),
+                Sum(F('fob_float') * F('qty_int')) / NullIf(Sum('hour_int'), 0),
                 output_field=FloatField()
             ),
             hourly_cmt=ExpressionWrapper(
-                Sum(F('cmt_float') * F('qty_int')) / Sum('hour_int'),
+                Sum(F('cmt_float') * F('qty_int')) / NullIf(Sum('hour_int'), 0),
                 output_field=FloatField()
             )
         )
@@ -1342,7 +1342,7 @@ class DialyFobManager(models.Manager):
     def workhours_lastdays(self, lt):  # 还没有写完
         return self.filter(prod_date__gte=datetime.datetime.today() + datetime.timedelta(days=lt)).values('prod_date',
                                                                                                           'group_text').annotate(
-            dayhour_float=Sum("wkhour_float") / Avg("sewingworker_int"))  # Sum('dayhour_float'))
+            dayhour_float=Sum("wkhour_float") / NullIf(Avg("sewingworker_int"), 0))  # Sum('dayhour_float'))
 
     def get_Dialy_FAC(self, mon, fac, fobonly, showfac, showcst):  # 日結3每日明細
         df = pd.DataFrame.from_records(

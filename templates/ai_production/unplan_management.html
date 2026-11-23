@@ -19,6 +19,11 @@
     <div class="text-secondary">管理目前 APS FILE 工廠的 PO UNPLAN DATA；資料來源為 POUNPLAN。</div>
   </div>
   <div class="d-flex align-items-center gap-2">
+    <button class="btn btn-outline-success" id="btnExportExcel" type="button" title="導出 GRID DATA Excel" aria-label="導出 GRID DATA Excel">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m8 13 4 6m0-6-4 6"/><path d="M14 15h3m-3 3h3"/>
+      </svg>
+    </button>
     <button class="btn btn-outline-primary" id="btnSearch" type="button" title="重新載入" aria-label="重新載入">
       <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.5-2L20 12M4 12l2.9 5a7 7 0 0 0 11.5-2"/>
@@ -117,6 +122,7 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
 (function(){
   const rowsEl=document.getElementById("unplanRows");
@@ -262,6 +268,42 @@
       renderRows();
     }catch(error){if(error.name!=="AbortError")infoEl.textContent="查詢失敗："+error.message;}
   }
+  document.getElementById("btnExportExcel").addEventListener("click",()=>{
+    if(!window.XLSX){
+      alert("Excel 導出元件未能載入，請檢查網絡連線後重試。");
+      return;
+    }
+    const exportRows=document.getElementById("filterUnplannedOnly").checked
+      ? cachedRows.filter(item=>Number(item.latest_fcs_unplanqty_int??0)>0)
+      : cachedRows;
+    if(!exportRows.length){
+      alert("目前 GRID 沒有可導出的資料。");
+      return;
+    }
+    const exportColumns=columns
+      .map((key,index)=>({key,index}))
+      .filter(column=>!hiddenColumns.has(column.index));
+    const header=exportColumns.map(column=>{
+      const th=tableEl.querySelectorAll("thead th")[column.index];
+      return th?th.dataset.originalTitle||th.textContent.trim():column.key;
+    });
+    const data=exportRows.map(item=>exportColumns.map(column=>{
+      const value=item[column.key];
+      if(value===null||value===undefined)return "";
+      if(numericColumns.has(column.index)){
+        const number=Number(value);
+        return Number.isFinite(number)?number:value;
+      }
+      return value;
+    }));
+    const worksheet=XLSX.utils.aoa_to_sheet([header,...data]);
+    worksheet["!cols"]=header.map((name,index)=>({wch:Math.min(30,Math.max(12,String(name).length+4))}));
+    const workbook=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook,worksheet,"UNPLAN GRID");
+    const now=new Date();
+    const dateText=now.getFullYear()+String(now.getMonth()+1).padStart(2,"0")+String(now.getDate()).padStart(2,"0");
+    XLSX.writeFile(workbook,"UNPLAN_GRID_"+(factoryText||"ALL")+"_"+dateText+".xlsx");
+  });
   document.getElementById("btnSearch").addEventListener("click",loadRows);
   groupEl.addEventListener("change",loadRows);
   document.getElementById("filterUnplannedOnly").addEventListener("change",renderRows);

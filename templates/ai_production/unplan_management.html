@@ -72,7 +72,7 @@
       <thead><tr>
         <th class="d-none">ID</th><th>工廠</th><th>同款</th><th>款號</th><th>客戶</th><th>BUY</th><th>季別</th>
         <th>交期年月</th><th>最新交期</th><th>件數</th><th>未排件數</th><th>小排已排</th>
-        <th>標准到廠期</th><th>最新FCS已排數量</th><th>最新FCS未排件數</th><th>已排班組</th><th>最新指定GROUP</th><th>系列</th>
+        <th>標准到廠期</th><th class="d-none">最新FCS已排數量</th><th class="d-none">最新FCS未排件數</th><th>已排班組</th><th>最新指定GROUP</th><th>系列</th>
         <th>MPO</th><th>下單日</th><th class="d-none">FCS已排數量</th><th class="d-none">FCS未排件數</th>
         <th class="d-none">FCS已排班組</th>
         <th>未排FOB</th><th>訂單FOB</th><th>FOBUNIT</th>
@@ -106,7 +106,7 @@
     "latest_fcs_group_text","MaterialPO_date","mpo_text","buy_date",
     "fcs_planqty_int","fcs_unplanqty_int","fcs_group_text","upplanamt_float","fobamt_float","fob_float"
   ];
-  const hiddenColumns=new Set([0,20,21,22]);
+  const hiddenColumns=new Set([0,13,14,20,21,22]);
   const numericColumns=new Set([0,9,10,11,13,14,20,21,23,24,25]);
 
   function cell(row,value,className){

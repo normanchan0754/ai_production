@@ -463,6 +463,9 @@ def update_datebase(request, catalog, mytable, para2, para3, para4, progress=Non
         # 排除參數2的BUY,UNP
         data = data[data['buy_text'] != para2]
 
+        data['buy_date'] = pd.to_datetime(data['buy_date'], errors='coerce')
+        data['mpo_text'] = (
+                data['style_text'].fillna('') +'_'+ data['buy_date'].dt.strftime('%Y%m%d').fillna(''))
         # 判斷是否存在filediff
         customlist = data.drop_duplicates(subset=['customer_text', ], keep='last')
         for id, row in customlist.iterrows():

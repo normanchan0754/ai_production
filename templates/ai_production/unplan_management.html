@@ -1,6 +1,16 @@
 {% extends "ai_production/base.html" %}
 {% block title %}UNPLAN MANAGEMENT | AI PRODUCTION{% endblock %}
 {% block breadcrumb %}UNPLAN MANAGEMENT{% endblock %}
+{% block extra_css %}
+<style>
+  .unplan-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+  .unplan-summary-kpi { background: #fff; border: 1px solid #e5eaf0; border-radius: 10px; padding: 10px; height: 100%; min-width: 0; }
+  .unplan-summary-kpi .summary-label { color: #64748b; font-size: 11px; white-space: nowrap; }
+  .unplan-summary-kpi .summary-value { color: #183653; font-size: clamp(15px, 1.35vw, 22px); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  @media(max-width: 767.98px) { .unplan-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+{% endblock %}
+
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
   <div>
@@ -58,6 +68,24 @@
         <input class="form-check-input" type="checkbox" role="switch" id="filterUnplannedOnly">
         <label class="form-check-label" for="filterUnplannedOnly">最新FCS未排數 > 0</label>
       </div>
+    </div>
+  </div>
+</div>
+
+<div class="ap-card p-4 mb-3">
+  <div class="fw-bold text-body mb-2">UNPLAN SUMMARY</div>
+  <div class="unplan-summary-grid mb-2">
+    <div class="unplan-summary-kpi">
+      <div class="summary-label">總件數</div>
+      <div class="summary-value" id="summaryTotalQty">0</div>
+    </div>
+    <div class="unplan-summary-kpi">
+      <div class="summary-label">最新 FCS 已排</div>
+      <div class="summary-value" id="summaryFcsPlanned">0</div>
+    </div>
+    <div class="unplan-summary-kpi">
+      <div class="summary-label">最新 FCS 未排</div>
+      <div class="summary-value" id="summaryFcsUnplanned">0</div>
     </div>
   </div>
 </div>
@@ -122,12 +150,20 @@
     if(!Number.isFinite(number))return String(value);
     return new Intl.NumberFormat("en-US",{maximumFractionDigits:0}).format(Math.round(number));
   }
+  function updateSummary(rows){
+    const sum=(key)=>rows.reduce((total,item)=>total+(Number(item[key])||0),0);
+    const format=(value)=>new Intl.NumberFormat("en-US",{maximumFractionDigits:0}).format(Math.round(value));
+    document.getElementById("summaryTotalQty").textContent=format(sum("unplanqty_int"));
+    document.getElementById("summaryFcsPlanned").textContent=format(sum("latest_fcs_planqty_int"));
+    document.getElementById("summaryFcsUnplanned").textContent=format(sum("latest_fcs_unplanqty_int"));
+  }
   function renderRows(){
     rowsEl.replaceChildren();
     const visibleRows=document.getElementById("filterUnplannedOnly").checked
       ? cachedRows.filter(item=>Number(item.latest_fcs_unplanqty_int??0)>0)
       : cachedRows;
     infoEl.textContent="顯示 "+visibleRows.length.toLocaleString()+" / "+cachedRows.length.toLocaleString()+" 筆";
+    updateSummary(visibleRows);
     if(!visibleRows.length){
       const tr=document.createElement("tr"),td=cell(tr,"沒有符合條件的 PO UNPLAN DATA。");
       td.colSpan=26;td.className="text-center text-secondary py-4";rowsEl.appendChild(tr);return;

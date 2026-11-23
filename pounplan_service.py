@@ -156,9 +156,12 @@ def update_pounplan_from_aps_file(aps_file):
         df_erp_style_fty,
     )
 
+
     if df_polist is None:
         raise ValidationError("pygen_unplan 沒有回傳訂單資料。")
+
     df_polist = df_polist.copy()
+
     if "工廠" not in df_polist.columns:
         raise ValidationError("pygen_unplan 回傳資料缺少「工廠」欄位。")
 

@@ -87,7 +87,7 @@ def unplan_management_rows_api(request):
         row["latest_fcs_unplanqty_int"] = (
             unplan_qty_by_mpo.get(mpo, 0) - latest_fcs_qty
         )
-        row["latest_fcs_group_text"] = "/".join(
+        row["latest_fcs_group_text"] = ", ".join(
             sorted(fcs_groups_by_mpo.get(mpo, set()))
         )
     date_fields = {"pocrd_date", "Material_date", "buy_date"}

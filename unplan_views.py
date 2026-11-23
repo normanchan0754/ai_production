@@ -54,10 +54,10 @@ def unplan_management_rows_api(request):
     ]
     rows = list(qs.values(*fields)[:5000])
 
-    # 每次開啟／重新載入時，直接按目前 FCS_DAILY 資料計算，不寫回 POUNPLAN。
+    # 最新 FCS 數量仍按目前 FCS_DAILY 計算；最新指定 GROUP 則讀取目前的 ProductionLineStyle。
     unplan_qty_by_mpo = {}
     fcs_qty_by_mpo = {}
-    fcs_groups_by_mpo = {}
+    latest_style_groups_by_similar = {}
     if factory:
         all_unplan = POUNPLAN.objects.filter(fty_text=factory)
         unplan_qty_by_mpo = {
@@ -74,21 +74,37 @@ def unplan_management_rows_api(request):
             ).exclude(group_text__icontains="unplan")
             for item in fcs_queryset.values("mpo_text").annotate(total=Sum("qty_int")):
                 fcs_qty_by_mpo[item["mpo_text"]] = item["total"] or 0
-            for item in fcs_queryset.values_list("mpo_text", "group_text").distinct():
-                mpo, group_name = item
-                group_name = (group_name or "").strip()
-                if group_name:
-                    fcs_groups_by_mpo.setdefault(mpo, set()).add(group_name)
+
+        similar_list = list({
+            (row["Similar_text"] or "").strip()
+            for row in rows
+            if (row["Similar_text"] or "").strip()
+        })
+        if similar_list:
+            ProductionLineStyle = apps.get_model("ai_production", "ProductionLineStyle")
+            style_line_rows = ProductionLineStyle.objects.filter(
+                fty_text=factory,
+                Similar_text__in=similar_list,
+            ).exclude(line_name__isnull=True).exclude(line_name="").order_by(
+                "LINE_PRIORITY", "line_name", "id"
+            ).values_list("Similar_text", "line_name")
+            for similar, line_name in style_line_rows:
+                name = (line_name or "").strip()
+                if name:
+                    latest_style_groups_by_similar.setdefault(similar, [])
+                    if name not in latest_style_groups_by_similar[similar]:
+                        latest_style_groups_by_similar[similar].append(name)
 
     for row in rows:
         mpo = row["mpo_text"]
+        similar = (row["Similar_text"] or "").strip()
         latest_fcs_qty = fcs_qty_by_mpo.get(mpo, 0)
         row["latest_fcs_planqty_int"] = latest_fcs_qty
         row["latest_fcs_unplanqty_int"] = (
             unplan_qty_by_mpo.get(mpo, 0) - latest_fcs_qty
         )
         row["latest_fcs_group_text"] = ", ".join(
-            sorted(fcs_groups_by_mpo.get(mpo, set()))
+            latest_style_groups_by_similar.get(similar, [])
         )
     date_fields = {"pocrd_date", "Material_date", "buy_date"}
     for row in rows:

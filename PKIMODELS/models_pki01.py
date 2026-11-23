@@ -3787,6 +3787,7 @@ class PolistManager(models.Manager):
             'crd_date',
             'buy_date',
             'planfty_text',
+            'mpo_text',
         ]]
         df.rename(columns=
         {
@@ -3799,6 +3800,7 @@ class PolistManager(models.Manager):
             'poqty_int': '件數',
             'buy_date': '下單日',
             'planfty_text': '調控分廠',
+            'mpo_text': 'MPO',
         }, inplace=True)
 
         return df

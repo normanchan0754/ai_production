@@ -56,7 +56,7 @@
       <label class="form-label d-block">SWITCH</label>
       <div class="form-check form-switch mb-2">
         <input class="form-check-input" type="checkbox" role="switch" id="filterUnplannedOnly">
-        <label class="form-check-label" for="filterUnplannedOnly">未排</label>
+        <label class="form-check-label" for="filterUnplannedOnly">最新FCS未排數 > 0</label>
       </div>
     </div>
   </div>
@@ -124,7 +124,7 @@
   function renderRows(){
     rowsEl.replaceChildren();
     const visibleRows=document.getElementById("filterUnplannedOnly").checked
-      ? cachedRows.filter(item=>Number(item.planqty_int??0)<=0)
+      ? cachedRows.filter(item=>Number(item.latest_fcs_unplanqty_int??0)>0)
       : cachedRows;
     infoEl.textContent="顯示 "+visibleRows.length.toLocaleString()+" / "+cachedRows.length.toLocaleString()+" 筆";
     if(!visibleRows.length){

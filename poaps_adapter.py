@@ -295,6 +295,14 @@ class POAPSAdapter:
         pocrd_last_date = self.aps_file.pocrd_last_date or end_date
         buydate_last_date = self.aps_file.buydate_last_date or end_date
 
+        print(
+            "[APS DATE CONFIG]",
+            f"planend_date={end_date}",
+            f"pocrd_last_date={pocrd_last_date}",
+            f"buydate_last_date={buydate_last_date}",
+            sep="\\n",
+        )
+
         return {
             "ORDERS": self.build_orders(),
             "LINES": self.build_lines(),

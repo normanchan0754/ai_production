@@ -2,12 +2,14 @@ from django.apps import apps
 from django.core.management.base import BaseCommand
 from django.db import connection
 from django.db.models import NOT_PROVIDED
+import re
 
 
 def _norm_type(value):
     """Normalize common MySQL type spellings without hiding size differences."""
     value = str(value or "").lower().strip()
     value = value.replace(" integer", " int")
+    value = re.sub(r"\\b(smallint|mediumint|int|bigint)\\(\\d+\\)", r"\\1", value)
     value = " ".join(value.split())
     return value
 
@@ -170,13 +172,16 @@ class Command(BaseCommand):
                 # Only db_default creates a database-level default.
                 db_default = getattr(field, "db_default", None)
                 if db_default is not None and db_default is not NOT_PROVIDED:
-                    expected_default = str(db_default)
-                    actual_default = actual.get("default")
-                    if actual_default is not None and expected_default != str(actual_default):
-                        problems.append((
-                            "DEFAULT REVIEW",
-                            [f"{column}: Django db_default={expected_default}; DB default={actual_default}"],
-                        ))
+                    # Value(...) can be compared directly. SQL expressions are
+                    # backend-rendered and are deliberately left for manual review.
+                    if hasattr(db_default, "value"):
+                        expected_default = db_default.value
+                        actual_default = actual.get("default")
+                        if str(expected_default) != str(actual_default):
+                            problems.append((
+                                "DEFAULT MISMATCH",
+                                [f"{column}: Django db_default={expected_default!r}; DB default={actual_default!r}"],
+                            ))
 
             # Primary-key comparison.
             actual_pk = set()

@@ -172,11 +172,16 @@
     });
     const fcsRows=Array.from(uniqueOrderRows.values());
     const sumFcs=(key)=>fcsRows.reduce((total,item)=>total+(Number(item[key])||0),0);
+    const unplanFob=fcsRows.reduce((total,item)=>{
+      const unplannedQty=Number(item.latest_fcs_unplanqty_int)||0;
+      const fobUnit=Number(item.fob_float)||0;
+      return total+unplannedQty*fobUnit;
+    },0);
     const format=(value)=>new Intl.NumberFormat("en-US",{maximumFractionDigits:0}).format(Math.round(value));
     document.getElementById("summaryTotalQty").textContent=format(sum("unplanqty_int"));
     document.getElementById("summaryFcsPlanned").textContent=format(sumFcs("latest_fcs_planqty_int"));
     document.getElementById("summaryFcsUnplanned").textContent=format(sumFcs("latest_fcs_unplanqty_int"));
-    document.getElementById("summaryUnplanFob").textContent=format(sum("upplanamt_float"));
+    document.getElementById("summaryUnplanFob").textContent=format(unplanFob);
   }
   function renderRows(){
     rowsEl.replaceChildren();

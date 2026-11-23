@@ -162,12 +162,15 @@
   }
   function updateSummary(rows){
     const sum=(key)=>rows.reduce((total,item)=>total+(Number(item[key])||0),0);
-    const uniqueMpoRows=new Map();
+    const uniqueOrderRows=new Map();
     rows.forEach(item=>{
-      const mpo=String(item.mpo_text||"").trim();
-      if(mpo&&!uniqueMpoRows.has(mpo))uniqueMpoRows.set(mpo,item);
+      const due=String(item.pocrd_date||"").replaceAll("-","").slice(0,8);
+      const orderKey=[
+        item.fty_text,item.mpo_text,due,item.style_text,item.season_text,item.buy_text
+      ].map(value=>String(value??"").trim()).join("|");
+      if(!uniqueOrderRows.has(orderKey))uniqueOrderRows.set(orderKey,item);
     });
-    const fcsRows=Array.from(uniqueMpoRows.values());
+    const fcsRows=Array.from(uniqueOrderRows.values());
     const sumFcs=(key)=>fcsRows.reduce((total,item)=>total+(Number(item[key])||0),0);
     const format=(value)=>new Intl.NumberFormat("en-US",{maximumFractionDigits:0}).format(Math.round(value));
     document.getElementById("summaryTotalQty").textContent=format(sum("unplanqty_int"));

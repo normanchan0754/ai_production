@@ -294,7 +294,7 @@ def replan_style(*, aps_file, similar, groups, settings):
                         prod_date=prod_date,
                         mpo_text=mpo_text,
                         sequence=runner._int_value(row.get("_allocation_seq", index + 1)),
-                        order_id=str(runner._value(row.get("order_id"), "") or "")[:50],
+                        order_id=str(runner._value(row.get("order_id"), "") or ""),
                         qty_int=runner._float_value(row["quantity"]),
                         dailyqty_int=runner._float_value(row.get("目標數", 0)),
                         aps_qty_int=runner._int_value(row.get("已排數量")),

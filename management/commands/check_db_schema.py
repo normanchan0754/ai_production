@@ -6,12 +6,24 @@ import re
 
 
 def _norm_type(value):
-    """Normalize common MySQL type spellings without hiding size differences."""
+    """Normalize equivalent MySQL type spellings while preserving real differences."""
     value = str(value or "").lower().strip()
-    value = value.replace(" integer", " int")
-    value = re.sub(r"\b(smallint|mediumint|int|bigint)\(\d+\)", r"\1", value)
-    value = " ".join(value.split())
-    return value
+    value = re.sub(r"\\b(smallint|mediumint|int|bigint)\\(\\d+\\)", r"\\1", value)
+    value = re.sub(r"\\binteger\\b", "int", value)
+    value = re.sub(r"\\bnumeric\\b", "decimal", value)
+    value = re.sub(r"\\bdouble precision\\b", "double", value)
+    value = re.sub(r"\\bbool(?:ean)?\\b", "tinyint(1)", value)
+    # AUTO_INCREMENT is a column attribute, not part of its SQL data type.
+    value = re.sub(r"\\s+auto_increment\\b", "", value)
+    return " ".join(value.split())
+
+
+def _expects_auto_increment(field):
+    """Whether Django expects this field to be backed by AUTO_INCREMENT."""
+    return (
+        field.primary_key
+        and field.get_internal_type() in {"AutoField", "BigAutoField", "SmallAutoField"}
+    )
 
 
 def _index_signatures(constraints):
@@ -155,12 +167,22 @@ class Command(BaseCommand):
 
                 if expected_type and connection.vendor == "mysql":
                     actual_type = actual["type"]
-                    # MySQL may report integer display attributes differently;
-                    # compare normalized SQL declarations otherwise.
                     if expected_type != actual_type:
                         problems.append((
                             "TYPE MISMATCH",
                             [f"{column}: Django={expected_type}; DB={actual_type}"],
+                        ))
+
+                    expected_auto_increment = _expects_auto_increment(field)
+                    actual_auto_increment = "auto_increment" in actual["extra"]
+                    if expected_auto_increment != actual_auto_increment:
+                        problems.append((
+                            "AUTO_INCREMENT MISMATCH",
+                            [
+                                f"{column}: Django expects AUTO_INCREMENT="
+                                f"{expected_auto_increment}; DB="
+                                f"{actual_auto_increment}"
+                            ],
                         ))
 
                 if bool(field.null) != bool(actual["null"]):
@@ -231,7 +253,9 @@ class Command(BaseCommand):
             for field in meta.local_fields:
                 if not field.column:
                     continue
-                if field.db_index or field.unique:
+                # A primary key is checked separately and must not be
+                # expected again as an ordinary unique/index entry.
+                if not field.primary_key and (field.db_index or field.unique):
                     expected_indexes.add(((field.column,), bool(field.unique), False))
 
             for fields in meta.unique_together:

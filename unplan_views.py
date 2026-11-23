@@ -79,26 +79,58 @@ def unplan_management_rows_api(request):
     for row in rows:
         row["style_photo_url"] = style_photo_by_style.get((row["style_text"] or "").strip(), "")
 
-    # 最新 FCS 數量仍按目前 FCS_DAILY 計算；最新指定 GROUP 則讀取目前的 ProductionLineStyle。
-    unplan_qty_by_mpo = {}
-    fcs_qty_by_mpo = {}
+    # 最新 FCS 數量按 POAPS 完整訂單 KEY 統計；舊 FCS 若 order_id 空白，
+    # 使用 Fcs_Dialy 已保存的訂單欄位重建相同 KEY。
+    def build_order_key(item):
+        due_date = item.get("pocrd_date")
+        if hasattr(due_date, "strftime"):
+            due_key = due_date.strftime("%Y%m%d")
+        else:
+            due_key = str(due_date or "").replace("-", "")[:8]
+        values = [
+            item.get("fty_text"),
+            item.get("mpo_text"),
+            due_key,
+            item.get("style_text"),
+            item.get("season_text"),
+            item.get("buy_text"),
+        ]
+        return "|".join(str(value or "").strip() for value in values)
+
+    unplan_qty_by_order = {}
+    fcs_qty_by_order = {}
     latest_style_groups_by_similar = {}
     if factory:
-        all_unplan = POUNPLAN.objects.filter(fty_text=factory)
-        unplan_qty_by_mpo = {
-            item["mpo_text"]: item["total"] or 0
-            for item in all_unplan.values("mpo_text").annotate(total=Sum("unplanqty_int"))
-        }
-        mpo_list = list(unplan_qty_by_mpo)
+        all_unplan = POUNPLAN.objects.filter(fty_text=factory).values(
+            "fty_text", "mpo_text", "pocrd_date", "style_text", "season_text",
+            "buy_text", "unplanqty_int",
+        )
+        for item in all_unplan:
+            order_key = build_order_key(item)
+            unplan_qty_by_order[order_key] = (
+                unplan_qty_by_order.get(order_key, 0) + (item["unplanqty_int"] or 0)
+            )
+
+        mpo_list = list({
+            item["mpo_text"] for item in unplan_qty_by_order
+        })
         if mpo_list:
             Fcs_Dialy = apps.get_model("pki", "Fcs_Dialy")
             fcs_queryset = Fcs_Dialy.objects.filter(
                 fty_text=factory,
                 mpo_text__in=mpo_list,
                 prod_date__isnull=False,
-            ).exclude(group_text__icontains="unplan")
-            for item in fcs_queryset.values("mpo_text").annotate(total=Sum("qty_int")):
-                fcs_qty_by_mpo[item["mpo_text"]] = item["total"] or 0
+            ).exclude(group_text__icontains="unplan").values(
+                "fty_text", "mpo_text", "pocrd_date", "style_text",
+                "season_text", "buy_text", "order_id", "qty_int",
+            )
+            for item in fcs_queryset:
+                order_id = (item.get("order_id") or "").strip()
+                if not order_id:
+                    order_id = build_order_key(item)
+                fcs_qty_by_order[order_id] = (
+                    fcs_qty_by_order.get(order_id, 0) + (item["qty_int"] or 0)
+                )
 
         similar_list = list({
             (row["Similar_text"] or "").strip()
@@ -121,12 +153,12 @@ def unplan_management_rows_api(request):
                         latest_style_groups_by_similar[similar].append(name)
 
     for row in rows:
-        mpo = row["mpo_text"]
+        order_key = build_order_key(row)
         similar = (row["Similar_text"] or "").strip()
-        latest_fcs_qty = fcs_qty_by_mpo.get(mpo, 0)
+        latest_fcs_qty = fcs_qty_by_order.get(order_key, 0)
         row["latest_fcs_planqty_int"] = latest_fcs_qty
         row["latest_fcs_unplanqty_int"] = (
-            unplan_qty_by_mpo.get(mpo, 0) - latest_fcs_qty
+            unplan_qty_by_order.get(order_key, 0) - latest_fcs_qty
         )
         row["latest_fcs_group_text"] = ", ".join(
             latest_style_groups_by_similar.get(similar, [])

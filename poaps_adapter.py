@@ -142,10 +142,6 @@ class POAPSAdapter:
             + df["season_text"] + "|"
             + df["buy_text"].fillna("").astype(str).str.strip()
         )
-        if df["訂單號"].str.len().gt(50).any():
-            raise ValidationError(
-                "order_id 超過 Fcs_Dialy.order_id 的 50 字元限制。"
-            )
 
         df = df.rename(columns={
             "style_text": "款號",

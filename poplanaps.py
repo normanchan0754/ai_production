@@ -4474,6 +4474,12 @@ def _APS_impl(**kwargs):
 
     logger.info(f"預處理後 PO 數: {len(orders):,}")
 
+    if orders.empty:
+        raise ValueError(
+            "APS 預處理後沒有可排訂單：所有訂單均因最新交期或下單日缺失，"
+            "或超出日期限制而被過濾。請檢查 POUNPLAN 的 pocrd_date、buy_date。"
+        )
+
     # ============================================================
     # 10. 訂單總數
     # ============================================================
@@ -4588,6 +4594,13 @@ def _APS_impl(**kwargs):
                 orders['style'].fillna('').astype(str).str.strip(), ))
             orders = orders.loc[~orders['_season_style'].isin(fcs_season_styles)].copy()
             orders.drop(columns=['_season_style'], inplace=True)
+
+    if orders.empty:
+        raise ValueError(
+            "APS 經 FCSAPS 歷史資料過濾後沒有剩餘訂單："
+            "本次訂單的「季別 + 款號」可能全部已存在於 FCSAPS。"
+            "請檢查 FCSAPS 的 season_text、style_text 與本次訂單資料。"
+        )
 
     progress.info(f'開始分配訂單...............')
 

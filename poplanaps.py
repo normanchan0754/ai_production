@@ -4476,8 +4476,12 @@ def _APS_impl(**kwargs):
 
     if orders.empty:
         raise ValueError(
-            "APS 預處理後沒有可排訂單：所有訂單均因最新交期或下單日缺失，"
-            "或超出日期限制而被過濾。請檢查 POUNPLAN 的 pocrd_date、buy_date。"
+            "APS 日期篩選後沒有可排訂單。訂單必須同時具備最新交期"
+            "(pocrd_date)及下單日(buy_date)，並且符合以下日期上限："
+            f"最新交期 <= {pd.Timestamp(cfg.POCRD_LAST_DATE).strftime('%Y-%m-%d')}；"
+            f"下單日 <= {pd.Timestamp(cfg.BUYDATE_LAST_DATE).strftime('%Y-%m-%d')}。"
+            "請檢查 POUNPLAN 的 pocrd_date、buy_date，"
+            "以及 APS FILE 的 pocrd_last_date、buydate_last_date 設定。"
         )
 
     # ============================================================

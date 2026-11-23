@@ -54,6 +54,31 @@ def unplan_management_rows_api(request):
     ]
     rows = list(qs.values(*fields)[:5000])
 
+    # 依工廠 + 款號取得款式圖片，供 UNPLAN GRID 縮圖顯示。
+    style_photo_by_style = {}
+    if factory and rows:
+        Style_fty = apps.get_model("pki", "Style_fty")
+        style_names = list({(row["style_text"] or "").strip() for row in rows if row["style_text"]})
+        style_records = Style_fty.objects.filter(
+            factoryname_text__name=factory,
+            style_text__in=style_names,
+        ).exclude(photo__isnull=True).exclude(photo="").only(
+            "style_text", "photo", "id"
+        ).order_by("id")
+        for style_record in style_records:
+            style_name = (style_record.style_text or "").strip()
+            if style_name in style_photo_by_style:
+                continue
+            try:
+                photo_url = style_record.photo.url if style_record.photo else ""
+            except (ValueError, OSError):
+                photo_url = ""
+            if photo_url and not photo_url.endswith("/user.jpg"):
+                style_photo_by_style[style_name] = photo_url
+
+    for row in rows:
+        row["style_photo_url"] = style_photo_by_style.get((row["style_text"] or "").strip(), "")
+
     # 最新 FCS 數量仍按目前 FCS_DAILY 計算；最新指定 GROUP 則讀取目前的 ProductionLineStyle。
     unplan_qty_by_mpo = {}
     fcs_qty_by_mpo = {}

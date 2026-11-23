@@ -13,7 +13,7 @@ import pandas as pd
 import numpy as np
 import datetime
 from django.db.models import F, Q, Avg, OuterRef, Subquery, Sum, Max, Min, Value, Min, ExpressionWrapper, FloatField
-from django.db.models.functions import Round
+from django.db.models.functions import Round, NullIf
 # from dateutil.relativedelta import relativedeltashee
 from decimal import Decimal
 from django.shortcuts import render, redirect
@@ -1172,7 +1172,7 @@ class BUTTONACTION(models.Model):  # 用於後臺更新數據
                                        season_text__in=Subquery(Polist.objects.all().values('sea_text')), ).update(
                 fob_float=Subquery(
                     Polist.objects.filter(style_text=OuterRef('style_text'), sea_text=OuterRef('season_text')).values(
-                        'style_text', 'sea_text').annotate(FOB=Sum("amt_dec") / Sum("poqty_int")).values('FOB')))
+                        'style_text', 'sea_text').annotate(FOB=Sum("amt_dec") / NullIf(Sum("poqty_int"), 0)).values('FOB')))
             # 補新的款號
             # data_style = pd.DataFrame.from_records(
             #     Style_fty.objects.filter(season_text__in=self.param1.split(",")).values('season_text', 'style_text'))

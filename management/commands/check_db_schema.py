@@ -13,6 +13,10 @@ def _norm_type(value):
     value = re.sub(r"\bnumeric\b", "decimal", value)
     value = re.sub(r"\bdouble precision\b", "double", value)
     value = re.sub(r"\bbool(?:ean)?\b", "tinyint(1)", value)
+    # Normalize formatting differences inside parameterized types.
+    value = re.sub(r"\s*,\s*", ",", value)
+    value = re.sub(r"\(\s+", "(", value)
+    value = re.sub(r"\s+\)", ")", value)
     # AUTO_INCREMENT is a column attribute, not part of its SQL data type.
     value = re.sub(r"\s+auto_increment\b", "", value)
     return " ".join(value.split())

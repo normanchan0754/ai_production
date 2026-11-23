@@ -8,13 +8,13 @@ import re
 def _norm_type(value):
     """Normalize equivalent MySQL type spellings while preserving real differences."""
     value = str(value or "").lower().strip()
-    value = re.sub(r"\\b(smallint|mediumint|int|bigint)\\(\\d+\\)", r"\\1", value)
-    value = re.sub(r"\\binteger\\b", "int", value)
-    value = re.sub(r"\\bnumeric\\b", "decimal", value)
-    value = re.sub(r"\\bdouble precision\\b", "double", value)
-    value = re.sub(r"\\bbool(?:ean)?\\b", "tinyint(1)", value)
+    value = re.sub(r"\b(smallint|mediumint|int|bigint)\(\d+\)", r"\1", value)
+    value = re.sub(r"\binteger\b", "int", value)
+    value = re.sub(r"\bnumeric\b", "decimal", value)
+    value = re.sub(r"\bdouble precision\b", "double", value)
+    value = re.sub(r"\bbool(?:ean)?\b", "tinyint(1)", value)
     # AUTO_INCREMENT is a column attribute, not part of its SQL data type.
-    value = re.sub(r"\\s+auto_increment\\b", "", value)
+    value = re.sub(r"\s+auto_increment\b", "", value)
     return " ".join(value.split())
 
 

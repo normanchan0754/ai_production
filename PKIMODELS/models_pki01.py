@@ -466,6 +466,7 @@ def update_datebase(request, catalog, mytable, para2, para3, para4, progress=Non
         data['buy_date'] = pd.to_datetime(data['buy_date'], errors='coerce')
         data['mpo_text'] = (
                 data['style_text'].fillna('') +'_'+ data['buy_date'].dt.strftime('%Y%m%d').fillna(''))
+
         # 判斷是否存在filediff
         customlist = data.drop_duplicates(subset=['customer_text', ], keep='last')
         for id, row in customlist.iterrows():
@@ -473,6 +474,9 @@ def update_datebase(request, catalog, mytable, para2, para3, para4, progress=Non
             query = Polist.objects.filter(~Q(crd_date__year='2099'), ~Q(bulk_text='實際單'),
                                           Q(customer_text=row['customer_text']))
             query.delete()
+
+
+
         bulk_create_from_dataframe(data[(data['style_text'] != '')], Polist)
         Style_FOBIE.objects.filter(style_text__in=Subquery(Polist.objects.all().values('style_text')),
                                    season_text__in=Subquery(Polist.objects.all().values('sea_text')), ).update(
@@ -846,7 +850,11 @@ class BaseFile(models.Model):
 
             data = Polist_format(df, "")  # 預處理,已經將工廠改為本廠分配， 將款式類型用網站維護的資料
             data = data[data['buy_text'] != self.para2]
-            print('format excel ok')
+            data['buy_date'] = pd.to_datetime(data['buy_date'], errors='coerce')
+            data['mpo_text'] = (data['style_text'].fillna('') + '_' + data['buy_date'].dt.strftime(
+                '%Y%m%d').fillna(''))
+
+            print('format excel ok....')
             # 判斷是否存在filediff
             customlist = data.drop_duplicates(subset=['customer_text', ], keep='last')
             for id, row in customlist.iterrows():

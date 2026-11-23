@@ -111,9 +111,12 @@ def unplan_management_rows_api(request):
                 unplan_qty_by_order.get(order_key, 0) + (item["unplanqty_int"] or 0)
             )
 
-        mpo_list = list({
-            item["mpo_text"] for item in unplan_qty_by_order
-        })
+        mpo_list = list(
+            POUNPLAN.objects.filter(fty_text=factory)
+            .exclude(mpo_text="")
+            .values_list("mpo_text", flat=True)
+            .distinct()
+        )
         if mpo_list:
             Fcs_Dialy = apps.get_model("pki", "Fcs_Dialy")
             fcs_queryset = Fcs_Dialy.objects.filter(

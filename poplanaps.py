@@ -5089,6 +5089,14 @@ def _APS_impl(**kwargs):
         ).drop(columns=["_final_sort_style"]).reset_index(drop=True)
 
     # ============================================================
+    # ------------------------------------------------------------
+    # 確保換款欄位存在；必須在 DataFrame 模式提前返回前完成。
+    # ------------------------------------------------------------
+    if 'is_switch_record' not in result_df.columns:
+        result_df['is_switch_record'] = False
+    if 'switch_type' not in result_df.columns:
+        result_df['switch_type'] = ''
+
     # Database DataFrame 模式：只返回 DAILY 排程結果
     # Sewing 與 Excel 輸出完全不參與此模式。
     # ============================================================
@@ -5116,13 +5124,6 @@ def _APS_impl(**kwargs):
         '配套期',
     ]
 
-    # ------------------------------------------------------------
-    # 確保換款欄位存在
-    # ------------------------------------------------------------
-    if 'is_switch_record' not in result_df.columns:
-        result_df['is_switch_record'] = False
-    if 'switch_type' not in result_df.columns:
-        result_df['switch_type'] = ''
 
     # ------------------------------------------------------------
     # 日期及分組欄位標準化

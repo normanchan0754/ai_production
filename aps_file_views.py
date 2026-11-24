@@ -598,8 +598,13 @@ def aps_file_update_capacities(request, pk):
             sheet.cell(row=2, column=17, value="GROUPS")
         actual_headers = [sheet.cell(row=2, column=index).value for index in range(1, len(expected_headers) + 1)]
         # Excel 標題可能帶有前後空格、BOM 或換行；清理後再比對，但仍嚴格要求欄位順序及名稱。
+        import unicodedata
         normalized_headers = [
-            str(value).replace("\\ufeff", "").strip() if value is not None else ""
+            unicodedata.normalize(
+                "NFKC",
+                str(value).replace("\ufeff", "").replace("\u200b", "").replace("\u2060", "")
+            ).replace("\r", " ").replace("\n", " ").strip()
+            if value is not None else ""
             for value in actual_headers
         ]
         if normalized_headers != expected_headers:

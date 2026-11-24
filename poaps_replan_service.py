@@ -178,6 +178,12 @@ def replan_style(*, aps_file, similar, groups, settings):
                 )
             )
             history_df = pd.DataFrame.from_records(history_rows)
+            if not history_df.empty:
+                # BLANK 是 APS 用來表示每日剩餘空閒產能的填充列，不是真正占用工時；
+                # REORDER 不可把舊 BLANK 的 hours_used 當成已使用產能。
+                history_df = history_df.loc[
+                    history_df["style_text"].fillna("").astype(str).str.strip().str.upper().ne("BLANK")
+                ].copy()
             if history_df.empty:
                 engine_kwargs["FCSAPS"] = pd.DataFrame()
             else:

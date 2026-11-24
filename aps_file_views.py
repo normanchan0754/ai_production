@@ -617,8 +617,15 @@ def aps_file_update_capacities(request, pk):
                 for index in range(1, len(expected_headers) + 1)
                 if normalized_headers[index - 1] != expected_headers[index - 1]
             ]
+            detail_text = "；".join(
+                f"第{item['column']}欄：預期「{item['expected']}」，實際「{item['actual']}」"
+                for item in differences
+            )
             return JsonResponse({
-                "error": "capacities 第二行欄位名稱仍與指定格式不一致，為避免寫錯欄位已停止更新。",
+                "error": (
+                    "capacities 第二行欄位名稱與指定格式不一致，已停止更新。"
+                    + (f" 詳情：{detail_text}" if detail_text else "")
+                ),
                 "header_differences": differences,
                 "actual_headers": actual_headers,
             }, status=400)

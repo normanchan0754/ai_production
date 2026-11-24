@@ -228,6 +228,8 @@ class POAPSRunner:
 
             # APS DAILY quantity 及目標數均保留原始小數。
             quantity = self._float_value(row["quantity"])
+            fob_unit = self._float_value(row.get("FOBUNIT"))
+            target_fob = quantity * fob_unit
             daily_target_qty = self._float_value(row.get("目標數", 0))
             sequence = self._int_value(
                 row.get("_allocation_seq", index + 1)
@@ -267,9 +269,8 @@ class POAPSRunner:
                     self._value(row.get("預計到廠期"), "") or ""
                 )[:50],
                 unplanned_fob=self._nullable_float_value(row.get("未排FOB")),
-                # 暫時只寫入統一保留欄位；舊欄位 order_fob、fob_unit 暫不寫值，
-                # 待完成報表與 SEWING 核對後再決定是否刪除。
-                fob_float=self._float_value(row.get("FOBUNIT")),
+                target_fob=target_fob,
+                fob_float=fob_unit,
                 fobamt_float=self._float_value(row.get("訂單FOB")),
                 crd_month=crd_month,
                 hours_used=self._float_value(row.get("hours_used")),

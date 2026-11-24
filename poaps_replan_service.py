@@ -158,20 +158,23 @@ def replan_style(*, aps_file, similar, groups, settings):
             engine_kwargs["LINES_PRIORITY"] = line_select
             engine_kwargs["OPTIMIZE"] = 0
 
-            # 只把已 LOCK 的實際生產列作為 NEW / CO 歷史。
-            # FCSAPS 同時會累加 hours_used 作為已佔產能，因此歷史列的
-            # hours_used 必須設為 0，避免把 LOCK 工時再次佔用。
+            # 載入所選 LINE GROUP 目前仍有效的排程，作為每日產能占用及款式歷史。
+            # 本次目標同款的未 LOCK 列會被重新計算，不能再當作既有占用；
+            # 但其他款式（不論 LOCK 與否）及本次同款已 LOCK 列都必須保留。
             history_rows = list(
                 FcsDaily.objects.filter(
                     fty_text=factory,
                     group_text__in=groups,
-                    locked_bool=True,
-                    qty_int__gt=0,
+                    prod_date__isnull=False,
+                ).exclude(
+                    Similar_text=similar,
+                    locked_bool=False,
                 ).order_by(
                     "group_text", "prod_date", "sequence", "id"
                 ).values(
                     "group_text", "prod_date", "sequence",
-                    "style_text", "order_id", "qty_int", "switch_time",
+                    "style_text", "order_id", "qty_int",
+                    "hours_used", "switch_time",
                 )
             )
             history_df = pd.DataFrame.from_records(history_rows)
@@ -181,17 +184,14 @@ def replan_style(*, aps_file, similar, groups, settings):
                 history_df["switch_time"] = pd.to_numeric(
                     history_df["switch_time"], errors="coerce"
                 ).fillna(0)
-                # 換款紀錄本身不代表已生產，不可加入歷史款式。
-                history_df = history_df.loc[
-                    history_df["switch_time"].le(1e-9)
-                    & history_df["style_text"].fillna("").astype(str).str.strip().ne("")
-                    & ~history_df["style_text"].fillna("").astype(str).str.strip().str.upper().isin(
-                        {"BLANK", "UNPLAN"}
-                    )
-                ].copy()
+                history_df["hours_used"] = pd.to_numeric(
+                    history_df["hours_used"], errors="coerce"
+                ).fillna(0)
+                history_df["qty_int"] = pd.to_numeric(
+                    history_df["qty_int"], errors="coerce"
+                ).fillna(0)
                 engine_kwargs["FCSAPS"] = pd.DataFrame({
-                    # REPLAN 的 FCSAPS 只供 NEW / CO 歷史初始化。
-                    # 空白 season_text 避免引擎把已有 LOCK 的 season/style
+                    # 空白 season_text 避免引擎把已存在的 season/style
                     # 當成整季已排完，進而錯誤剔除本次仍需重排的訂單。
                     "season_text": "",
                     "line_name": history_df["group_text"],
@@ -200,13 +200,13 @@ def replan_style(*, aps_file, similar, groups, settings):
                     "style_text": history_df["style_text"],
                     "order_id": history_df["order_id"],
                     "qty_int": history_df["qty_int"],
+                    # FCSAPS 同時用於每日工時占用與 NEW / CO 款式歷史。
+                    # 必須保留生產及換款的實際工時，避免重排其他款時重複使用產能。
+                    "hours_used": history_df["hours_used"],
+                    "switch_time": history_df["switch_time"],
                     # poplanaps 的 FCSAPS 輸出合併還會讀取這兩個日期欄位。
-                    # 歷史列只用於 NEW / CO 判斷，並不作為本次新排產資料。
                     "latest_crd_date": pd.NaT,
                     "standard_arrival_date": pd.NaT,
-                    # FCSAPS 用此欄累加產線已佔工時；歷史只供 NEW / CO 判斷。
-                    "hours_used": 0.0,
-                    "switch_time": 0.0,
                 })
 
             engine_kwargs["RETURN_DATAFRAME"] = True

@@ -99,6 +99,7 @@ def unplan_management_rows_api(request):
 
     unplan_qty_by_order = {}
     fcs_qty_by_order = {}
+    fcs_groups_by_order = {}
     latest_style_groups_by_similar = {}
     if factory:
         all_unplan = POUNPLAN.objects.filter(fty_text=factory).values(
@@ -125,7 +126,7 @@ def unplan_management_rows_api(request):
                 prod_date__isnull=False,
             ).exclude(group_text__icontains="unplan").values(
                 "fty_text", "mpo_text", "pocrd_date", "style_text",
-                "season_text", "buy_text", "order_id", "qty_int",
+                "season_text", "buy_text", "order_id", "qty_int", "group_text",
             )
             for item in fcs_queryset:
                 order_id = (item.get("order_id") or "").strip()
@@ -134,6 +135,9 @@ def unplan_management_rows_api(request):
                 fcs_qty_by_order[order_id] = (
                     fcs_qty_by_order.get(order_id, 0) + (item["qty_int"] or 0)
                 )
+                group_name = (item.get("group_text") or "").strip()
+                if group_name:
+                    fcs_groups_by_order.setdefault(order_id, set()).add(group_name)
 
         similar_list = list({
             (row["Similar_text"] or "").strip()
@@ -162,6 +166,9 @@ def unplan_management_rows_api(request):
         row["latest_fcs_planqty_int"] = latest_fcs_qty
         row["latest_fcs_unplanqty_int"] = (
             unplan_qty_by_order.get(order_key, 0) - latest_fcs_qty
+        )
+        row["fcs_scheduled_group_text"] = ", ".join(
+            sorted(fcs_groups_by_order.get(order_key, set()), key=str.casefold)
         )
         row["latest_fcs_group_text"] = ", ".join(
             latest_style_groups_by_similar.get(similar, [])

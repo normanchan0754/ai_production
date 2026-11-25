@@ -259,6 +259,7 @@
     }
     const months=items.slice().sort((a,b)=>String(a.month).localeCompare(String(b.month)));
     const rows=[
+      {label:"車工人數",key:"sewing_workers"},
       {label:"每月可用工時",key:"available_hours"},
       {label:"每月已排工時",key:"planned_hours"},
       {label:"每月剩餘工時",key:"remaining_hours"},

@@ -32,7 +32,7 @@ class AppConfig:
     IS_ASCENDING: bool = True  # 全局預設：產線日期安排方向（True 正序，False 倒序）
     HOURS_PER_DAY: float = 9.0
     MATERIAL_PRIORITY: int = 1  # 按物料還是按貨期
-    LINES_PRIORITY: int = 1  # 程式內部設定：1 按產線優先級選線；0 按最早可安排日期選線（非 Excel 欄位）
+    LINES_PRIORITY: int = 1  # 相容舊設定；一般款式固定按 LINE_PRIORITY 選線
     MAX_BATCH_SIZE: int = 500
     POCRD_LAST_DATE: pd.Timestamp = pd.to_datetime('2099-12-31')
     BUYDATE_LAST_DATE: pd.Timestamp = pd.to_datetime('2099-12-31')
@@ -330,8 +330,8 @@ def calculate_line_score_vectorized(
                 material_start
             )
 
-        # LINES_PRIORITY 開啟時，先用實際分配邏輯確認產能，
-        # 只有可安排出正數產量的產線才排在前面，再按 LINE_PRIORITY 選線。
+        # IS_CAPACITY=TRUE 時，先確認各產線真正可開始生產的日期；
+        # IS_CAPACITY=FALSE 時，固定按 LINE_PRIORITY（款序優先）選線。
         capacity_priority = available_lines[0].get(
             "IS_CAPACITY_PRIORITY",
             cfg.LINES_PRIORITY

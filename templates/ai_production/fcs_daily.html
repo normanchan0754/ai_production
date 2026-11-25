@@ -475,8 +475,7 @@
       document.getElementById("unplanKpiPO").textContent=formatUnplanNumber(summary.po_qty);
       document.getElementById("unplanKpiFCS").textContent=formatUnplanNumber(summary.fcs_qty);
       document.getElementById("unplanKpiQty").textContent=formatUnplanNumber(summary.unplan_qty);
-      document.getElementById("unplanKpiFOB").textContent=
-        Number(summary.unplan_fob||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+      document.getElementById("unplanKpiFOB").textContent=formatUnplanNumber(summary.unplan_fob);
 
       unplanRows=data.rows||[];
       body.replaceChildren();
@@ -497,8 +496,8 @@
             item.buy_text,item.season_text,item.pocrd_date,item.mpo_text,
             formatUnplanNumber(item.po_qty),formatUnplanNumber(item.fcs_qty),
             formatUnplanNumber(item.unplan_qty),
-            Number(item.fob_unit||0).toFixed(2),
-            Number(item.unplan_fob||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}),
+            formatUnplanNumber(item.fob_unit),
+            formatUnplanNumber(item.unplan_fob),
             item.fcs_group_text
           ];
           values.forEach((value,index)=>{

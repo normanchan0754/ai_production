@@ -83,12 +83,6 @@
         <label class="form-check-label text-nowrap" for="lockedOnly">ONLY LOCK</label>
       </div>
     </div>
-    <div style="flex:0 0 10%;">
-      <div class="form-check form-switch mb-2">
-        <input class="form-check-input" type="checkbox" role="switch" id="onlyOrder" checked>
-        <label class="form-check-label text-nowrap" for="onlyOrder">ONLY PO</label>
-      </div>
-    </div>
   </div>
 </div>
 
@@ -209,7 +203,6 @@
   const infoEl=document.getElementById("resultInfo");
   const limitEl=document.getElementById("limitInfo");
   const lockedOnly=document.getElementById("lockedOnly");
-  const onlyOrder=document.getElementById("onlyOrder");
   const dateFromEl=document.getElementById("dateFrom");
   const dateToEl=document.getElementById("dateTo");
   const excelFileNameEl=document.getElementById("excelFileName");
@@ -271,7 +264,7 @@
       {label:"每月剩餘工時",key:"remaining_hours"},
       {label:"排產數量",key:"qty"},
       {label:"排產金額",key:"amount"},
-      {label:"BLANK 時數",key:"blank_hours"}
+      {label:"排產時均",key:"average_per_hour"}
     ];
     const header=document.createElement("tr");
     cell(header,"月份");
@@ -293,8 +286,7 @@
   function renderRows(){
     rowsEl.replaceChildren();
     const visible=cachedRows.filter(x=>
-      (!lockedOnly.checked||x.locked_bool) &&
-      (!onlyOrder.checked||String(x.order_id??"").trim()!=="")
+      (!lockedOnly.checked||x.locked_bool)
     );
     if(!visible.length){
       const tr=document.createElement("tr"),td=cell(tr,"沒有符合條件的 FCS DAILY 記錄。");
@@ -339,7 +331,6 @@
       date_from:document.getElementById("dateFrom").value,
       date_to:document.getElementById("dateTo").value,
       locked_only:lockedOnly.checked?"1":"0",
-      only_order:onlyOrder.checked?"1":"0",
       aps_file_id:factoryEl.dataset.apsFileId||""
     });
     try{
@@ -448,7 +439,6 @@
   document.getElementById("btnSearch").addEventListener("click",loadRows);
   groupEl.addEventListener("change",loadRows);
   lockedOnly.addEventListener("change",loadRows);
-  onlyOrder.addEventListener("change",loadRows);
   document.getElementById("filterStyle").addEventListener("keydown",e=>{if(e.key==="Enter")loadRows();});
   document.getElementById("dateFrom").addEventListener("change",loadRows);
   document.getElementById("dateTo").addEventListener("change",loadRows);

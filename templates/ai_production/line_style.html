@@ -55,10 +55,10 @@
         <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="seasonSelectAll" checked><label class="form-check-label small" for="seasonSelectAll">全部季度</label></div><hr class="my-1">
         {% for value in seasons %}<div class="form-check"><input class="form-check-input season-option" type="checkbox" value="{{ value|escape }}" id="season_{{ forloop.counter }}"><label class="form-check-label small" for="season_{{ forloop.counter }}">{{ value }}</label></div>{% endfor %}
       </div></div></div>
+    <div class="col-6 col-md-2"><label class="form-label small mb-1">同款</label><input id="styleSearch" class="form-control form-control-sm" placeholder="搜尋同款"></div>
     <div class="col-6 col-md-2"><label class="form-label small mb-1">最早貨期月份</label><input id="filterCrdFrom" type="month" class="form-control form-control-sm" value="{{ crd_month_from }}"></div>
     <div class="col-6 col-md-2"><label class="form-label small mb-1">最晚貨期月份</label><input id="filterCrdTo" type="month" class="form-control form-control-sm" value="{{ crd_month_to }}"></div>
     <div class="col-6 col-md-2"><label class="form-label small mb-1">最晚下單月份</label><input id="filterBuyMonth" type="month" class="form-control form-control-sm" value="{{ buy_month }}"></div>
-    <div class="col-6 col-md-2"><input id="styleSearch" class="form-control form-control-sm" placeholder="搜尋 STYLE"></div>
   </div>
   <div class="d-flex justify-content-between align-items-center mb-2">
     <div class="d-flex align-items-center flex-wrap gap-2">

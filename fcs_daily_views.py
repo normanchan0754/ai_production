@@ -306,8 +306,8 @@ def fcs_unplan_report_api(request):
             "po_qty": po_qty,
             "fcs_qty": fcs_qty,
             "unplan_qty": unplan_qty,
-            "fob_unit": fob_unit,
-            "unplan_fob": round(unplan_fob, 2),
+            "fob_unit": round(fob_unit),
+            "unplan_fob": round(unplan_fob),
             "fcs_group_text": ", ".join(sorted(item["groups"], key=str.casefold)),
         })
 
@@ -316,7 +316,7 @@ def fcs_unplan_report_api(request):
         row["style_text"] or "",
         row["mpo_text"] or "",
     ))
-    summary["unplan_fob"] = round(summary["unplan_fob"], 2)
+    summary["unplan_fob"] = round(summary["unplan_fob"])
 
     return JsonResponse({
         "ok": True,

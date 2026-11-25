@@ -25,13 +25,8 @@
           </table>
         </div>
         <hr>
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-          <div class="small fw-semibold">本次排程設定</div>
-          <div id="lgmStyleFlags" class="d-flex align-items-center flex-wrap gap-3 small">
-            <span>IS_CAPACITY：<strong id="lgmIsCapacity">—</strong></span>
-            <span>IS_ASCENDING：<strong id="lgmIsAscending">—</strong></span>
-          </div>
-        </div>
+        <div class="small fw-semibold mb-2">本次排程設定</div>
+        <div id="lgmSchedulingRule" class="small text-primary mb-2"></div>
         <div class="row g-2 align-items-start">
           <div class="col-6 col-md-2"><label class="form-label small">工作時數</label><input id="lgmHours" type="number" min="1" step="0.5" class="form-control form-control-sm"></div>
           <div class="col-6 col-md-2"><label class="form-label small">上線前置天數</label><input id="lgmLead" type="number" min="0" class="form-control form-control-sm"></div>
@@ -62,7 +57,7 @@
 #lineGroupSharedModal .form-control-sm,#lineGroupSharedModal .form-select-sm{min-width:75px}
 #lineGroupSharedModal .lgm-line-check{margin-right:6px}
 #lineGroupSharedModal .lgm-drag-handle{cursor:grab;font-size:16px;line-height:1}
-#lineGroupSharedModal tr[draggable="true"]{cursor:default}
+#lineGroupSharedModal .lgm-drag-handle:active{cursor:grabbing}
 #lineGroupSharedModal #lgmFcsSummary{width:100%;overflow-x:auto}
 #lineGroupSharedModal .lgm-summary-item{flex:1 1 0;min-width:0}
 #lineGroupSharedModal .lgm-summary-label{font-size:.68rem;line-height:1.25}
@@ -97,7 +92,7 @@ document.addEventListener("DOMContentLoaded",function(){
   function selectedGroups(){return Array.from($("lgmLineRows").querySelectorAll(".lgm-check:checked")).map(x=>x.value);}
   function renderLines(){
     const chosen=new Set(selectedGroups());
-    $("lgmLineRows").innerHTML=lines.map(r=>'<tr data-id="'+r.id+'" draggable="true"><td class="text-nowrap"><div class="d-flex align-items-center gap-2"><span class="lgm-drag-handle text-secondary" title="拖曳排序">⠿</span><label class="form-check mb-0 text-nowrap"><input class="form-check-input lgm-check lgm-line-check" type="checkbox" value="'+esc(r.line_name)+'" '+(chosen.has(r.line_name)?"checked":"")+'> <span class="form-check-label">'+esc(r.line_name)+'</span></label></div></td><td><input class="form-control form-control-sm lgm-workers" type="number" min="0" value="'+r.workers+'"></td><td><input class="form-control form-control-sm lgm-date" type="date" value="'+esc(r.style_available_date)+'"></td><td><input class="form-control form-control-sm lgm-capacity" type="number" min="0" step="0.1" value="'+esc(r.capacity_per_hour)+'"></td><td class="text-end">'+r.capacity_per_day+'</td><td class="text-end">'+r.capacity_per_dayOT+'</td><td><input class="form-control form-control-sm lgm-ie" type="number" min="0" step="0.01" value="'+esc(r.ie_rate)+'"></td><td class="text-end">'+(r.capacity_per_hour||0)+'</td><td><input class="form-control form-control-sm lgm-switch" type="number" min="0" value="'+r.switch_time+'"></td><td class="text-center"><input class="form-check-input lgm-optimize" type="checkbox" '+(r.optimize?"checked":"")+'></td><td class="text-center"><button type="button" class="btn btn-outline-danger btn-sm lgm-delete-line" title="刪除產線" aria-label="刪除產線">×</button></td></tr>').join("")||'<tr><td colspan="11" class="text-center text-secondary">請選擇或新增 LINE GROUP</td></tr>';
+    $("lgmLineRows").innerHTML=lines.map(r=>'<tr data-id="'+r.id+'"><td class="text-nowrap"><div class="d-flex align-items-center gap-2"><span class="lgm-drag-handle text-secondary" draggable="true" title="拖曳排序">⠿</span><label class="form-check mb-0 text-nowrap"><input class="form-check-input lgm-check lgm-line-check" type="checkbox" value="'+esc(r.line_name)+'" '+(chosen.has(r.line_name)?"checked":"")+'> <span class="form-check-label">'+esc(r.line_name)+'</span></label></div></td><td><input class="form-control form-control-sm lgm-workers" type="number" min="0" value="'+r.workers+'"></td><td><input class="form-control form-control-sm lgm-date" type="date" value="'+esc(r.style_available_date)+'"></td><td><input class="form-control form-control-sm lgm-capacity" type="number" min="0" step="0.1" value="'+esc(r.capacity_per_hour)+'"></td><td class="text-end lgm-capacity-day">'+r.capacity_per_day+'</td><td class="text-end lgm-capacity-dayot">'+r.capacity_per_dayOT+'</td><td><input class="form-control form-control-sm lgm-ie" type="number" min="0" step="0.01" value="'+esc(r.ie_rate)+'"></td><td class="text-end">'+(r.capacity_per_hour||0)+'</td><td><input class="form-control form-control-sm lgm-switch" type="number" min="0" value="'+r.switch_time+'"></td><td class="text-center"><input class="form-check-input lgm-optimize" type="checkbox" '+(r.optimize?"checked":"")+'></td><td class="text-center"><button type="button" class="btn btn-outline-danger btn-sm lgm-delete-line" title="刪除產線" aria-label="刪除產線">×</button></td></tr>').join("")||'<tr><td colspan="11" class="text-center text-secondary">請選擇或新增 LINE GROUP</td></tr>';
   }
   function renderSummary(s){
     const number=value=>Number(value||0).toLocaleString("en-US",{maximumFractionDigits:2});
@@ -121,10 +116,13 @@ document.addEventListener("DOMContentLoaded",function(){
       api(urls.lines+"?"+p),api(urls.groups+"?"+p),api(urls.summary+"?"+p)
     ]);
     lines=lineData.rows||[];available=groupData.groups||[];
-    $("lgmIsCapacity").textContent=lineData.IS_CAPACITY_PRIORITY?"TRUE":"FALSE";
-    $("lgmIsAscending").textContent=lineData.IS_ASCENDING?"TRUE":"FALSE";
-    $("lgmIsCapacity").className=lineData.IS_CAPACITY_PRIORITY?"text-success":"text-secondary";
-    $("lgmIsAscending").className=lineData.IS_ASCENDING?"text-success":"text-secondary";
+    const isCapacity=!!lineData.IS_CAPACITY_PRIORITY;
+    const isAscending=!!lineData.IS_ASCENDING;
+    $("lgmSchedulingRule").textContent=!isCapacity?"":(
+      isAscending
+        ?"有產能先排，正序排生產日期，訂單按 CRD 正序"
+        :"有產能先排，正序排生產日期，訂單按 材料 正序"
+    );
     renderLines();renderSummary(summaryData.summary||{});$("lgmMessage").textContent="";
   }
   window.openSharedLineGroupModal=async function(opts){
@@ -184,6 +182,17 @@ document.addEventListener("DOMContentLoaded",function(){
       $("lgmMessage").textContent=payload.line_name+" 已即時保存";
     }catch(e){$("lgmMessage").textContent=e.message;}
   }
+  function updateCapacityDisplay(input){
+    const tr=input.closest("tr[data-id]");
+    if(!tr)return;
+    const hourly=Math.max(0,Number(input.value)||0);
+    // 與 ProductionLineStyle.save() 保持一致：8 小時及 9.5 小時，ROUND_HALF_UP。
+    tr.querySelector(".lgm-capacity-day").textContent=Math.floor(hourly*8+0.5);
+    tr.querySelector(".lgm-capacity-dayot").textContent=Math.floor(hourly*9.5+0.5);
+  }
+  $("lgmLineRows").addEventListener("input",e=>{
+    if(e.target.matches(".lgm-capacity"))updateCapacityDisplay(e.target);
+  });
   $("lgmLineRows").addEventListener("change",e=>{
     if(e.target.matches(".lgm-workers,.lgm-date,.lgm-capacity,.lgm-ie,.lgm-switch,.lgm-optimize")){
       saveLineRow(e.target.closest("tr[data-id]"));
@@ -202,10 +211,10 @@ document.addEventListener("DOMContentLoaded",function(){
     }catch(e){button.disabled=false;$("lgmMessage").textContent=e.message;}
   });
   $("lgmLineRows").addEventListener("dragstart",e=>{
-    // draggable 設在 TR，瀏覽器的 dragstart target 通常是 TR，
-    // 不一定是滑鼠實際按下的 drag handle，因此不能用 e.target 判斷 ICON。
-    const tr=e.target.closest("tr[data-id]");
-    if(!tr){e.preventDefault();return;}
+    // 只有拖曳 ICON 本身可以啟動排序。
+    const handle=e.target.closest(".lgm-drag-handle");
+    const tr=handle?.closest("tr[data-id]");
+    if(!handle||!tr){e.preventDefault();return;}
     draggedLine=tr;tr.classList.add("table-active");e.dataTransfer.effectAllowed="move";
     if(e.dataTransfer.setData)e.dataTransfer.setData("text/plain",tr.dataset.id);
   });

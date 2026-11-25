@@ -3000,10 +3000,17 @@ def allocate_orders(orders, lines):
         if pointer >= len(orders_list):
             continue
 
-        # 僅檢查 head + 後面兩張，不允許無限制越序。
+        # 一般款式維持原本 head + 後面兩張的風險選擇；
+        # IS_CAPACITY 且 IS_ASCENDING=True 時，必須嚴格依 CRD 順序逐張處理。
+        style_setting = style_capacity_settings.get(style, {})
+        strict_crd_order = (
+            bool(style_setting.get("is_capacity", False))
+            and bool(style_setting.get("is_ascending", False))
+        )
+        candidate_limit = 1 if strict_crd_order else 3
         candidate_indices = [
             idx
-            for idx in range(pointer, min(pointer + 3, len(orders_list)))
+            for idx in range(pointer, min(pointer + candidate_limit, len(orders_list)))
             if orders_list[idx]["order_id"] not in completed_order_ids
             and remaining_qty_by_order.get(orders_list[idx]["order_id"], 0) > 1e-9
         ]

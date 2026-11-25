@@ -317,7 +317,7 @@ class POAPSAdapter:
             "HOURS_PER_DAY": float(self.aps_file.hours_per_day_int or 9),
             "IS_ASCENDING": bool(self.aps_file.ascending_int),
             "MATERIAL_PRIORITY": int(self.aps_file.material_priority_int or 0),
-            "LINES_PRIORITY": int(self.aps_file.lineselect_int or 0),
+            "LINES_PRIORITY": 1,  # 一般款式固定按 LINE_PRIORITY（款序優先）選線
             "PRI_CRD_DAY": int(self.aps_file.priority_crd_int or 0),
             "OPTIMIZE": int(bool(self.aps_file.optimize_bool)),
             "HOLIDAYS": self.build_holidays(),

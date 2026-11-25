@@ -277,13 +277,6 @@ document.addEventListener("DOMContentLoaded", async function () {
             {% for error in form.material_priority_int.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
           </div>
         </div>
-        <div class="col-md-4">
-          <div class="mb-3">
-            <label class="form-label d-block">{{ form.lineselect_int.label }}</label>
-            <div class="d-flex flex-wrap gap-3">{% for radio in form.lineselect_int %}<div class="form-check form-check-inline">{{ radio.tag }}<label class="form-check-label ms-1" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label></div>{% endfor %}</div>
-            {% for error in form.lineselect_int.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
-          </div>
-        </div>
       </div>
     </div>
     <div class="ap-card p-4 mb-4">
@@ -503,8 +496,7 @@ document.addEventListener("DOMContentLoaded", function () {
           hours: "{{ record.hours_per_day_int|default:9 }}",
           lead: "{{ record.pre_leadtime_int|default:7 }}",
           ascending: "{{ record.ascending_int|default:1 }}",
-          material: "{{ record.material_priority_int|default:1 }}",
-          lineSelect: "{{ record.lineselect_int|default:1 }}"
+          material: "{{ record.material_priority_int|default:1 }}"
         }
       });
     });

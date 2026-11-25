@@ -563,6 +563,16 @@ def line_style_lines_api(request):
     style_setting = StyleSchedulingSetting.objects.filter(
         fty_text=factory, Similar_text=similar
     ).first()
+    FcsDaily = apps.get_model("pki", "Fcs_Dialy")
+    scheduled_by_group = {
+        (item["group_text"] or "").strip(): item["scheduled_qty"] or 0
+        for item in FcsDaily.objects.filter(
+            fty_text=factory, Similar_text=similar
+        ).exclude(
+            group_text__iexact="unplan"
+        ).values("group_text").annotate(scheduled_qty=Sum("qty_int"))
+    }
+
     rows = []
     seen = set()
     for item in _line_queryset(factory, similar).order_by("LINE_PRIORITY", "line_name", "id"):
@@ -571,6 +581,7 @@ def line_style_lines_api(request):
         seen.add(item.line_name)
         rows.append({
             "id": item.pk, "Similar_text": similar, "line_name": item.line_name,
+            "scheduled_qty": scheduled_by_group.get(item.line_name, 0),
             "workers": item.workers,
             "style_available_date": item.style_available_date.isoformat() if item.style_available_date else "",
             "capacity_per_hour": str(item.capacity_per_hour), "capacity_per_day": item.capacity_per_day,

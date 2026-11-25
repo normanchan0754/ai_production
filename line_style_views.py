@@ -251,7 +251,11 @@ def line_style_styles_api(request):
             "exists": setting is not None,
         })
     rows.sort(key=lambda row: (row["STYLE_IMPORTANCE"], row["Similar_text"].casefold()))
-    return JsonResponse({"rows": rows}, json_dumps_params={"ensure_ascii": False})
+    return JsonResponse({
+        "rows": rows,
+        "IS_CAPACITY_PRIORITY": bool(style_setting.IS_CAPACITY_PRIORITY) if style_setting else False,
+        "IS_ASCENDING": bool(style_setting.IS_ASCENDING) if style_setting else False,
+    }, json_dumps_params={"ensure_ascii": False})
 
 
 @require_POST
@@ -558,6 +562,9 @@ def line_style_lines_api(request):
     similar = (request.GET.get("Similar_text") or "").strip()
     if not factory or not similar:
         return JsonResponse({"rows": []})
+    style_setting = StyleSchedulingSetting.objects.filter(
+        fty_text=factory, Similar_text=similar
+    ).first()
     rows = []
     seen = set()
     for item in _line_queryset(factory, similar).order_by("LINE_PRIORITY", "line_name", "id"):

@@ -87,7 +87,7 @@
         <div class="d-flex justify-content-between align-items-center gap-2 mb-2"><strong>選擇 GROUP</strong><span id="groupFactoryLabel" class="small text-secondary"></span></div>
         <div id="groupList" class="ls-group-list mb-3"></div>
         <div class="d-flex justify-content-end gap-2"><button type="button" id="cancelGroupBtn" class="btn btn-sm btn-outline-secondary" title="取消" aria-label="取消"><span class="visually-hidden">取消</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m3 3 10 10M13 3 3 13"/></svg></button><button type="button" id="bulkAddBtn" class="btn btn-sm btn-primary" title="批量新增" aria-label="批量新增"><span class="visually-hidden">批量新增</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 2v12M2 8h12"/></svg></button></div>
-      </div></div></div>
+      </div></div><button id="copyDefaultIEBtn" type="button" class="btn btn-sm btn-outline-primary" title="將 DEFAULT IE 效率小時產量複製到每小時產能並保存" disabled>COPY DEFAULT IE</button></div>
   </div>
   <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="lineTable">
     <thead><tr><th>GROUP / 生產線</th><th>工人人數</th><th>可生產日期</th><th>每小時產能</th><th>每日產能</th><th>加班每日產能</th><th>IE Rate (%)</th><th>效率小時產量</th><th>轉款系數</th><th>Optimize</th><th>操作</th></tr></thead>
@@ -168,6 +168,7 @@
     $("lineSearch").value="";
     $("lineSearch").disabled=true;
     $("addLineBtn").disabled=true;
+    $("copyDefaultIEBtn").disabled=true;
     lineGridDirty=false;
     hasUnsavedChanges=styleGridDirty;
     renderLines();
@@ -297,6 +298,7 @@
   async function selectStyle(style){
     if(style!==selectedStyle&&!confirmDiscardLineChanges())return;
     selectedStyle=style;$("selectedStyle").textContent=style;const selected=styles.find(row=>row.Similar_text===style);const photo=$("selectedStylePhoto");if(selected&&selected.photo_url){photo.src=selected.photo_url;photo.title="圖片季度："+(selected.photo_season||"");photo.classList.remove("d-none");}else{photo.removeAttribute("src");photo.classList.add("d-none");}$("lineSearch").disabled=false;$("addLineBtn").disabled=false;
+    $("copyDefaultIEBtn").disabled=false;
     renderStyles();hideGroupPanel();await loadLines();
   }
   let lineLoadVersion=0;
@@ -404,6 +406,41 @@
         lineSaveTimers.delete(id);
         saveLineRow(row);
       },450));
+    }
+  }
+  async function copyDefaultIEToCapacity(){
+    if(!selectedStyle||!lines.length)return;
+    const styleIE=Number((styles.find(item=>item.Similar_text===selectedStyle)||{}).IE||0);
+    if(styleIE<=0){
+      alertBox("此同款尚未設定有效 IE，無法計算 DEFAULT IE 效率小時產量。","warning");
+      return;
+    }
+    const button=$("copyDefaultIEBtn");
+    button.disabled=true;
+    let saved=0,skipped=0;
+    try{
+      for(const line of lines){
+        const workers=Number(line.workers||0);
+        const efficiency=Number(line.ie_rate||0);
+        if(workers<=0||efficiency<=0){skipped++;continue;}
+        const capacity=((efficiency/100)*workers*3600/styleIE).toFixed(1);
+        await api(urls.saveLine,{method:"POST",body:JSON.stringify({
+          id:Number(line.id),fty_text:$("filterFactory").value,Similar_text:selectedStyle,
+          line_name:line.line_name,workers:line.workers,
+          style_available_date:line.style_available_date,
+          capacity_per_hour:capacity,ie_rate:line.ie_rate,
+          switch_time:line.switch_time,optimize:!!line.optimize
+        })});
+        line.capacity_per_hour=capacity;
+        saved++;
+      }
+      await loadLines();
+      alertBox("已將 DEFAULT IE 效率小時產量複製到每小時產能並保存："+saved+" 條"+(skipped?"；略過 "+skipped+" 條（工人人數或 IE Rate 未設定）":""));
+    }catch(e){
+      await loadLines();
+      alertBox("COPY DEFAULT IE 部分保存，已完成 "+saved+" 條；錯誤："+e.message,"danger");
+    }finally{
+      button.disabled=!selectedStyle;
     }
   }
   function renderLines(){
@@ -543,6 +580,7 @@
     renderLines();
   });
   $("addLineBtn").addEventListener("click",showGroups);
+  $("copyDefaultIEBtn").addEventListener("click",copyDefaultIEToCapacity);
   $("cancelGroupBtn").addEventListener("click",hideGroupPanel);
   $("bulkAddBtn").addEventListener("click",bulkAdd);
   syncSeasonFilter();

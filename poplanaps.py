@@ -372,56 +372,15 @@ def calculate_line_score_vectorized(
                 ))
             continue
 
-        # 最晚允許日期
-        latest_end = (
-            due_date
-            + timedelta(days=int(line["grace_period"]) - 1)
+        # IS_CAPACITY=FALSE：固定按款序（LINE_PRIORITY）選線。
+        # 「最早可上線」不再作為一般款式的選線條件。
+        priority = pd.to_numeric(
+            line.get("LINE_PRIORITY", 5),
+            errors="coerce"
         )
-
-        # 工作日列表由 get_workdays_array() 建立，已按日期升序排列
-        line_dates = available_dates_dict.get(line_name, [])
-
-        # 二分搜尋有效日期區間：[start_constraint, latest_end]
-        left = bisect_left(line_dates, start_constraint)
-        right = bisect_right(line_dates, latest_end)
-
-        found_date = None
-
-        # 讀取產線 IS_ASCENDING 欄位，決定先排較早或較晚的工作日
-        try:
-            # IS_ASCENDING：本產線的日期安排方向；True 正序，False 倒序。
-            ascending = line["IS_ASCENDING"]
-            if pd.isna(ascending):
-                ascending = cfg.IS_ASCENDING
-        except (TypeError, ValueError):
-            ascending = cfg.IS_ASCENDING
-
-        line_schedule = schedules.get(line_name, {})
-
-        # 只掃描有效區間；倒序由區間最晚日期往前找
-        if left < right:
-            if ascending:
-                date_indices = range(left, right)
-            else:
-                date_indices = range(right - 1, left - 1, -1)
-
-            for date_idx in date_indices:
-                workday = line_dates[date_idx]
-                if line_schedule.get(workday, 0) < cfg.HOURS_PER_DAY:
-                    found_date = workday
-                    break
-
-        # 找不到可用日期時，沿用原有最高分
-        if found_date is None:
-            scores.append((
-                1,
-                (cfg.END_DATE - pd.Timestamp("2025-01-01")).days
-            ))
-        else:
-            scores.append((
-                0,
-                (found_date - pd.Timestamp("2025-01-01")).days
-            ))
+        if pd.isna(priority):
+            priority = 5
+        scores.append((0, float(priority)))
 
     return scores
 

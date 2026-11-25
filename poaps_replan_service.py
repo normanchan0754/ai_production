@@ -130,6 +130,14 @@ def replan_style(*, aps_file, similar, groups, settings):
             if lines.empty:
                 raise ValidationError("所選 LINE GROUP 沒有此同款的有效產能設定。")
 
+            # 同款的 IS_CAPACITY 設定來自 Style Scheduling。
+            # 一般款（FALSE）使用本次窗口選擇的生產順序，覆蓋產線原有方向；
+            # 有產能款（TRUE）保留原設定，仍由原有容量優先規則處理。
+            is_capacity_style = (
+                lines["IS_CAPACITY_PRIORITY"].fillna(False).astype(bool).any()
+                if "IS_CAPACITY_PRIORITY" in lines.columns else False
+            )
+
             try:
                 schedule_hours = float(settings.get("hours", aps_file.hours_per_day_int or 9))
                 lead_days = int(settings.get("lead", aps_file.pre_leadtime_int or 0))
@@ -146,6 +154,9 @@ def replan_style(*, aps_file, similar, groups, settings):
             if "季節" not in orders.columns:
                 raise ValidationError("APS 訂單資料缺少「季節」欄位，無法轉換季別。")
             orders = orders.rename(columns={"季節": "季別"})
+
+            if not is_capacity_style:
+                lines["IS_ASCENDING"] = bool(ascending)
 
             engine_kwargs["ORDERS"] = orders
             engine_kwargs["LINES"] = lines

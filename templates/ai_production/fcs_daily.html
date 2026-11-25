@@ -59,7 +59,7 @@
   <div class="d-flex flex-nowrap align-items-end gap-2" style="min-width:1050px;">
     <div style="flex:0 0 13%;">
       <label class="form-label">工廠</label>
-      <div class="form-control bg-light" id="filterFactory" data-factory="{{ factory|escape }}">{{ factory|default:"未指定 APS FILE" }}</div>
+      <div class="form-control bg-light" id="filterFactory" data-factory="{{ factory|escape }}" data-aps-file-id="{{ aps_file_id }}">{{ factory|default:"未指定 APS FILE" }}</div>
     </div>
     <div style="flex:0 0 13%;">
       <label class="form-label" for="filterGroup">GROUP</label>
@@ -262,6 +262,9 @@
     }
     const months=items.slice().sort((a,b)=>String(a.month).localeCompare(String(b.month)));
     const rows=[
+      {label:"每月可用工時",key:"available_hours"},
+      {label:"每月已排工時",key:"planned_hours"},
+      {label:"每月剩餘工時",key:"remaining_hours"},
       {label:"排產數量",key:"qty"},
       {label:"排產金額",key:"amount"},
       {label:"BLANK 時數",key:"blank_hours"}
@@ -332,7 +335,8 @@
       date_from:document.getElementById("dateFrom").value,
       date_to:document.getElementById("dateTo").value,
       locked_only:lockedOnly.checked?"1":"0",
-      only_order:onlyOrder.checked?"1":"0"
+      only_order:onlyOrder.checked?"1":"0",
+      aps_file_id:factoryEl.dataset.apsFileId||""
     });
     try{
       const response=await fetch("{% url 'ai_production:fcs_daily_rows_api' %}?"+params.toString());

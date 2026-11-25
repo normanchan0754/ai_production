@@ -44,6 +44,17 @@
   </div>
 </div>
 
+<ul class="nav nav-tabs mb-3" id="fcsManagementTabs">
+  <li class="nav-item">
+    <button class="nav-link active" type="button" data-tab="daily">01 FCS DAILY</button>
+  </li>
+  <li class="nav-item">
+    <button class="nav-link" type="button" data-tab="unplan">02 FCS UNPLAN REPORT</button>
+  </li>
+</ul>
+
+<div id="fcsDailyPanel">
+
 <div class="ap-card p-3 mb-3" style="overflow-x:auto;">
   <div class="d-flex flex-nowrap align-items-end gap-2" style="min-width:1050px;">
     <div style="flex:0 0 13%;">
@@ -112,6 +123,68 @@
   </div>
 </div>
 <div class="small text-secondary mt-2" id="limitInfo"></div>
+</div>
+
+<div id="fcsUnplanPanel" class="d-none">
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+    <div>
+      <h5 class="fw-bold mb-1">FCS UNPLAN REPORT</h5>
+      <div class="small text-secondary">PO 訂單總量與 FCS 實際排產數量比較</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <div class="form-check form-switch">
+        <input class="form-check-input" type="checkbox" id="unplanOnly" checked>
+        <label class="form-check-label" for="unplanOnly">ONLY UNPLAN</label>
+      </div>
+      <input type="text" class="form-control" id="unplanStyleSearch"
+             placeholder="搜尋 STYLE" style="width:160px">
+      <button class="btn btn-outline-primary" id="unplanRefresh" type="button">REFRESH</button>
+      <button class="btn btn-outline-success" id="unplanExport" type="button">EXPORT CSV</button>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-xl-3"><div class="ap-card p-3">
+      <div class="small text-secondary">PO 總件數</div>
+      <div class="fs-4 fw-bold" id="unplanKpiPO">0</div>
+    </div></div>
+    <div class="col-6 col-xl-3"><div class="ap-card p-3">
+      <div class="small text-secondary">FCS 已排數量</div>
+      <div class="fs-4 fw-bold text-success" id="unplanKpiFCS">0</div>
+    </div></div>
+    <div class="col-6 col-xl-3"><div class="ap-card p-3">
+      <div class="small text-secondary">FCS 未排數量</div>
+      <div class="fs-4 fw-bold text-danger" id="unplanKpiQty">0</div>
+    </div></div>
+    <div class="col-6 col-xl-3"><div class="ap-card p-3">
+      <div class="small text-secondary">FCS 未排 FOB</div>
+      <div class="fs-4 fw-bold text-danger" id="unplanKpiFOB">0</div>
+    </div></div>
+  </div>
+
+  <div class="ap-card overflow-hidden">
+    <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+      <div class="fw-semibold">FCS 未排訂單明細</div>
+      <div class="small text-secondary" id="unplanResultInfo">尚未查詢</div>
+    </div>
+    <div class="table-responsive" style="max-height:70vh">
+      <table class="table table-sm table-hover table-bordered align-middle mb-0">
+        <thead class="table-light"><tr>
+          <th>工廠</th><th>同款</th><th>款號</th><th>客戶</th><th>BUY</th>
+          <th>季別</th><th>最新交期</th><th>MPO</th>
+          <th class="text-end">PO 總件數</th><th class="text-end">FCS 已排</th>
+          <th class="text-end">FCS 未排</th><th class="text-end">FOB UNIT</th>
+          <th class="text-end">未排 FOB</th><th>已排 GROUP</th>
+        </tr></thead>
+        <tbody id="unplanReportRows">
+          <tr><td colspan="14" class="text-center text-secondary py-4">請按 REFRESH</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="small text-secondary mt-2" id="unplanLimitInfo"></div>
+</div>
+
 <div id="sewingProgressOverlay" hidden style="position:fixed;inset:0;z-index:20000;background:rgba(15,23,42,.48);align-items:center;justify-content:center;">
   <div class="bg-white rounded-3 shadow p-4 text-center" style="width:min(440px,calc(100vw - 32px));">
     <div class="fw-bold fs-5 mb-2" id="sewingProgressTitle">正在更新</div>
@@ -371,6 +444,116 @@
   document.getElementById("filterStyle").addEventListener("keydown",e=>{if(e.key==="Enter")loadRows();});
   document.getElementById("dateFrom").addEventListener("change",loadRows);
   document.getElementById("dateTo").addEventListener("change",loadRows);
+  // FCS DAILY / FCS UNPLAN REPORT tabs
+  const dailyPanel=document.getElementById("fcsDailyPanel");
+  const unplanPanel=document.getElementById("fcsUnplanPanel");
+  let unplanRows=[];
+
+  function formatUnplanNumber(value){
+    return Math.round(Number(value||0)).toLocaleString("en-US");
+  }
+
+  async function loadUnplanReport(){
+    const info=document.getElementById("unplanResultInfo");
+    const body=document.getElementById("unplanReportRows");
+    info.textContent="載入中…";
+
+    const params=new URLSearchParams({
+      fty_text:factoryText,
+      style_text:document.getElementById("unplanStyleSearch").value.trim(),
+      only_unplan:document.getElementById("unplanOnly").checked?"1":"0"
+    });
+
+    try{
+      const response=await fetch(
+        "{% url 'ai_production:fcs_unplan_report_api' %}?"+params.toString()
+      );
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw new Error(data.error||"查詢失敗");
+
+      const summary=data.summary||{};
+      document.getElementById("unplanKpiPO").textContent=formatUnplanNumber(summary.po_qty);
+      document.getElementById("unplanKpiFCS").textContent=formatUnplanNumber(summary.fcs_qty);
+      document.getElementById("unplanKpiQty").textContent=formatUnplanNumber(summary.unplan_qty);
+      document.getElementById("unplanKpiFOB").textContent=
+        Number(summary.unplan_fob||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+
+      unplanRows=data.rows||[];
+      body.replaceChildren();
+      if(!unplanRows.length){
+        const tr=document.createElement("tr");
+        const td=document.createElement("td");
+        td.colSpan=14;
+        td.className="text-center text-secondary py-4";
+        td.textContent="沒有符合條件的訂單。";
+        tr.appendChild(td);
+        body.appendChild(tr);
+      }else{
+        unplanRows.forEach(item=>{
+          const tr=document.createElement("tr");
+          if(item.unplan_qty>0)tr.classList.add("table-warning");
+          const values=[
+            item.fty_text,item.Similar_text,item.style_text,item.customer_text,
+            item.buy_text,item.season_text,item.pocrd_date,item.mpo_text,
+            formatUnplanNumber(item.po_qty),formatUnplanNumber(item.fcs_qty),
+            formatUnplanNumber(item.unplan_qty),
+            Number(item.fob_unit||0).toFixed(2),
+            Number(item.unplan_fob||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}),
+            item.fcs_group_text
+          ];
+          values.forEach((value,index)=>{
+            const td=document.createElement("td");
+            td.textContent=value??"";
+            if(index>=8&&index<=12)td.classList.add("text-end");
+            tr.appendChild(td);
+          });
+          body.appendChild(tr);
+        });
+      }
+      info.textContent="共 "+Number(data.total||0).toLocaleString()+" 筆";
+      document.getElementById("unplanLimitInfo").textContent=
+        data.truncated?"最多顯示 5,000 筆，請用 STYLE 篩選縮小範圍。":"";
+    }catch(error){
+      info.textContent="查詢失敗："+error.message;
+    }
+  }
+
+  document.querySelectorAll("#fcsManagementTabs [data-tab]").forEach(button=>{
+    button.addEventListener("click",()=>{
+      const isDaily=button.dataset.tab==="daily";
+      dailyPanel.classList.toggle("d-none",!isDaily);
+      unplanPanel.classList.toggle("d-none",isDaily);
+      document.querySelectorAll("#fcsManagementTabs .nav-link").forEach(tab=>{
+        tab.classList.toggle("active",tab===button);
+      });
+      if(!isDaily)loadUnplanReport();
+    });
+  });
+  document.getElementById("unplanRefresh").addEventListener("click",loadUnplanReport);
+  document.getElementById("unplanOnly").addEventListener("change",loadUnplanReport);
+  document.getElementById("unplanStyleSearch").addEventListener("keydown",event=>{
+    if(event.key==="Enter")loadUnplanReport();
+  });
+
+  document.getElementById("unplanExport").addEventListener("click",()=>{
+    if(!unplanRows.length){window.alert("沒有可匯出的資料。");return;}
+    const headers=["工廠","同款","款號","客戶","BUY","季別","最新交期","MPO",
+      "PO總件數","FCS已排","FCS未排","FOB UNIT","未排FOB","已排GROUP"];
+    const fields=["fty_text","Similar_text","style_text","customer_text","buy_text",
+      "season_text","pocrd_date","mpo_text","po_qty","fcs_qty","unplan_qty",
+      "fob_unit","unplan_fob","fcs_group_text"];
+    const csv=[headers,...unplanRows.map(row=>fields.map(field=>row[field]??""))]
+      .map(row=>row.map(value=>'"'+String(value).replace(/"/g,'""')+'"').join(","))
+      .join("\r\n");
+    const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement("a");
+    link.href=url;
+    link.download="FCS_UNPLAN_REPORT.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  });
+
   loadRows();
 })();
 </script>

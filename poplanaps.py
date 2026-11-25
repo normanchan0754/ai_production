@@ -343,7 +343,9 @@ def calculate_line_score_vectorized(
             capacity_priority = cfg.LINES_PRIORITY
 
         if bool(capacity_priority):
-            has_capacity = _line_has_available_capacity(
+            # IS_CAPACITY：先比較各 LINE 真正可開始生產的最早日期；
+            # 同日可生產時，再以 LINE_PRIORITY 作為次排序。
+            first_production_date = _line_has_available_capacity(
                 order=order,
                 line=line,
                 schedules=schedules,
@@ -360,10 +362,14 @@ def calculate_line_score_vectorized(
             )
             if pd.isna(priority):
                 priority = 5
-            scores.append((
-                0 if has_capacity else 1,
-                float(priority),
-            ))
+            if first_production_date is None:
+                scores.append((1, float("inf"), float(priority)))
+            else:
+                scores.append((
+                    0,
+                    (pd.Timestamp(first_production_date) - pd.Timestamp("2025-01-01")).days,
+                    float(priority),
+                ))
             continue
 
         # 最晚允許日期
@@ -554,8 +560,10 @@ def allocate_to_line(
 ):
     allocations = []
     line_name = line["line_name"]
-    # IS_ASCENDING：本產線的日期安排方向；True 正序，False 倒序。
-    ascending = line["IS_ASCENDING"]
+    # IS_CAPACITY 款式一律按正向日期安排；非 IS_CAPACITY 維持原有
+    # Style Scheduling 日期方向（IS_ASCENDING）。
+    is_capacity_style = bool(line.get("IS_CAPACITY_PRIORITY", False))
+    ascending = True if is_capacity_style else line["IS_ASCENDING"]
     cap_ph = float(line["capacity_per_hour"] or 0)
     grace = int(line["grace_period"])
     style_avail_date = line["style_available_date"]
@@ -854,11 +862,15 @@ def _line_has_available_capacity(
         probe_reservations,
     )
 
-    return any(
-        not item.get("is_switch_record", False)
-        and float(item.get("quantity", 0) or 0) > 1e-9
+    production_dates = [
+        pd.Timestamp(item["date"])
         for item in probe_allocations
-    )
+        if not item.get("is_switch_record", False)
+        and float(item.get("quantity", 0) or 0) > 1e-9
+        and item.get("date") is not None
+        and not pd.isna(item.get("date"))
+    ]
+    return min(production_dates) if production_dates else None
 
 
 def get_next_order_normal(
@@ -2840,6 +2852,26 @@ def allocate_orders(orders, lines):
             style,
             []
         ).append(order)
+
+    # IS_CAPACITY 款式：只有 IS_ASCENDING=True 時，訂單改按 CRD 由早到晚；
+    # IS_ASCENDING=False 完全保留 get_order_sort_keys() 的既有排序結果。
+    style_capacity_settings = (
+        lines.groupby("style", sort=False)
+        .agg(
+            is_capacity=("IS_CAPACITY_PRIORITY", "first"),
+            is_ascending=("IS_ASCENDING", "first"),
+        )
+        .to_dict("index")
+    )
+    for style, orders_list in pending_orders.items():
+        setting = style_capacity_settings.get(style, {})
+        if bool(setting.get("is_capacity", False)) and bool(setting.get("is_ascending", False)):
+            pending_orders[style] = sorted(
+                orders_list,
+                key=lambda item: (
+                    pd.Timestamp(item["due_date"]),
+                ),
+            )
 
     logger.info(
         f"建立 ORDER QUEUE："

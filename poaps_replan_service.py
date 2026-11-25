@@ -135,10 +135,9 @@ def replan_style(*, aps_file, similar, groups, settings):
                 lead_days = int(settings.get("lead", aps_file.pre_leadtime_int or 0))
                 ascending = int(settings.get("ascending", aps_file.ascending_int or 0))
                 material_priority = int(settings.get("material", aps_file.material_priority_int or 0))
-                line_select = int(settings.get("lineSelect", aps_file.lineselect_int or 0))
             except (TypeError, ValueError):
                 raise ValidationError("工作時數、前置天數及排序設定必須是有效數值。")
-            if schedule_hours <= 0 or lead_days < 0 or ascending not in (0, 1) or material_priority not in (0, 1) or line_select not in (0, 1):
+            if schedule_hours <= 0 or lead_days < 0 or ascending not in (0, 1) or material_priority not in (0, 1):
                 raise ValidationError("重排設定超出有效範圍。")
 
             # APS Engine 的 FCSAPS 篩選使用「季別」欄位；
@@ -155,7 +154,7 @@ def replan_style(*, aps_file, similar, groups, settings):
             engine_kwargs["PRE_LEADTIME"] = lead_days
             engine_kwargs["IS_ASCENDING"] = bool(ascending)
             engine_kwargs["MATERIAL_PRIORITY"] = material_priority
-            engine_kwargs["LINES_PRIORITY"] = line_select
+            engine_kwargs["LINES_PRIORITY"] = 1  # 一般款式固定按 LINE_PRIORITY（款序優先）選線
             engine_kwargs["OPTIMIZE"] = 0
 
             # 載入所選 LINE GROUP 目前仍有效的排程，作為每日產能占用及款式歷史。

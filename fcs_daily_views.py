@@ -58,24 +58,34 @@ def fcs_daily_rows_api(request):
 
     qs = qs.order_by("fty_text", "group_text", "prod_date", "sequence", "id")
     total = qs.count()
+    # 每條生產線只計算一次人數，避免同一 LINE 多個 STYLE 重複加總。
+    ProductionLineStyle = apps.get_model("ai_production", "ProductionLineStyle")
+    line_qs = ProductionLineStyle.objects.filter(fty_text=factory) if factory else ProductionLineStyle.objects.none()
+    if group:
+        line_qs = line_qs.filter(line_name=group)
+    line_workers = {}
+    for line_name, workers in line_qs.values_list("line_name", "workers"):
+        line_workers[line_name] = max(line_workers.get(line_name, 0), int(workers or 0))
+    sewing_workers = sum(line_workers.values())
+
     # SUMMARY 使用完整篩選結果，不受 GRID 最多顯示 2,000 筆限制。
     monthly = {}
     summary_records = qs.exclude(group_text__iexact="unplan").values_list(
-        "prod_date", "style_text", "qty_int", "fob_float", "hours_used"
+        "group_text", "prod_date", "style_text", "qty_int", "fob_float", "hours_used"
     )
-    for prod_date, style_text, qty, fob_unit, hours in summary_records:
+    for line_name, prod_date, style_text, qty, fob_unit, hours in summary_records:
         if not prod_date:
             continue
         month = prod_date.strftime("%Y%m")
         item = monthly.setdefault(month, {
             "month": month, "qty": 0.0, "amount": 0.0,
-            "planned_hours": 0.0,
+            "planned_hours": 0.0, "sewing_workers": sewing_workers,
         })
         if str(style_text or "").strip().upper() != "BLANK":
             planned_qty = float(qty or 0)
             item["qty"] += planned_qty
             item["amount"] += planned_qty * float(fob_unit or 0)
-            item["planned_hours"] += float(hours or 0)
+            item["planned_hours"] += float(hours or 0) * line_workers.get(line_name, 0)
 
     for item in monthly.values():
         item["average_per_hour"] = (
@@ -92,11 +102,6 @@ def fcs_daily_rows_api(request):
 
     if aps_record:
         daily_hours = float(aps_record.hours_per_day_int or 0)
-        ProductionLineStyle = apps.get_model("ai_production", "ProductionLineStyle")
-        line_qs = ProductionLineStyle.objects.filter(fty_text=factory)
-        if group:
-            line_qs = line_qs.filter(line_name=group)
-        group_count = line_qs.values("line_name").distinct().count()
         Holiday = apps.get_model("pki", "Holiday")
         for month, item in monthly.items():
             month_start = datetime.strptime(month, "%Y%m").date().replace(day=1)
@@ -118,7 +123,7 @@ def fcs_daily_rows_api(request):
                 if current_date.weekday() < 6 and current_date not in holiday_dates:
                     workdays += 1
                 current_date += timedelta(days=1)
-            item["available_hours"] = group_count * daily_hours * workdays
+            item["available_hours"] = sewing_workers * daily_hours * workdays
             item["remaining_hours"] = item["available_hours"] - item["planned_hours"]
     else:
         for item in monthly.values():

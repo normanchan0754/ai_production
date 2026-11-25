@@ -216,7 +216,7 @@ def fcs_unplan_report_api(request):
     po_rows = POUNPLAN.objects.filter(fty_text=factory).values(
         "fty_text", "mpo_text", "pocrd_date", "style_text",
         "season_text", "buy_text", "customer_text", "poqty_int",
-        "fob_float", "Similar_text",
+        "unplanqty_int", "fob_float", "Similar_text",
     )
 
     orders = {}
@@ -228,11 +228,13 @@ def fcs_unplan_report_api(request):
                 **item,
                 "order_key": key,
                 "po_qty": 0,
+                "unplan_base_qty": 0,
                 "fcs_qty": 0,
                 "groups": set(),
             }
             orders[key] = order
         order["po_qty"] += int(item.get("poqty_int") or 0)
+        order["unplan_base_qty"] += int(item.get("unplanqty_int") or 0)
 
     mpo_list = list({
         str(item["mpo_text"] or "").strip()
@@ -275,7 +277,7 @@ def fcs_unplan_report_api(request):
     for item in orders.values():
         po_qty = item["po_qty"]
         fcs_qty = item["fcs_qty"]
-        unplan_qty = max(0, po_qty - fcs_qty)
+        unplan_qty = max(0, item["unplan_base_qty"] - fcs_qty)
         fob_unit = float(item.get("fob_float") or 0)
         unplan_fob = unplan_qty * fob_unit
 

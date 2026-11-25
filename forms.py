@@ -29,7 +29,7 @@ class APSFileForm(forms.ModelForm):
             "season_text", "pocrd_last_date", "buydate_last_date",
             "planstart_date", "planend_date", "hours_per_day_int",
             "pre_leadtime_int", "priority_crd_int", "ascending_int",
-            "material_priority_int", "lineselect_int", "optimize_bool",
+            "material_priority_int", "optimize_bool",
             "memo_text",
         ]
         widgets = {
@@ -46,7 +46,6 @@ class APSFileForm(forms.ModelForm):
             "priority_crd_int": forms.NumberInput(attrs={"class": "form-control"}),
             "ascending_int": forms.RadioSelect(attrs={"class": "form-check-input"}),
             "material_priority_int": forms.RadioSelect(attrs={"class": "form-check-input"}),
-            "lineselect_int": forms.RadioSelect(attrs={"class": "form-check-input"}),
             "updatepo_bool": forms.CheckboxInput(attrs={
                 "class": "form-check-input",
                 "role": "switch",

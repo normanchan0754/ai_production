@@ -4,7 +4,8 @@ from django.apps import apps
 from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
-from datetime import datetime
+from datetime import date, datetime, timedelta
+import calendar
 from django.views.decorators.http import require_GET, require_POST
 
 
@@ -41,6 +42,7 @@ def fcs_daily_rows_api(request):
     date_to = request.GET.get("date_to", "").strip()
     locked_only = request.GET.get("locked_only", "") == "1"
     only_order = request.GET.get("only_order", "") == "1"
+    aps_file_id = request.GET.get("aps_file_id", "").strip()
 
     if factory:
         qs = qs.filter(fty_text=factory)
@@ -69,7 +71,8 @@ def fcs_daily_rows_api(request):
             continue
         month = prod_date.strftime("%Y%m")
         item = monthly.setdefault(month, {
-            "month": month, "qty": 0.0, "amount": 0.0, "blank_hours": 0.0,
+            "month": month, "qty": 0.0, "amount": 0.0,
+            "blank_hours": 0.0, "planned_hours": 0.0,
         })
         if str(style_text or "").strip().upper() == "BLANK":
             item["blank_hours"] += float(hours or 0)
@@ -77,6 +80,49 @@ def fcs_daily_rows_api(request):
             planned_qty = float(qty or 0)
             item["qty"] += planned_qty
             item["amount"] += planned_qty * float(fob_unit or 0)
+            item["planned_hours"] += float(hours or 0)
+
+    # 可用工時按不同 GROUP 數、APS 每日工時及工作日計算。
+    if factory and aps_file_id:
+        APSFile = apps.get_model("pki", "APS_File")
+        aps_record = APSFile.objects.filter(pk=aps_file_id, fty_text=factory).first()
+    else:
+        aps_record = None
+
+    if aps_record:
+        daily_hours = float(aps_record.hours_per_day_int or 0)
+        ProductionLineStyle = apps.get_model("ai_production", "ProductionLineStyle")
+        line_qs = ProductionLineStyle.objects.filter(fty_text=factory)
+        if group:
+            line_qs = line_qs.filter(line_name=group)
+        group_count = line_qs.values("line_name").distinct().count()
+        Holiday = apps.get_model("pki", "Holiday")
+        for month, item in monthly.items():
+            month_start = datetime.strptime(month, "%Y%m").date().replace(day=1)
+            month_end = month_start.replace(day=calendar.monthrange(month_start.year, month_start.month)[1])
+            start_date = max(month_start, aps_record.planstart_date or month_start)
+            end_date = min(month_end, aps_record.planend_date or month_end)
+            if date_from:
+                start_date = max(start_date, datetime.strptime(date_from, "%Y-%m-%d").date())
+            if date_to:
+                end_date = min(end_date, datetime.strptime(date_to, "%Y-%m-%d").date())
+            holiday_dates = set()
+            if start_date <= end_date:
+                holiday_dates = set(Holiday.objects.filter(
+                    hdate_date__range=(start_date, end_date)
+                ).values_list("hdate_date", flat=True))
+            workdays = 0
+            current_date = start_date
+            while current_date <= end_date:
+                if current_date.weekday() < 6 and current_date not in holiday_dates:
+                    workdays += 1
+                current_date += timedelta(days=1)
+            item["available_hours"] = group_count * daily_hours * workdays
+            item["remaining_hours"] = item["available_hours"] - item["planned_hours"]
+    else:
+        for item in monthly.values():
+            item["available_hours"] = 0
+            item["remaining_hours"] = -item["planned_hours"]
 
     rows = list(qs.values(
         "id", "fty_text", "group_text", "style_text", "Similar_text",

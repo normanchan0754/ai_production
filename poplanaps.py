@@ -2857,8 +2857,9 @@ def allocate_orders(orders, lines):
             []
         ).append(order)
 
-    # IS_CAPACITY 款式：只有 IS_ASCENDING=True 時，訂單改按 CRD 由早到晚；
-    # IS_ASCENDING=False 完全保留 get_order_sort_keys() 的既有排序結果。
+    # IS_CAPACITY 款式依 Style Scheduling 的 IS_ASCENDING 決定訂單排序：
+    # TRUE  → CRD 由早到晚；FALSE → MATERIAL DATE 由早到晚。
+    # 兩種情況都嚴格逐張處理，不允許後面的訂單越過前面的訂單。
     style_capacity_settings = (
         lines.groupby("style", sort=False)
         .agg(
@@ -2869,12 +2870,15 @@ def allocate_orders(orders, lines):
     )
     for style, orders_list in pending_orders.items():
         setting = style_capacity_settings.get(style, {})
-        if bool(setting.get("is_capacity", False)) and bool(setting.get("is_ascending", False)):
+        if bool(setting.get("is_capacity", False)):
+            sort_field = (
+                "due_date"
+                if bool(setting.get("is_ascending", False))
+                else "material_date"
+            )
             pending_orders[style] = sorted(
                 orders_list,
-                key=lambda item: (
-                    pd.Timestamp(item["due_date"]),
-                ),
+                key=lambda item: pd.Timestamp(item[sort_field]),
             )
 
     logger.info(
@@ -3000,14 +3004,11 @@ def allocate_orders(orders, lines):
         if pointer >= len(orders_list):
             continue
 
-        # 一般款式維持原本 head + 後面兩張的風險選擇；
-        # IS_CAPACITY 且 IS_ASCENDING=True 時，必須嚴格依 CRD 順序逐張處理。
+        # IS_CAPACITY 不論 IS_ASCENDING TRUE/FALSE，都必須嚴格逐張處理；
+        # 一般款式維持原本 head + 後面兩張的風險選擇。
         style_setting = style_capacity_settings.get(style, {})
-        strict_crd_order = (
-            bool(style_setting.get("is_capacity", False))
-            and bool(style_setting.get("is_ascending", False))
-        )
-        candidate_limit = 1 if strict_crd_order else 3
+        strict_capacity_order = bool(style_setting.get("is_capacity", False))
+        candidate_limit = 1 if strict_capacity_order else 3
         candidate_indices = [
             idx
             for idx in range(pointer, min(pointer + candidate_limit, len(orders_list)))

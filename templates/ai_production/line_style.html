@@ -62,7 +62,7 @@
   </div>
   <div class="d-flex justify-content-between align-items-center mb-2">
     <div class="d-flex align-items-center flex-wrap gap-2">
-      <span id="styleCount" class="small text-secondary"></span>
+      <span id="styleCount" class="small text-secondary"></span><button id="saveAllStylesBtn" type="button" class="btn btn-sm btn-primary" title="儲存 STYLE 設定" aria-label="儲存 STYLE 設定">SAVE STYLE</button>
       <div class="form-check form-switch mb-0">
         <input id="filterUnassigned" class="form-check-input" type="checkbox" role="switch">
         <label class="form-check-label small" for="filterUnassigned">未指定 02 GROUP</label>
@@ -87,7 +87,7 @@
         <div class="d-flex justify-content-between align-items-center gap-2 mb-2"><strong>選擇 GROUP</strong><span id="groupFactoryLabel" class="small text-secondary"></span></div>
         <div id="groupList" class="ls-group-list mb-3"></div>
         <div class="d-flex justify-content-end gap-2"><button type="button" id="cancelGroupBtn" class="btn btn-sm btn-outline-secondary" title="取消" aria-label="取消"><span class="visually-hidden">取消</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m3 3 10 10M13 3 3 13"/></svg></button><button type="button" id="bulkAddBtn" class="btn btn-sm btn-primary" title="批量新增" aria-label="批量新增"><span class="visually-hidden">批量新增</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 2v12M2 8h12"/></svg></button></div>
-      </div><button id="saveAllStylesBtn" type="button" class="btn btn-sm btn-primary" title="儲存" aria-label="儲存"><span class="visually-hidden">儲存</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2h10l2 2v10H2z"/><path d="M5 2v4h6V2M5 14V9h6v5"/></svg></button></div></div>
+      </div></div></div>
   </div>
   <div class="table-responsive ls-grid-wrap"><table class="table table-sm table-hover ls-grid mb-0" id="lineTable">
     <thead><tr><th>GROUP / 生產線</th><th>工人人數</th><th>可生產日期</th><th>每小時產能</th><th>每日產能</th><th>加班每日產能</th><th>IE Rate (%)</th><th>效率小時產量</th><th>轉款系數</th><th>Optimize</th><th>操作</th></tr></thead>
@@ -145,10 +145,7 @@
     syncSeasonFilter();
   }
   function confirmDiscardLineChanges(){
-    if(!lineGridDirty)return true;
-    if(!window.confirm("02 GRID 有未 SAVE 的修改，確定放棄並繼續？"))return false;
-    lineGridDirty=false;
-    hasUnsavedChanges=styleGridDirty;
+    // 02 LINE GRID 採即時保存，不再存在待手動 SAVE 的修改。
     return true;
   }
   function beforeFilterChange(){
@@ -320,24 +317,16 @@
       IS_ASCENDING:tr.querySelector(".style-ascending").checked,
       grace_period:tr.querySelector(".style-grace").value
     }));
-    const lineRows=Array.from($("lineTbody").querySelectorAll("tr[data-id]")).map(tr=>({
-      id:Number(tr.dataset.id),line_name:tr.querySelector(".line-name").textContent.trim(),
-      workers:tr.querySelector(".line-workers").value,style_available_date:tr.querySelector(".line-date").value,
-      capacity_per_hour:tr.querySelector(".line-capacity").value,ie_rate:tr.querySelector(".line-ie").value,
-      switch_time:tr.querySelector(".line-switch").value,
-      optimize:tr.querySelector(".line-optimize").checked
-    }));
     try{
       if(styleRows.length) await api(urls.saveStyle,{method:"POST",body:JSON.stringify({fty_text:$("filterFactory").value,rows:styleRows})});
-      if(lineRows.length) await api(urls.saveLine,{method:"POST",body:JSON.stringify({fty_text:$("filterFactory").value,Similar_text:selectedStyle,rows:lineRows})});
-      await Promise.all([loadStyles(),loadLines()]);
-      styleGridDirty=false;lineGridDirty=false;hasUnsavedChanges=false;
-      alertBox("STYLE 及 LINE 設定已儲存");
+      await loadStyles();
+      styleGridDirty=false;hasUnsavedChanges=false;
+      alertBox("STYLE 設定已儲存");
     }catch(err){alertBox(err.message,"danger");}
   }
   async function refreshStyle(event){
-    if(styleGridDirty||lineGridDirty){
-      alertBox("有未 SAVE 的修改，請先 SAVE，再執行 REFRESH。","warning");
+    if(styleGridDirty){
+      alertBox("01 STYLE GRID 有未 SAVE 的修改，請先儲存 STYLE，再執行 REFRESH。","warning");
       return;
     }
     const button=event.currentTarget;
@@ -374,6 +363,48 @@
     }
     // IE Rate 以百分比儲存，例如 85.50 代表 85.50%。
     output.textContent=((efficiency/100)*workers*3600/styleIE).toFixed(1);
+  }
+  const lineSaveTimers=new Map();
+  async function saveLineRow(row){
+    if(!row||!row.dataset.id)return;
+    const id=Number(row.dataset.id);
+    const payload={
+      id,fty_text:$("filterFactory").value,Similar_text:selectedStyle,
+      line_name:row.querySelector(".line-name").textContent.trim(),
+      workers:row.querySelector(".line-workers").value,
+      style_available_date:row.querySelector(".line-date").value,
+      capacity_per_hour:row.querySelector(".line-capacity").value,
+      ie_rate:row.querySelector(".line-ie").value,
+      switch_time:row.querySelector(".line-switch").value,
+      optimize:row.querySelector(".line-optimize").checked
+    };
+    row.classList.add("table-warning");
+    try{
+      await api(urls.saveLine,{method:"POST",body:JSON.stringify(payload)});
+      row.classList.remove("table-warning");
+      row.classList.add("table-success");
+      setTimeout(()=>row.classList.remove("table-success"),900);
+      lineGridDirty=false;
+      hasUnsavedChanges=styleGridDirty;
+    }catch(e){
+      row.classList.remove("table-warning");
+      row.classList.add("table-danger");
+      alertBox("LINE "+payload.line_name+" 保存失敗："+e.message,"danger");
+    }
+  }
+  function scheduleLineSave(row,immediate=false){
+    if(!row||!row.dataset.id)return;
+    const id=Number(row.dataset.id);
+    clearTimeout(lineSaveTimers.get(id));
+    if(immediate){
+      lineSaveTimers.delete(id);
+      saveLineRow(row);
+    }else{
+      lineSaveTimers.set(id,setTimeout(()=>{
+        lineSaveTimers.delete(id);
+        saveLineRow(row);
+      },450));
+    }
   }
   function renderLines(){
     const q=$("lineSearch").value.trim().toLowerCase(),rows=lines.filter(r=>r.line_name.toLowerCase().includes(q));
@@ -480,13 +511,27 @@
   $("saveAllStylesBtn").addEventListener("click",saveAllStyles);
   $("styleTbody").addEventListener("input",()=>{styleGridDirty=true;hasUnsavedChanges=true;});
   $("styleTbody").addEventListener("change",()=>{styleGridDirty=true;hasUnsavedChanges=true;});
-  $("lineTbody").addEventListener("input",()=>{lineGridDirty=true;hasUnsavedChanges=true;});
-  $("lineTbody").addEventListener("change",()=>{lineGridDirty=true;hasUnsavedChanges=true;});
+  $("lineTbody").addEventListener("input",event=>{
+    const row=event.target.closest("tr[data-id]");
+    if(!row)return;
+    if(event.target.matches(".line-capacity")){
+      const hourly=Number(event.target.value);
+      if(Number.isFinite(hourly)&&hourly>=0){
+        row.querySelector(".line-capacity-day").textContent=Math.floor(hourly*8+0.5+1e-9);
+        row.querySelector(".line-capacity-ot").textContent=Math.floor(hourly*9.5+0.5+1e-9);
+      }
+    }
+    scheduleLineSave(row,false);
+  });
+  $("lineTbody").addEventListener("change",event=>{
+    const row=event.target.closest("tr[data-id]");
+    if(row)scheduleLineSave(row,true);
+  });
   window.addEventListener("beforeunload",event=>{
-    if(hasUnsavedChanges&&!allowLeave){event.preventDefault();event.returnValue="";}
+    if(styleGridDirty&&!allowLeave){event.preventDefault();event.returnValue="";}
   });
   $("returnApsConfig").addEventListener("click",event=>{
-    if(hasUnsavedChanges&&!window.confirm("有修改尚未 SAVE，確定要返回 APS Configuration 並放棄未儲存的修改？")){
+    if(styleGridDirty&&!window.confirm("01 STYLE GRID 有修改尚未 SAVE，確定要返回 APS Configuration 並放棄未儲存的修改？")){
       event.preventDefault();
       return;
     }
@@ -495,7 +540,7 @@
   let previousLineSearch="";
   $("lineSearch").addEventListener("input",()=>{
     const value=$("lineSearch").value;
-    if(lineGridDirty&&value!==previousLineSearch&&!confirmDiscardLineChanges()){
+    if(false&&lineGridDirty&&value!==previousLineSearch&&!confirmDiscardLineChanges()){
       $("lineSearch").value=previousLineSearch;
       return;
     }

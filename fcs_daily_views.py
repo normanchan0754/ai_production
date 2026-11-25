@@ -41,7 +41,6 @@ def fcs_daily_rows_api(request):
     date_from = request.GET.get("date_from", "").strip()
     date_to = request.GET.get("date_to", "").strip()
     locked_only = request.GET.get("locked_only", "") == "1"
-    only_order = request.GET.get("only_order", "") == "1"
     aps_file_id = request.GET.get("aps_file_id", "").strip()
 
     if factory:
@@ -56,8 +55,6 @@ def fcs_daily_rows_api(request):
         qs = qs.filter(prod_date__lte=date_to)
     if locked_only:
         qs = qs.filter(locked_bool=True)
-    if only_order:
-        qs = qs.exclude(order_id__isnull=True).exclude(order_id="")
 
     qs = qs.order_by("fty_text", "group_text", "prod_date", "sequence", "id")
     total = qs.count()
@@ -72,15 +69,19 @@ def fcs_daily_rows_api(request):
         month = prod_date.strftime("%Y%m")
         item = monthly.setdefault(month, {
             "month": month, "qty": 0.0, "amount": 0.0,
-            "blank_hours": 0.0, "planned_hours": 0.0,
+            "planned_hours": 0.0,
         })
-        if str(style_text or "").strip().upper() == "BLANK":
-            item["blank_hours"] += float(hours or 0)
-        else:
+        if str(style_text or "").strip().upper() != "BLANK":
             planned_qty = float(qty or 0)
             item["qty"] += planned_qty
             item["amount"] += planned_qty * float(fob_unit or 0)
             item["planned_hours"] += float(hours or 0)
+
+    for item in monthly.values():
+        item["average_per_hour"] = (
+            item["amount"] / item["planned_hours"]
+            if item["planned_hours"] else 0
+        )
 
     # 可用工時按不同 GROUP 數、APS 每日工時及工作日計算。
     if factory and aps_file_id:

@@ -144,19 +144,23 @@
   </div>
 
   <div class="row g-3 mb-3">
-    <div class="col-6 col-xl-3"><div class="ap-card p-3">
+    <div class="col-6 col-xl"><div class="ap-card p-3">
       <div class="small text-secondary">PO 總件數</div>
       <div class="fs-4 fw-bold" id="unplanKpiPO">0</div>
     </div></div>
-    <div class="col-6 col-xl-3"><div class="ap-card p-3">
+    <div class="col-6 col-xl"><div class="ap-card p-3">
       <div class="small text-secondary">FCS 已排數量</div>
       <div class="fs-4 fw-bold text-success" id="unplanKpiFCS">0</div>
     </div></div>
-    <div class="col-6 col-xl-3"><div class="ap-card p-3">
+    <div class="col-6 col-xl"><div class="ap-card p-3">
+      <div class="small text-secondary">FCS 已排 FOB</div>
+      <div class="fs-4 fw-bold text-success" id="unplanKpiFCSFOB">0</div>
+    </div></div>
+    <div class="col-6 col-xl"><div class="ap-card p-3">
       <div class="small text-secondary">FCS 未排數量</div>
       <div class="fs-4 fw-bold text-danger" id="unplanKpiQty">0</div>
     </div></div>
-    <div class="col-6 col-xl-3"><div class="ap-card p-3">
+    <div class="col-6 col-xl"><div class="ap-card p-3">
       <div class="small text-secondary">FCS 未排 FOB</div>
       <div class="fs-4 fw-bold text-danger" id="unplanKpiFOB">0</div>
     </div></div>
@@ -478,6 +482,7 @@
       const summary=data.summary||{};
       document.getElementById("unplanKpiPO").textContent=formatUnplanNumber(summary.po_qty);
       document.getElementById("unplanKpiFCS").textContent=formatUnplanNumber(summary.fcs_qty);
+      document.getElementById("unplanKpiFCSFOB").textContent=formatUnplanNumber(summary.fcs_fob);
       document.getElementById("unplanKpiQty").textContent=formatUnplanNumber(summary.unplan_qty);
       document.getElementById("unplanKpiFOB").textContent=formatUnplanNumber(summary.unplan_fob);
 

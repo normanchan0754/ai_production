@@ -2237,9 +2237,13 @@ def build_unique_line_reservations(
             left = bisect_left(line_dates, start)
             right = bisect_right(line_dates, end)
             dates = line_dates[left:right]
-            ascending = line.get("IS_ASCENDING", cfg.IS_ASCENDING)
-            if pd.isna(ascending):
-                ascending = cfg.IS_ASCENDING
+            # IS_CAPACITY 款式的虛擬預留亦固定正向日期。
+            if bool(line.get("IS_CAPACITY_PRIORITY", False)):
+                ascending = True
+            else:
+                ascending = line.get("IS_ASCENDING", cfg.IS_ASCENDING)
+                if pd.isna(ascending):
+                    ascending = cfg.IS_ASCENDING
             if not bool(ascending):
                 dates.reverse()
             history = virtual_history.setdefault(line_name, set())
@@ -5196,9 +5200,15 @@ def _APS_impl(**kwargs):
 
     line_direction = {}
     if 'IS_ASCENDING' in lines.columns:
+        direction_lines = lines.copy()
+        direction_lines['_effective_ascending'] = np.where(
+            direction_lines.get('IS_CAPACITY_PRIORITY', False).fillna(False).astype(bool),
+            True,
+            direction_lines['IS_ASCENDING'],
+        )
         line_direction = (
-            lines.drop_duplicates('line_name')
-            .set_index('line_name')['IS_ASCENDING']
+            direction_lines.drop_duplicates('line_name')
+            .set_index('line_name')['_effective_ascending']
             .to_dict()
         )
 
@@ -5716,9 +5726,15 @@ def _APS_impl(**kwargs):
     # 正序：start_hour 小的在前；倒序：start_hour 大的在前。
     line_direction = {}
     if 'IS_ASCENDING' in lines.columns:
+        direction_lines = lines.copy()
+        direction_lines['_effective_ascending'] = np.where(
+            direction_lines.get('IS_CAPACITY_PRIORITY', False).fillna(False).astype(bool),
+            True,
+            direction_lines['IS_ASCENDING'],
+        )
         line_direction = (
-            lines.drop_duplicates('line_name')
-            .set_index('line_name')['IS_ASCENDING']
+            direction_lines.drop_duplicates('line_name')
+            .set_index('line_name')['_effective_ascending']
             .to_dict()
         )
 

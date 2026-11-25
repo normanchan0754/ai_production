@@ -253,8 +253,6 @@ def line_style_styles_api(request):
     rows.sort(key=lambda row: (row["STYLE_IMPORTANCE"], row["Similar_text"].casefold()))
     return JsonResponse({
         "rows": rows,
-        "IS_CAPACITY_PRIORITY": bool(style_setting.IS_CAPACITY_PRIORITY) if style_setting else False,
-        "IS_ASCENDING": bool(style_setting.IS_ASCENDING) if style_setting else False,
     }, json_dumps_params={"ensure_ascii": False})
 
 

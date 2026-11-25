@@ -580,7 +580,11 @@ def line_style_lines_api(request):
             "switch_time": item.switch_time, "LINE_PRIORITY": item.LINE_PRIORITY,
             "optimize": item.optimize,
         })
-    return JsonResponse({"rows": rows}, json_dumps_params={"ensure_ascii": False})
+    return JsonResponse({
+        "rows": rows,
+        "IS_CAPACITY_PRIORITY": bool(style_setting.IS_CAPACITY_PRIORITY) if style_setting else False,
+        "IS_ASCENDING": bool(style_setting.IS_ASCENDING) if style_setting else False,
+    }, json_dumps_params={"ensure_ascii": False})
 
 
 @require_POST

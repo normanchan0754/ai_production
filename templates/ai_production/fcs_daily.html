@@ -238,7 +238,7 @@
   </div>
 
   <div class="ap-card p-3 mb-3">
-    <div class="fw-semibold mb-3">GROUP / MONTH UTILIZATION (%)</div>
+    <div class="d-flex justify-content-between align-items-center mb-3"><div class="fw-semibold">GROUP / MONTH UTILIZATION (%)</div><button class="btn btn-outline-primary btn-sm" type="button" id="capacityDetailOpen">CAPACITY DETAIL</button></div>
     <div class="d-flex flex-wrap gap-3 mb-3 small">
       <span><span class="badge" style="background:#9CA3AF">&nbsp;</span> 低於 30%</span>
       <span><span class="badge" style="background:#60A5FA">&nbsp;</span> 30–49%</span>
@@ -254,29 +254,40 @@
         </tbody>
       </table>
     </div>
-    <div class="small text-secondary mt-2">點擊使用率格子，可篩選下方該 GROUP / 月份明細。</div>
+    <div class="small text-secondary mt-2">點擊使用率格子，可開啟該 GROUP / 月份的 CAPACITY DETAIL。</div>
   </div>
 
-  <div class="ap-card overflow-hidden">
-    <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
-      <div>
-        <div class="fw-semibold">CAPACITY DETAIL</div>
-        <div class="small text-secondary mt-1" id="capacityDetailSelection">GROUP：全部　|　MONTH：全部</div>
+/div>
+
+
+<div class="modal fade" id="capacityDetailModal" tabindex="-1" aria-labelledby="capacityDetailModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title fw-semibold" id="capacityDetailModalLabel">CAPACITY DETAIL</h5>
+          <div class="small text-secondary mt-1" id="capacityDetailSelection">GROUP：全部　|　MONTH：全部</div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <button class="btn btn-outline-secondary btn-sm" type="button" id="capacityClearFilter">CLEAR FILTER</button>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
       </div>
-      <button class="btn btn-outline-secondary btn-sm" type="button" id="capacityClearFilter">CLEAR FILTER</button>
-    </div>
-    <div class="table-responsive">
-      <table class="table table-sm table-hover table-bordered align-middle mb-0">
-        <thead class="table-light"><tr>
-          <th>STYLE</th><th>SIMILAR</th>
-          <th class="text-end">排產數量</th><th class="text-end">排產FOB</th>
-          <th class="text-end">排產工時</th><th class="text-end">排產金額</th>
-          <th class="text-end">排產時均</th>
-        </tr></thead>
-        <tbody id="capacityDetailBody">
-          <tr><td colspan="7" class="text-center text-secondary">載入中...</td></tr>
-        </tbody>
-      </table>
+      <div class="modal-body p-0">
+        <div class="table-responsive">
+          <table class="table table-sm table-hover table-bordered align-middle mb-0">
+            <thead class="table-light"><tr>
+              <th>STYLE</th><th>SIMILAR</th>
+              <th class="text-end">排產數量</th><th class="text-end">排產FOB</th>
+              <th class="text-end">排產工時</th><th class="text-end">排產金額</th>
+              <th class="text-end">排產時均</th>
+            </tr></thead>
+            <tbody id="capacityDetailBody">
+              <tr><td colspan="7" class="text-center text-secondary">載入中...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -561,6 +572,18 @@
   let capacityMonths=[];
   let capacityGroupFilter="";
   let capacityMonthFilter="";
+  const capacityDetailModalEl=document.getElementById("capacityDetailModal");
+  const capacityDetailModal=window.bootstrap
+    ? window.bootstrap.Modal.getOrCreateInstance(capacityDetailModalEl)
+    : null;
+  function openCapacityDetail(){
+    if(capacityDetailModal)capacityDetailModal.show();
+    else{
+      capacityDetailModalEl.classList.add("show");
+      capacityDetailModalEl.style.display="block";
+      capacityDetailModalEl.removeAttribute("aria-hidden");
+    }
+  }
 
   function capacityNumber(value){
     return Math.round(Number(value||0)).toLocaleString("en-US");
@@ -648,7 +671,7 @@
             "\\n已用工時："+capacityNumber(item.planned_hours)+
             "\\n未用工時："+capacityNumber(item.remaining_hours);
           button.addEventListener("click",()=>{
-            capacityGroupFilter=group;capacityMonthFilter=month;renderCapacityDetail();
+            capacityGroupFilter=group;capacityMonthFilter=month;renderCapacityDetail();openCapacityDetail();
           });
           td.appendChild(button);
         }
@@ -808,7 +831,7 @@
   });
   document.getElementById("unplanRefresh").addEventListener("click",loadUnplanReport);
   document.getElementById("capacityRefresh").addEventListener("click",loadCapacityHeatmap);
-  document.getElementById("capacityClearFilter").addEventListener("click",()=>{
+  document.getElementById("capacityDetailOpen").addEventListener("click",()=>{\n    capacityGroupFilter="";capacityMonthFilter="";renderCapacityDetail();openCapacityDetail();\n  });\n  document.getElementById("capacityClearFilter").addEventListener("click",()=>{
     capacityGroupFilter="";capacityMonthFilter="";renderCapacityDetail();
   });
   document.getElementById("unplanOnly").addEventListener("change",loadUnplanReport);

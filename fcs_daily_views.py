@@ -357,16 +357,55 @@ def fcs_capacity_heatmap_api(request):
         group_text__iexact="unplan"
     ).exclude(
         style_text__iexact="BLANK"
-    ).values_list("group_text", "prod_date", "hours_used")
+    ).values_list(
+        "group_text", "prod_date", "style_text", "Similar_text",
+        "qty_int", "fob_float", "hours_used",
+    )
 
-    for group, prod_date, hours in planned_rows:
+    detail_map = {}
+    for group, prod_date, style, similar, qty, fob_unit, hours in planned_rows:
         if group not in workers_by_group or not prod_date:
             continue
-        key = (group, prod_date.strftime("%Y%m"))
+        month = prod_date.strftime("%Y%m")
+        key = (group, month)
         if key in planned_map:
-            planned_map[key] += (
-                float(hours or 0) * workers_by_group[group]
-            )
+            workers = workers_by_group[group]
+            planned_map[key] += float(hours or 0) * workers
+
+            detail_key = (group, month, str(style or "").strip(), str(similar or "").strip())
+            item = detail_map.setdefault(detail_key, {
+                "group": group,
+                "month": month,
+                "style": str(style or "").strip(),
+                "similar": str(similar or "").strip(),
+                "qty": 0.0,
+                "amount": 0.0,
+                "planned_hours": 0.0,
+            })
+            row_qty = float(qty or 0)
+            row_amount = row_qty * float(fob_unit or 0)
+            item["qty"] += row_qty
+            item["amount"] += row_amount
+            item["planned_hours"] += float(hours or 0) * workers
+
+    detail_rows = []
+    for item in detail_map.values():
+        item["fob"] = item["amount"] / item["qty"] if item["qty"] else 0
+        item["average_per_hour"] = (
+            item["amount"] / item["planned_hours"]
+            if item["planned_hours"] else 0
+        )
+        detail_rows.append({
+            **item,
+            "qty": round(item["qty"], 2),
+            "fob": round(item["fob"], 2),
+            "planned_hours": round(item["planned_hours"], 2),
+            "amount": round(item["amount"], 2),
+            "average_per_hour": round(item["average_per_hour"], 2),
+        })
+    detail_rows.sort(key=lambda row: (
+        row["group"], row["month"], row["style"], row["similar"]
+    ))
 
     rows = []
     for group in groups:
@@ -389,4 +428,5 @@ def fcs_capacity_heatmap_api(request):
         "months": months,
         "groups": groups,
         "rows": rows,
+        "detail_rows": detail_rows,
     }, json_dumps_params={"ensure_ascii": False})

@@ -1,7 +1,7 @@
 from django.apps import apps
 
 
-def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer_filter="", group_filter="", due_from="", due_to="", include_filter_options=False):
+def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer_filter="", due_from="", due_to="", include_filter_options=False):
     """Build the same live PO + FCS report used by FCS UNPLAN REPORT."""
     POUNPLAN = apps.get_model("ai_production", "POUNPLAN")
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
@@ -92,16 +92,9 @@ def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer
             for item in orders.values()
             if str(item.get("customer_text") or "").strip()
         }, key=str.casefold),
-        "groups": sorted({
-            group_name
-            for item in orders.values()
-            for group_name in item["groups"]
-            if group_name
-        }, key=str.casefold),
     }
 
     customer_filter = str(customer_filter or "").strip()
-    group_filter = str(group_filter or "").strip()
     due_from = str(due_from or "").strip()
     due_to = str(due_to or "").strip()
 
@@ -122,8 +115,6 @@ def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer
         ).casefold():
             continue
         if customer_filter and str(item.get("customer_text") or "").strip() != customer_filter:
-            continue
-        if group_filter and group_filter not in item["groups"]:
             continue
         if due_from and (not due_key or due_key < due_from):
             continue

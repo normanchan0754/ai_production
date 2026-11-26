@@ -128,13 +128,29 @@
       <h5 class="fw-bold mb-1">FCS UNPLAN REPORT</h5>
       <div class="small text-secondary">PO 訂單總量與 FCS 實際排產數量比較</div>
     </div>
-    <div class="d-flex flex-wrap gap-2 align-items-center">
-      <div class="form-check form-switch">
+    <div class="d-flex flex-wrap gap-2 align-items-end">
+      <div style="width:150px">
+        <label class="form-label small mb-1" for="unplanCustomerFilter">客戶</label>
+        <select class="form-select" id="unplanCustomerFilter"><option value="">全部客戶</option></select>
+      </div>
+      <div style="width:140px">
+        <label class="form-label small mb-1" for="unplanGroupFilter">GROUP</label>
+        <select class="form-select" id="unplanGroupFilter"><option value="">全部 GROUP</option></select>
+      </div>
+      <div style="width:145px">
+        <label class="form-label small mb-1" for="unplanDueFrom">貨期開始</label>
+        <input type="date" class="form-control" id="unplanDueFrom">
+      </div>
+      <div style="width:145px">
+        <label class="form-label small mb-1" for="unplanDueTo">貨期結束</label>
+        <input type="date" class="form-control" id="unplanDueTo">
+      </div>
+      <div class="form-check form-switch pb-2">
         <input class="form-check-input" type="checkbox" id="unplanOnly" checked>
-        <label class="form-check-label" for="unplanOnly">ONLY UNPLAN</label>
+        <label class="form-check-label text-nowrap" for="unplanOnly">ONLY UNPLAN</label>
       </div>
       <input type="text" class="form-control" id="unplanStyleSearch"
-             placeholder="搜尋 STYLE" style="width:160px">
+             placeholder="搜尋 STYLE" style="width:150px">
       <button class="btn btn-outline-primary" id="unplanRefresh" type="button">REFRESH</button>
       <button class="btn btn-outline-success" id="unplanExport" type="button">EXPORT CSV</button>
     </div>
@@ -730,6 +746,10 @@
     const params=new URLSearchParams({
       fty_text:factoryText,
       style_text:document.getElementById("unplanStyleSearch").value.trim(),
+      customer_text:document.getElementById("unplanCustomerFilter").value,
+      group_text:document.getElementById("unplanGroupFilter").value,
+      due_from:document.getElementById("unplanDueFrom").value,
+      due_to:document.getElementById("unplanDueTo").value,
       only_unplan:document.getElementById("unplanOnly").checked?"1":"0"
     });
 
@@ -739,6 +759,16 @@
       );
       const data=await response.json();
       if(!response.ok||!data.ok)throw new Error(data.error||"查詢失敗");
+
+      const setFilterOptions=(id,values,allLabel)=>{
+        const select=document.getElementById(id);
+        const selected=select.value;
+        select.replaceChildren(new Option(allLabel,""));
+        (values||[]).forEach(value=>select.add(new Option(value,value)));
+        if((values||[]).includes(selected))select.value=selected;
+      };
+      setFilterOptions("unplanCustomerFilter",data.filter_options?.customers,"全部客戶");
+      setFilterOptions("unplanGroupFilter",data.filter_options?.groups,"全部 GROUP");
 
       const summary=data.summary||{};
       document.getElementById("unplanKpiPO").textContent=formatUnplanNumber(summary.po_qty);
@@ -779,8 +809,16 @@
     capacityGroupFilter="";capacityMonthFilter="";renderCapacityDetail();
   });
   document.getElementById("unplanOnly").addEventListener("change",loadUnplanReport);
+  ["unplanCustomerFilter","unplanGroupFilter","unplanDueFrom","unplanDueTo"].forEach(id=>{
+    document.getElementById(id).addEventListener("change",loadUnplanReport);
+  });
+  let unplanStyleTimer=null;
+  document.getElementById("unplanStyleSearch").addEventListener("input",()=>{
+    clearTimeout(unplanStyleTimer);
+    unplanStyleTimer=setTimeout(loadUnplanReport,300);
+  });
   document.getElementById("unplanStyleSearch").addEventListener("keydown",event=>{
-    if(event.key==="Enter")loadUnplanReport();
+    if(event.key==="Enter"){clearTimeout(unplanStyleTimer);loadUnplanReport();}
   });
 
   document.getElementById("unplanExport").addEventListener("click",()=>{

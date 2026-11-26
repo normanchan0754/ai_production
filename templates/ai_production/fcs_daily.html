@@ -186,21 +186,22 @@
           <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="fty_text">工廠 ↕</button></th>
           <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="Similar_text">同款 ↕</button></th>
           <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="style_text">款號 ↕</button></th>
+          <th class="text-center">款式圖</th>
           <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="customer_text">客戶 ↕</button></th>
           <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="buy_text">BUY ↕</button></th>
           <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="season_text">季別 ↕</button></th>
           <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="pocrd_date">最新交期 ↕</button></th>
-          <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="material_date">標准到廠期（材料期） ↕</button></th>
+          <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="material_date">材料期 ↕</button></th>
           <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="mpo_text">MPO ↕</button></th>
-          <th class="text-end"><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="po_qty">PO 總件數 ↕</button></th>
-          <th class="text-end"><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="fcs_qty">FCS 已排 ↕</button></th>
-          <th class="text-end"><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="unplan_qty">FCS 未排 ↕</button></th>
+          <th class="text-end"><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="po_qty">總件數 ↕</button></th>
+          <th class="text-end"><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="fcs_qty">已排 ↕</button></th>
+          <th class="text-end"><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="unplan_qty">未排 ↕</button></th>
           <th class="text-end"><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="fob_unit">FOB UNIT ↕</button></th>
           <th class="text-end"><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="unplan_fob">未排 FOB ↕</button></th>
           <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-unplan-sort="fcs_group_text">已排 GROUP ↕</button></th>
         </tr></thead>
         <tbody id="unplanReportRows">
-          <tr><td colspan="15" class="text-center text-secondary py-4">請按 REFRESH</td></tr>
+          <tr><td colspan="16" class="text-center text-secondary py-4">請按 REFRESH</td></tr>
         </tbody>
       </table>
     </div>
@@ -429,7 +430,7 @@
     );
     if(!visible.length){
       const tr=document.createElement("tr"),td=cell(tr,"沒有符合條件的 FCS DAILY 記錄。");
-      td.colSpan=15;td.className="text-center text-secondary py-4";rowsEl.appendChild(tr);return;
+      td.colSpan=16;td.className="text-center text-secondary py-4";rowsEl.appendChild(tr);return;
     }
     visible.forEach(item=>{
       const tr=document.createElement("tr");
@@ -753,7 +754,7 @@
       const tr=document.createElement("tr");
       if(item.unplan_qty>0)tr.classList.add("table-warning");
       const values=[
-        item.fty_text,item.Similar_text,item.style_text,item.customer_text,
+        item.fty_text,item.Similar_text,item.style_text,item.photo_url,item.customer_text,
         item.buy_text,item.season_text,item.pocrd_date,item.material_date,item.mpo_text,
         formatUnplanNumber(item.po_qty),formatUnplanNumber(item.fcs_qty),
         formatUnplanNumber(item.unplan_qty),
@@ -763,8 +764,23 @@
       ];
       values.forEach((value,index)=>{
         const td=document.createElement("td");
-        td.textContent=value??"";
-        if(index>=8&&index<=12)td.classList.add("text-end");
+        if(index===3){
+          td.classList.add("text-center");
+          if(value){
+            const img=document.createElement("img");
+            img.src=value;
+            img.alt=item.style_text||"款式圖";
+            img.loading="lazy";
+            img.style.width="48px";
+            img.style.height="48px";
+            img.style.objectFit="contain";
+            img.style.borderRadius="4px";
+            td.appendChild(img);
+          }
+        }else{
+          td.textContent=value??"";
+        }
+        if(index>=10&&index<=14)td.classList.add("text-end");
         tr.appendChild(td);
       });
       tr.style.cursor="pointer";
@@ -899,8 +915,8 @@
 
   document.getElementById("unplanExport").addEventListener("click",()=>{
     if(!unplanRows.length){window.alert("沒有可匯出的資料。");return;}
-    const headers=["工廠","同款","款號","客戶","BUY","季別","最新交期","標准到廠期（材料期）","MPO",
-      "PO總件數","FCS已排","FCS未排","FOB UNIT","未排FOB","已排GROUP"];
+    const headers=["工廠","同款","款號","客戶","BUY","季別","最新交期","材料期","MPO",
+      "總件數","已排","未排","FOB UNIT","未排FOB","已排GROUP"];
     const fields=["fty_text","Similar_text","style_text","customer_text","buy_text",
       "season_text","pocrd_date","material_date","mpo_text","po_qty","fcs_qty","unplan_qty",
       "fob_unit","unplan_fob","fcs_group_text"];

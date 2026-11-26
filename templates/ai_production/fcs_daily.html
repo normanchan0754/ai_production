@@ -240,11 +240,11 @@
   <div class="ap-card p-3 mb-3">
     <div class="fw-semibold mb-3">GROUP / MONTH UTILIZATION (%)</div>
     <div class="d-flex flex-wrap gap-3 mb-3 small">
-      <span><span class="badge" style="background:#16a34a">&nbsp;</span> 低於 30%</span>
-      <span><span class="badge" style="background:#eab308">&nbsp;</span> 30–49%</span>
-      <span><span class="badge" style="background:#f97316">&nbsp;</span> 50–69%</span>
-      <span><span class="badge" style="background:#ea580c">&nbsp;</span> 70–89%</span>
-      <span><span class="badge" style="background:#dc2626">&nbsp;</span> 90% 或以上</span>
+      <span><span class="badge" style="background:#9CA3AF">&nbsp;</span> 低於 30%</span>
+      <span><span class="badge" style="background:#60A5FA">&nbsp;</span> 30–49%</span>
+      <span><span class="badge" style="background:#EAB308">&nbsp;</span> 50–69%</span>
+      <span><span class="badge" style="background:#F97316">&nbsp;</span> 70–89%</span>
+      <span><span class="badge" style="background:#DC2626">&nbsp;</span> 90% 或以上</span>
     </div>
     <div class="table-responsive">
       <table class="table table-bordered table-sm text-center align-middle mb-0" style="min-width:1000px">
@@ -563,11 +563,11 @@
     return Math.round(Number(value||0)).toLocaleString("en-US");
   }
   function capacityColor(value){
-    if(value<30)return "#16a34a";
-    if(value<50)return "#eab308";
-    if(value<70)return "#f97316";
-    if(value<90)return "#ea580c";
-    return "#dc2626";
+    if(value<30)return "#9CA3AF";
+    if(value<50)return "#60A5FA";
+    if(value<70)return "#EAB308";
+    if(value<90)return "#F97316";
+    return "#DC2626";
   }
   function renderCapacityDetail(){
     const body=document.getElementById("capacityDetailBody");

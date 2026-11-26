@@ -242,16 +242,25 @@ def fcs_unplan_report_api(request):
 
     factory = request.GET.get("fty_text", "").strip()
     style_filter = request.GET.get("style_text", "").strip()
+    customer_filter = request.GET.get("customer_text", "").strip()
+    group_filter = request.GET.get("group_text", "").strip()
+    due_from = request.GET.get("due_from", "").strip()
+    due_to = request.GET.get("due_to", "").strip()
     only_unplan = request.GET.get("only_unplan", "1") == "1"
 
     if not factory:
         return JsonResponse({"ok": False, "error": "請先指定工廠。"}, status=400)
 
     try:
-        summary, result = build_fcs_unplan_report(
+        summary, result, filter_options = build_fcs_unplan_report(
             factory,
             style_filter=style_filter,
             only_unplan=only_unplan,
+            customer_filter=customer_filter,
+            group_filter=group_filter,
+            due_from=due_from,
+            due_to=due_to,
+            include_filter_options=True,
         )
     except Exception as exc:
         return JsonResponse({"ok": False, "error": str(exc)}, status=400)
@@ -259,6 +268,7 @@ def fcs_unplan_report_api(request):
     return JsonResponse({
         "ok": True,
         "summary": summary,
+        "filter_options": filter_options,
         "rows": result[:5000],
         "total": len(result),
         "truncated": len(result) > 5000,

@@ -10,6 +10,7 @@ urlpatterns = [
     path("fcs-daily/api/rows/", views.fcs_daily_rows_api, name="fcs_daily_rows_api"),
     path("fcs-daily/api/lock/", views.fcs_daily_lock_api, name="fcs_daily_lock_api"),
     path("fcs-daily/api/unplan-report/", views.fcs_unplan_report_api, name="fcs_unplan_report_api"),
+    path("fcs-daily/api/capacity-heatmap/", views.fcs_capacity_heatmap_api, name="fcs_capacity_heatmap_api"),
     path("unplan-management/", views.unplan_management_page, name="unplan_management"),
     path("unplan-management/api/rows/", views.unplan_management_rows_api, name="unplan_management_rows_api"),
     path("line-style/api/styles/", views.line_style_styles_api, name="line_style_styles_api"),

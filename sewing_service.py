@@ -315,6 +315,11 @@ def update_sewing_sheet(aps_file):
         raise ValidationError("找不到 APS FILE Excel 文件。")
 
     sewing = build_sewing_dataframe(aps_file)
+    from .fcs_unplan_service import build_fcs_unplan_report
+    _, unplan_report_rows = build_fcs_unplan_report(
+        aps_file.fty_text,
+        only_unplan=True,
+    )
     keep_vba = os.path.splitext(file_path)[1].lower() == ".xlsm"
     workbook = load_workbook(file_path, keep_vba=keep_vba)
     if "Sewing" in workbook.sheetnames:
@@ -349,6 +354,34 @@ def update_sewing_sheet(aps_file):
     hours_per_day = float(aps_file.hours_per_day_int or 9)
     fac_rate = hours_per_day / 9.5
     addformulawb(workbook, ["Sewing"], fac_rate)
+
+    # 將 FCS UNPLAN REPORT 追加在 Sewing 原有資料尾部。
+    # 欄位依 SEWING_COLUMNS 對應；沒有對應欄位一律留空。
+    for item in unplan_report_rows:
+        due_date = pd.to_datetime(item.get("pocrd_date"), errors="coerce")
+        report_values = {
+            "班組": item.get("fcs_group_text") or "",
+            "款號": item.get("style_text") or "",
+            "BUY": item.get("buy_text") or "",
+            "客戶": item.get("customer_text") or "",
+            "季節": item.get("season_text") or "",
+            "最新交期": due_date.date() if not pd.isna(due_date) else None,
+            "安排數": int(item.get("unplan_qty") or 0),
+            "目標數": int(item.get("po_qty") or 0),
+            "已排數量": int(item.get("fcs_qty") or 0),
+            "工廠": item.get("fty_text") or "",
+            "MPO": item.get("mpo_text") or "",
+            "同款": item.get("Similar_text") or "",
+            "未排FOB": float(item.get("unplan_fob") or 0),
+            "FOBUNIT": float(item.get("fob_unit") or 0),
+        }
+        sheet.append([report_values.get(column) for column in SEWING_COLUMNS])
+        appended_row = sheet.max_row
+        for column_index, number_format in {
+            1: "m/d", 2: "m/d", 9: "m/d", 10: "#0", 11: "#0.0",
+            12: "#0.00", 13: "#0.00", 19: "m/d", 24: "m/d",
+        }.items():
+            sheet.cell(row=appended_row, column=column_index).number_format = number_format
 
     # 生成帶時間戳的新檔案，不覆蓋原始 Excel；重複更新時沿用最初的檔名主體。
     from datetime import datetime

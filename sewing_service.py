@@ -359,6 +359,7 @@ def update_sewing_sheet(aps_file):
     # 欄位依 SEWING_COLUMNS 對應；沒有對應欄位一律留空。
     for item in unplan_report_rows:
         due_date = pd.to_datetime(item.get("pocrd_date"), errors="coerce")
+        material_date = pd.to_datetime(item.get("material_date"), errors="coerce")
         report_values = {
             "班組": item.get("fcs_group_text") or "",
             "款號": item.get("style_text") or "",
@@ -366,6 +367,7 @@ def update_sewing_sheet(aps_file):
             "客戶": item.get("customer_text") or "",
             "季節": item.get("season_text") or "",
             "最新交期": due_date.date() if not pd.isna(due_date) else None,
+            "標准到廠期": material_date.date() if not pd.isna(material_date) else None,
             "安排數": int(item.get("unplan_qty") or 0),
             "目標數": int(item.get("po_qty") or 0),
             "已排數量": int(item.get("fcs_qty") or 0),

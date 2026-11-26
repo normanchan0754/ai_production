@@ -62,7 +62,7 @@
   <div class="d-flex flex-nowrap align-items-end gap-2" style="min-width:1050px;">
     <div style="flex:0 0 13%;">
       <label class="form-label">工廠</label>
-      <div class="form-control bg-light" id="filterFactory" data-factory="{{ factory|escape }}" data-aps-file-id="{{ aps_file_id }}">{{ factory|default:"未指定 APS FILE" }}</div>
+      <div class="form-control bg-light" id="filterFactory" data-factory="{{ factory|escape }}" data-aps-file-id="{{ aps_file_id }}" data-aps-hours="{{ aps_hours_per_day|default:9 }}" data-aps-lead="{{ aps_pre_leadtime|default:7 }}" data-aps-ascending="{{ aps_ascending|default:1 }}" data-aps-material="{{ aps_material_priority|default:1 }}">{{ factory|default:"未指定 APS FILE" }}</div>
     </div>
     <div style="flex:0 0 13%;">
       <label class="form-label" for="filterGroup">GROUP</label>
@@ -325,6 +325,8 @@
     <div class="progress" style="height:8px;"><div class="progress-bar progress-bar-striped progress-bar-animated" style="width:100%"></div></div>
   </div>
 </div>
+
+{% include "ai_production/_shared_line_group_modal.html" %}
 
 {% endblock %}
 
@@ -763,6 +765,24 @@
         td.textContent=value??"";
         if(index>=8&&index<=12)td.classList.add("text-end");
         tr.appendChild(td);
+      });
+      tr.style.cursor="pointer";
+      tr.title="雙擊開啟同款 LINE GROUP 設定窗口";
+      tr.addEventListener("dblclick",event=>{
+        if(event.target.closest("button,a,input,select,textarea"))return;
+        window.openSharedLineGroupModal({
+          entry:"style",
+          factory:item.fty_text||factoryText,
+          similar:item.Similar_text||"",
+          groups:[],
+          apsFileId:factoryEl.dataset.apsFileId||"",
+          settings:{
+            hours:factoryEl.dataset.apsHours||"9",
+            lead:factoryEl.dataset.apsLead||"7",
+            ascending:factoryEl.dataset.apsAscending||"1",
+            material:factoryEl.dataset.apsMaterial||"1"
+          }
+        });
       });
       body.appendChild(tr);
     });

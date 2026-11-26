@@ -1,7 +1,7 @@
 from django.apps import apps
 
 
-def build_fcs_unplan_report(factory, style_filter="", only_unplan=True):
+def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer_filter="", group_filter="", due_from="", due_to="", include_filter_options=False):
     """Build the same live PO + FCS report used by FCS UNPLAN REPORT."""
     POUNPLAN = apps.get_model("ai_production", "POUNPLAN")
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
@@ -86,6 +86,25 @@ def build_fcs_unplan_report(factory, style_filter="", only_unplan=True):
             if group_name:
                 order["groups"].add(group_name)
 
+    filter_options = {
+        "customers": sorted({
+            str(item.get("customer_text") or "").strip()
+            for item in orders.values()
+            if str(item.get("customer_text") or "").strip()
+        }, key=str.casefold),
+        "groups": sorted({
+            group_name
+            for item in orders.values()
+            for group_name in item["groups"]
+            if group_name
+        }, key=str.casefold),
+    }
+
+    customer_filter = str(customer_filter or "").strip()
+    group_filter = str(group_filter or "").strip()
+    due_from = str(due_from or "").strip()
+    due_to = str(due_to or "").strip()
+
     summary = {
         "po_qty": 0,
         "fcs_qty": 0,
@@ -96,6 +115,21 @@ def build_fcs_unplan_report(factory, style_filter="", only_unplan=True):
     result = []
 
     for item in orders.values():
+        due_date = item.get("pocrd_date")
+        due_key = due_date.isoformat() if due_date else ""
+        if style_filter and style_filter.casefold() not in str(
+            item.get("style_text") or ""
+        ).casefold():
+            continue
+        if customer_filter and str(item.get("customer_text") or "").strip() != customer_filter:
+            continue
+        if group_filter and group_filter not in item["groups"]:
+            continue
+        if due_from and (not due_key or due_key < due_from):
+            continue
+        if due_to and (not due_key or due_key > due_to):
+            continue
+
         po_qty = item["po_qty"]
         fcs_qty = item["fcs_qty"]
         unplan_qty = max(0, item["unplan_base_qty"] - fcs_qty)
@@ -109,10 +143,6 @@ def build_fcs_unplan_report(factory, style_filter="", only_unplan=True):
         summary["unplan_fob"] += unplan_fob
 
         if only_unplan and unplan_qty <= 0:
-            continue
-        if style_filter and style_filter.casefold() not in str(
-            item.get("style_text") or ""
-        ).casefold():
             continue
 
         due_date = item.get("pocrd_date")
@@ -144,4 +174,6 @@ def build_fcs_unplan_report(factory, style_filter="", only_unplan=True):
     ))
     summary["fcs_fob"] = round(summary["fcs_fob"])
     summary["unplan_fob"] = round(summary["unplan_fob"])
+    if include_filter_options:
+        return summary, result, filter_options
     return summary, result

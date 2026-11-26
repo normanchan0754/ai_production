@@ -62,7 +62,7 @@
   </div>
   <div class="d-flex justify-content-between align-items-center mb-2">
     <div class="d-flex align-items-center flex-wrap gap-2">
-      <span id="styleCount" class="small text-secondary"></span><button id="saveAllStylesBtn" type="button" class="btn btn-sm btn-primary" title="儲存 STYLE 設定" aria-label="儲存 STYLE 設定">SAVE STYLE</button>
+      <span id="styleCount" class="small text-secondary"></span><span id="styleSaveStatus" class="small text-success">修改後自動保存</span>
       <div class="form-check form-switch mb-0">
         <input id="filterUnassigned" class="form-check-input" type="checkbox" role="switch">
         <label class="form-check-label small" for="filterUnassigned">未指定 02 GROUP</label>
@@ -311,20 +311,62 @@
     if(requestVersion!==lineLoadVersion || selectedStyle!==styleAtRequest)return;
     lines=data.rows||[];renderLines();
   }
-  async function saveAllStyles(){
-    const styleRows=Array.from($("styleTbody").querySelectorAll("tr[data-style]")).map(tr=>({
-      Similar_text:tr.dataset.style,IE:tr.querySelector(".style-ie").value,
-      STYLE_IMPORTANCE:(styles.find(r=>r.Similar_text===tr.dataset.style)||{}).STYLE_IMPORTANCE||0,
-      IS_CAPACITY_PRIORITY:tr.querySelector(".style-capacity").checked,
-      IS_ASCENDING:tr.querySelector(".style-ascending").checked,
-      grace_period:tr.querySelector(".style-grace").value
-    }));
+  const styleSaveTimers=new Map();
+  const styleSavePromises=new Map();
+  function styleRowPayload(row){
+    const item=styles.find(r=>r.Similar_text===row.dataset.style)||{};
+    return {
+      Similar_text:row.dataset.style,IE:row.querySelector(".style-ie").value,
+      STYLE_IMPORTANCE:item.STYLE_IMPORTANCE||0,
+      IS_CAPACITY_PRIORITY:row.querySelector(".style-capacity").checked,
+      IS_ASCENDING:row.querySelector(".style-ascending").checked,
+      grace_period:row.querySelector(".style-grace").value
+    };
+  }
+  async function saveStyleRow(row){
+    if(!row||!row.isConnected)return false;
+    const similar=row.dataset.style,payload=styleRowPayload(row);
+    row.classList.add("table-warning");
     try{
-      if(styleRows.length) await api(urls.saveStyle,{method:"POST",body:JSON.stringify({fty_text:$("filterFactory").value,rows:styleRows})});
-      await loadStyles();
-      styleGridDirty=false;hasUnsavedChanges=false;
-      alertBox("STYLE 設定已儲存");
-    }catch(err){alertBox(err.message,"danger");}
+      await api(urls.saveStyle,{method:"POST",body:JSON.stringify({fty_text:$("filterFactory").value,rows:[payload]})});
+      const item=styles.find(r=>r.Similar_text===similar);
+      if(item){item.IE=payload.IE;item.grace_period=Number(payload.grace_period||0);item.IS_CAPACITY_PRIORITY=payload.IS_CAPACITY_PRIORITY;item.IS_ASCENDING=payload.IS_ASCENDING;}
+      row.classList.remove("table-warning","table-danger");row.classList.add("table-success");
+      setTimeout(()=>row.classList.remove("table-success"),900);
+      $("styleSaveStatus").textContent="已保存";$("styleSaveStatus").className="small text-success";
+      return true;
+    }catch(e){
+      row.classList.remove("table-warning");row.classList.add("table-danger");
+      $("styleSaveStatus").textContent="保存失敗";$("styleSaveStatus").className="small text-danger";
+      alertBox(similar+" STYLE 保存失敗："+e.message,"danger");
+      return false;
+    }finally{
+      styleGridDirty=styleSaveTimers.size>0||styleSavePromises.size>0;
+      hasUnsavedChanges=styleGridDirty;
+    }
+  }
+  function trackStyleSave(row){
+    const similar=row.dataset.style;
+    const pending=saveStyleRow(row);
+    styleSavePromises.set(similar,pending);
+    pending.finally(()=>{
+      if(styleSavePromises.get(similar)===pending)styleSavePromises.delete(similar);
+      styleGridDirty=styleSaveTimers.size>0||styleSavePromises.size>0;
+      hasUnsavedChanges=styleGridDirty;
+    });
+    return pending;
+  }
+  function scheduleStyleSave(row,immediate=false){
+    if(!row||!row.dataset.style)return;
+    const similar=row.dataset.style;
+    clearTimeout(styleSaveTimers.get(similar));
+    styleSaveTimers.delete(similar);
+    styleGridDirty=true;hasUnsavedChanges=true;
+    $("styleSaveStatus").textContent="保存中…";$("styleSaveStatus").className="small text-warning";
+    if(immediate)trackStyleSave(row);
+    else styleSaveTimers.set(similar,setTimeout(()=>{
+      styleSaveTimers.delete(similar);trackStyleSave(row);
+    },450));
   }
   async function refreshStyle(event){
     if(styleGridDirty){
@@ -569,9 +611,14 @@
     loadStyles().catch(e=>alertBox(e.message,"danger"));
   };
   ["filterCustomer","filterCrdFrom","filterCrdTo","filterBuyMonth","filterUnassigned"].forEach(id=>$(id).addEventListener("change",handleFilterChange));
-  $("saveAllStylesBtn").addEventListener("click",saveAllStyles);
-  $("styleTbody").addEventListener("input",()=>{styleGridDirty=true;hasUnsavedChanges=true;});
-  $("styleTbody").addEventListener("change",()=>{styleGridDirty=true;hasUnsavedChanges=true;});
+  $("styleTbody").addEventListener("input",event=>{
+    const row=event.target.closest("tr[data-style]");
+    if(row&&event.target.matches(".style-ie,.style-grace"))scheduleStyleSave(row,false);
+  });
+  $("styleTbody").addEventListener("change",event=>{
+    const row=event.target.closest("tr[data-style]");
+    if(row&&event.target.matches(".style-ie,.style-grace,.style-capacity,.style-ascending"))scheduleStyleSave(row,true);
+  });
   $("lineTbody").addEventListener("input",event=>{
     const row=event.target.closest("tr[data-id]");
     if(!row)return;

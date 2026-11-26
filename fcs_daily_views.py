@@ -263,3 +263,122 @@ def fcs_unplan_report_api(request):
         "total": len(result),
         "truncated": len(result) > 5000,
     }, json_dumps_params={"ensure_ascii": False})
+
+
+
+@require_GET
+def fcs_capacity_heatmap_api(request):
+    """Return all GROUP/month capacity and labor-hour utilization for one APS FILE."""
+    APSFile = apps.get_model("pki", "APS_File")
+    Holiday = apps.get_model("pki", "Holiday")
+    ProductionLineStyle = apps.get_model("ai_production", "ProductionLineStyle")
+    FcsDaily = _fcs_model()
+
+    factory = request.GET.get("fty_text", "").strip()
+    aps_file_id = request.GET.get("aps_file_id", "").strip()
+    if not factory or not aps_file_id:
+        return JsonResponse({"ok": False, "error": "缺少工廠或 APS FILE。"}, status=400)
+
+    aps = APSFile.objects.filter(pk=aps_file_id, fty_text=factory).first()
+    if aps is None:
+        return JsonResponse({"ok": False, "error": "找不到 APS FILE。"}, status=404)
+
+    start_date = aps.planstart_date
+    end_date = aps.planend_date
+    if not start_date or not end_date or start_date > end_date:
+        return JsonResponse({"ok": False, "error": "APS FILE 日期範圍不正確。"}, status=400)
+
+    daily_hours = float(aps.hours_per_day_int or 0)
+
+    # One worker count per line; ProductionLineStyle can contain multiple STYLE rows.
+    workers_by_group = {}
+    line_rows = ProductionLineStyle.objects.filter(
+        fty_text=factory
+    ).exclude(line_name="").values_list("line_name", "workers")
+    for group, workers in line_rows:
+        workers_by_group[group] = max(
+            workers_by_group.get(group, 0), int(workers or 0)
+        )
+    groups = sorted(
+        group for group, workers in workers_by_group.items() if workers > 0
+    )
+
+    months = []
+    current_month = start_date.replace(day=1)
+    while current_month <= end_date:
+        months.append(current_month.strftime("%Y%m"))
+        if current_month.month == 12:
+            current_month = current_month.replace(
+                year=current_month.year + 1, month=1
+            )
+        else:
+            current_month = current_month.replace(month=current_month.month + 1)
+
+    available_map = {}
+    for group in groups:
+        workers = workers_by_group[group]
+        for month in months:
+            month_start = datetime.strptime(month, "%Y%m").date().replace(day=1)
+            month_end = month_start.replace(
+                day=calendar.monthrange(month_start.year, month_start.month)[1]
+            )
+            period_start = max(start_date, month_start)
+            period_end = min(end_date, month_end)
+            holiday_dates = set()
+            if period_start <= period_end:
+                holiday_dates = set(Holiday.objects.filter(
+                    hdate_date__range=(period_start, period_end)
+                ).values_list("hdate_date", flat=True))
+
+            workdays = 0
+            current_date = period_start
+            while current_date <= period_end:
+                if current_date.weekday() < 6 and current_date not in holiday_dates:
+                    workdays += 1
+                current_date += timedelta(days=1)
+
+            available_map[(group, month)] = workers * daily_hours * workdays
+
+    planned_map = {
+        (group, month): 0.0 for group in groups for month in months
+    }
+    planned_rows = FcsDaily.objects.filter(
+        fty_text=factory,
+        prod_date__range=(start_date, end_date),
+    ).exclude(
+        group_text__iexact="unplan"
+    ).exclude(
+        style_text__iexact="BLANK"
+    ).values_list("group_text", "prod_date", "hours_used")
+
+    for group, prod_date, hours in planned_rows:
+        if group not in workers_by_group or not prod_date:
+            continue
+        key = (group, prod_date.strftime("%Y%m"))
+        if key in planned_map:
+            planned_map[key] += (
+                float(hours or 0) * workers_by_group[group]
+            )
+
+    rows = []
+    for group in groups:
+        for month in months:
+            available = available_map[(group, month)]
+            planned = planned_map[(group, month)]
+            remaining = available - planned
+            utilization = planned / available * 100 if available else 0
+            rows.append({
+                "group": group,
+                "month": month,
+                "available_hours": round(available, 2),
+                "planned_hours": round(planned, 2),
+                "remaining_hours": round(remaining, 2),
+                "utilization": round(utilization, 1),
+            })
+
+    return JsonResponse({
+        "ok": True,
+        "months": months,
+        "groups": groups,
+        "rows": rows,
+    }, json_dumps_params={"ensure_ascii": False})

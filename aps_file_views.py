@@ -824,7 +824,7 @@ def aps_file_update_sewing(request, pk):
         "ok": True,
         "message": (
             f"Sewing 已更新：工廠 {record.fty_text}，"
-            f"共 {result['rows']:,} 筆，"
+            f"共 {result['rows']:,} 筆（含 UNPLAN {result['unplan_rows']:,} 筆），"
             f"安排數合計 {result['quantity']:,.6f}，"
             f"換款記錄 {result['switch_rows']:,} 筆。"
         ),

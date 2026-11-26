@@ -1,0 +1,137 @@
+from django.apps import apps
+
+
+def build_fcs_unplan_report(factory, style_filter="", only_unplan=True):
+    """Build the same live PO + FCS report used by FCS UNPLAN REPORT."""
+    POUNPLAN = apps.get_model("ai_production", "POUNPLAN")
+    FcsDaily = apps.get_model("pki", "Fcs_Dialy")
+
+    factory = str(factory or "").strip()
+    style_filter = str(style_filter or "").strip()
+    if not factory:
+        raise ValueError("請先指定工廠。")
+
+    def build_order_key(item):
+        due_date = item.get("pocrd_date")
+        if hasattr(due_date, "strftime"):
+            due_key = due_date.strftime("%Y%m%d")
+        else:
+            due_key = str(due_date or "").replace("-", "")[:8]
+        values = (
+            item.get("fty_text"),
+            item.get("mpo_text"),
+            due_key,
+            item.get("style_text"),
+            item.get("season_text"),
+            item.get("buy_text"),
+        )
+        return "|".join(str(value or "").strip() for value in values)
+
+    po_rows = POUNPLAN.objects.filter(fty_text=factory).values(
+        "fty_text", "mpo_text", "pocrd_date", "style_text",
+        "season_text", "buy_text", "customer_text", "poqty_int",
+        "unplanqty_int", "fob_float", "Similar_text",
+    )
+
+    orders = {}
+    for item in po_rows:
+        key = build_order_key(item)
+        order = orders.get(key)
+        if order is None:
+            order = {
+                **item,
+                "order_key": key,
+                "po_qty": 0,
+                "unplan_base_qty": 0,
+                "fcs_qty": 0,
+                "groups": set(),
+            }
+            orders[key] = order
+        order["po_qty"] += int(item.get("poqty_int") or 0)
+        order["unplan_base_qty"] += int(item.get("unplanqty_int") or 0)
+
+    mpo_list = list({
+        str(item["mpo_text"] or "").strip()
+        for item in orders.values()
+        if item.get("mpo_text")
+    })
+
+    if mpo_list:
+        fcs_rows = FcsDaily.objects.filter(
+            fty_text=factory,
+            mpo_text__in=mpo_list,
+            prod_date__isnull=False,
+        ).exclude(
+            group_text__icontains="unplan"
+        ).values(
+            "fty_text", "mpo_text", "pocrd_date", "style_text",
+            "season_text", "buy_text", "order_id", "qty_int", "group_text",
+        )
+
+        for item in fcs_rows:
+            order_id = str(item.get("order_id") or "").strip()
+            if not order_id:
+                order_id = build_order_key(item)
+            order = orders.get(order_id)
+            if order is None:
+                continue
+            order["fcs_qty"] += int(item.get("qty_int") or 0)
+            group_name = (item.get("group_text") or "").strip()
+            if group_name:
+                order["groups"].add(group_name)
+
+    summary = {
+        "po_qty": 0,
+        "fcs_qty": 0,
+        "fcs_fob": 0.0,
+        "unplan_qty": 0,
+        "unplan_fob": 0.0,
+    }
+    result = []
+
+    for item in orders.values():
+        po_qty = item["po_qty"]
+        fcs_qty = item["fcs_qty"]
+        unplan_qty = max(0, item["unplan_base_qty"] - fcs_qty)
+        fob_unit = float(item.get("fob_float") or 0)
+        unplan_fob = unplan_qty * fob_unit
+
+        summary["po_qty"] += po_qty
+        summary["fcs_qty"] += fcs_qty
+        summary["fcs_fob"] += fcs_qty * fob_unit
+        summary["unplan_qty"] += unplan_qty
+        summary["unplan_fob"] += unplan_fob
+
+        if only_unplan and unplan_qty <= 0:
+            continue
+        if style_filter and style_filter.casefold() not in str(
+            item.get("style_text") or ""
+        ).casefold():
+            continue
+
+        due_date = item.get("pocrd_date")
+        result.append({
+            "fty_text": item.get("fty_text"),
+            "Similar_text": item.get("Similar_text"),
+            "style_text": item.get("style_text"),
+            "customer_text": item.get("customer_text"),
+            "buy_text": item.get("buy_text"),
+            "season_text": item.get("season_text"),
+            "pocrd_date": due_date.isoformat() if due_date else "",
+            "mpo_text": item.get("mpo_text"),
+            "po_qty": po_qty,
+            "fcs_qty": fcs_qty,
+            "unplan_qty": unplan_qty,
+            "fob_unit": round(fob_unit),
+            "unplan_fob": round(unplan_fob),
+            "fcs_group_text": ", ".join(sorted(item["groups"], key=str.casefold)),
+        })
+
+    result.sort(key=lambda row: (
+        row["pocrd_date"] or "9999-12-31",
+        row["style_text"] or "",
+        row["mpo_text"] or "",
+    ))
+    summary["fcs_fob"] = round(summary["fcs_fob"])
+    summary["unplan_fob"] = round(summary["unplan_fob"])
+    return summary, result

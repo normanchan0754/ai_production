@@ -248,7 +248,7 @@
     </div>
     <div class="table-responsive" style="height:720px; max-height:720px; overflow:auto;">
       <table class="table table-bordered table-sm text-center align-middle mb-0" style="min-width:1000px">
-        <thead class="table-light" id="capacityHeatmapHead" style="position:sticky;top:0;z-index:2;"></thead>
+        <thead class="table-light" id="capacityHeatmapHead"></thead>
         <tbody id="capacityHeatmapBody">
           <tr><td class="text-center text-secondary">請載入資料</td></tr>
         </tbody>
@@ -260,6 +260,7 @@
 </div>
 
 <style>
+  #capacityHeatmapHead th { position: sticky; top: 0; z-index: 3; background: #f8f9fa; box-shadow: 0 1px 0 #dee2e6; }
   #capacityDetailModal .modal-dialog { max-width: min(1240px, calc(100vw - 48px)); }
   #capacityDetailModal .modal-content { border: 0; border-radius: 16px; overflow: hidden; box-shadow: 0 24px 70px rgba(15,23,42,.22); }
   #capacityDetailModal .modal-header { padding: 20px 24px; background: linear-gradient(135deg,#f8fbff 0%,#eef4ff 100%); border-bottom: 1px solid #e5eaf2; }

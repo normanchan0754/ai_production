@@ -5,6 +5,7 @@ def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer
     """Build the same live PO + FCS report used by FCS UNPLAN REPORT."""
     POUNPLAN = apps.get_model("ai_production", "POUNPLAN")
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
+    StyleFty = apps.get_model("pki", "Style_fty")
 
     factory = str(factory or "").strip()
     style_filter = str(style_filter or "").strip()
@@ -32,6 +33,22 @@ def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer
         "season_text", "buy_text", "customer_text", "poqty_int",
         "unplanqty_int", "fob_float", "Similar_text", "Material_date",
     )
+
+    # 以款號／同款查找款式小圖片，供 FCS 未排明細顯示。
+    style_photo_map = {}
+    similar_photo_map = {}
+    photo_field = StyleFty._meta.get_field("photo")
+    style_photos = StyleFty.objects.exclude(photo__isnull=True).exclude(photo="").only(
+        "style_text", "Similar_text", "photo"
+    )
+    for style_item in style_photos:
+        try:
+            photo_url = photo_field.storage.url(style_item.photo.name) if style_item.photo else ""
+        except Exception:
+            photo_url = ""
+        if photo_url:
+            style_photo_map.setdefault(str(style_item.style_text or "").strip(), photo_url)
+            similar_photo_map.setdefault(str(style_item.Similar_text or "").strip(), photo_url)
 
     orders = {}
     for item in po_rows:
@@ -141,6 +158,11 @@ def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer
             "fty_text": item.get("fty_text"),
             "Similar_text": item.get("Similar_text"),
             "style_text": item.get("style_text"),
+            "photo_url": (
+                style_photo_map.get(str(item.get("style_text") or "").strip())
+                or similar_photo_map.get(str(item.get("Similar_text") or "").strip())
+                or ""
+            ),
             "customer_text": item.get("customer_text"),
             "buy_text": item.get("buy_text"),
             "season_text": item.get("season_text"),

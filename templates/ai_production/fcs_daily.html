@@ -830,7 +830,10 @@
   });
   document.getElementById("unplanRefresh").addEventListener("click",loadUnplanReport);
   document.getElementById("capacityRefresh").addEventListener("click",loadCapacityHeatmap);
-  document.getElementById("capacityDetailOpen").addEventListener("click",()=>{\n    capacityGroupFilter="";capacityMonthFilter="";renderCapacityDetail();openCapacityDetail();\n  });\n  document.getElementById("capacityClearFilter").addEventListener("click",()=>{
+  document.getElementById("capacityDetailOpen").addEventListener("click",()=>{
+    capacityGroupFilter="";capacityMonthFilter="";renderCapacityDetail();openCapacityDetail();
+  });
+  document.getElementById("capacityClearFilter").addEventListener("click",()=>{
     capacityGroupFilter="";capacityMonthFilter="";renderCapacityDetail();
   });
   document.getElementById("unplanOnly").addEventListener("change",loadUnplanReport);

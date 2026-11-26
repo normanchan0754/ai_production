@@ -133,10 +133,6 @@
         <label class="form-label small mb-1" for="unplanCustomerFilter">客戶</label>
         <select class="form-select" id="unplanCustomerFilter"><option value="">全部客戶</option></select>
       </div>
-      <div style="width:140px">
-        <label class="form-label small mb-1" for="unplanGroupFilter">GROUP</label>
-        <select class="form-select" id="unplanGroupFilter"><option value="">全部 GROUP</option></select>
-      </div>
       <div style="width:145px">
         <label class="form-label small mb-1" for="unplanDueFrom">貨期開始</label>
         <input type="date" class="form-control" id="unplanDueFrom">
@@ -747,7 +743,6 @@
       fty_text:factoryText,
       style_text:document.getElementById("unplanStyleSearch").value.trim(),
       customer_text:document.getElementById("unplanCustomerFilter").value,
-      group_text:document.getElementById("unplanGroupFilter").value,
       due_from:document.getElementById("unplanDueFrom").value,
       due_to:document.getElementById("unplanDueTo").value,
       only_unplan:document.getElementById("unplanOnly").checked?"1":"0"
@@ -768,7 +763,6 @@
         if((values||[]).includes(selected))select.value=selected;
       };
       setFilterOptions("unplanCustomerFilter",data.filter_options?.customers,"全部客戶");
-      setFilterOptions("unplanGroupFilter",data.filter_options?.groups,"全部 GROUP");
 
       const summary=data.summary||{};
       document.getElementById("unplanKpiPO").textContent=formatUnplanNumber(summary.po_qty);
@@ -809,7 +803,7 @@
     capacityGroupFilter="";capacityMonthFilter="";renderCapacityDetail();
   });
   document.getElementById("unplanOnly").addEventListener("change",loadUnplanReport);
-  ["unplanCustomerFilter","unplanGroupFilter","unplanDueFrom","unplanDueTo"].forEach(id=>{
+  ["unplanCustomerFilter","unplanDueFrom","unplanDueTo"].forEach(id=>{
     document.getElementById(id).addEventListener("change",loadUnplanReport);
   });
   let unplanStyleTimer=null;

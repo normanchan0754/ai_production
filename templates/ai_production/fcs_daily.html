@@ -51,6 +51,9 @@
   <li class="nav-item">
     <button class="nav-link" type="button" data-tab="unplan">02 FCS UNPLAN REPORT</button>
   </li>
+  <li class="nav-item">
+    <button class="nav-link" type="button" data-tab="capacity">03 CAPACITY CHART</button>
+  </li>
 </ul>
 
 <div id="fcsDailyPanel">
@@ -191,6 +194,75 @@
     </div>
   </div>
   <div class="small text-secondary mt-2" id="unplanLimitInfo"></div>
+</div>
+
+
+<div id="fcsCapacityPanel" class="d-none">
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+    <div>
+      <h5 class="fw-bold mb-1">CAPACITY UTILIZATION</h5>
+      <div class="small text-secondary">所有 GROUP × 所有月份；使用率 = 已用人時 ÷ 可用人時</div>
+    </div>
+    <button class="btn btn-outline-primary btn-sm" type="button" id="capacityRefresh">REFRESH</button>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-xl-3"><div class="ap-card p-3">
+      <div class="small text-secondary">總可用工時</div>
+      <div class="fs-4 fw-bold" id="capacityAvailable">0</div>
+    </div></div>
+    <div class="col-6 col-xl-3"><div class="ap-card p-3">
+      <div class="small text-secondary">總已用工時</div>
+      <div class="fs-4 fw-bold text-primary" id="capacityPlanned">0</div>
+    </div></div>
+    <div class="col-6 col-xl-3"><div class="ap-card p-3">
+      <div class="small text-secondary">總未用工時</div>
+      <div class="fs-4 fw-bold text-success" id="capacityRemaining">0</div>
+    </div></div>
+    <div class="col-6 col-xl-3"><div class="ap-card p-3">
+      <div class="small text-secondary">整體使用率</div>
+      <div class="fs-4 fw-bold" id="capacityUtilization">0%</div>
+    </div></div>
+  </div>
+
+  <div class="ap-card p-3 mb-3">
+    <div class="fw-semibold mb-3">GROUP / MONTH UTILIZATION (%)</div>
+    <div class="d-flex flex-wrap gap-3 mb-3 small">
+      <span><span class="badge" style="background:#16a34a">&nbsp;</span> 低於 30%</span>
+      <span><span class="badge" style="background:#eab308">&nbsp;</span> 30–49%</span>
+      <span><span class="badge" style="background:#f97316">&nbsp;</span> 50–69%</span>
+      <span><span class="badge" style="background:#ea580c">&nbsp;</span> 70–89%</span>
+      <span><span class="badge" style="background:#dc2626">&nbsp;</span> 90% 或以上</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-bordered table-sm text-center align-middle mb-0" style="min-width:1000px">
+        <thead class="table-light" id="capacityHeatmapHead"></thead>
+        <tbody id="capacityHeatmapBody">
+          <tr><td class="text-center text-secondary">請載入資料</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="small text-secondary mt-2">點擊使用率格子，可篩選下方該 GROUP / 月份明細。</div>
+  </div>
+
+  <div class="ap-card overflow-hidden">
+    <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+      <div class="fw-semibold">CAPACITY DETAIL</div>
+      <button class="btn btn-outline-secondary btn-sm" type="button" id="capacityClearFilter">CLEAR FILTER</button>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover table-bordered align-middle mb-0">
+        <thead class="table-light"><tr>
+          <th>GROUP</th><th>月份</th>
+          <th class="text-end">可用工時</th><th class="text-end">已用工時</th>
+          <th class="text-end">未用工時</th><th class="text-end">使用率</th>
+        </tr></thead>
+        <tbody id="capacityDetailBody">
+          <tr><td colspan="6" class="text-center text-secondary">載入中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
 </div>
 
 <div id="sewingProgressOverlay" hidden style="position:fixed;inset:0;z-index:20000;background:rgba(15,23,42,.48);align-items:center;justify-content:center;">
@@ -467,6 +539,122 @@
   // FCS DAILY / FCS UNPLAN REPORT tabs
   const dailyPanel=document.getElementById("fcsDailyPanel");
   const unplanPanel=document.getElementById("fcsUnplanPanel");
+  const capacityPanel=document.getElementById("fcsCapacityPanel");
+  let capacityRows=[];
+  let capacityMonths=[];
+  let capacityGroupFilter="";
+  let capacityMonthFilter="";
+
+  function capacityNumber(value){
+    return Math.round(Number(value||0)).toLocaleString("en-US");
+  }
+  function capacityColor(value){
+    if(value<30)return "#16a34a";
+    if(value<50)return "#eab308";
+    if(value<70)return "#f97316";
+    if(value<90)return "#ea580c";
+    return "#dc2626";
+  }
+  function renderCapacityDetail(){
+    const body=document.getElementById("capacityDetailBody");
+    body.replaceChildren();
+    const visible=capacityRows.filter(row=>
+      (!capacityGroupFilter||row.group===capacityGroupFilter)&&
+      (!capacityMonthFilter||row.month===capacityMonthFilter)
+    );
+    visible.forEach(item=>{
+      const tr=document.createElement("tr");
+      const values=[item.group,item.month,capacityNumber(item.available_hours),
+        capacityNumber(item.planned_hours),capacityNumber(item.remaining_hours),
+        Number(item.utilization||0).toFixed(1)+"%"];
+      values.forEach((value,index)=>{
+        const td=document.createElement("td");
+        td.textContent=value;
+        if(index>=2)td.classList.add("text-end");
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+    if(!visible.length){
+      const tr=document.createElement("tr"),td=document.createElement("td");
+      td.colSpan=6;td.className="text-center text-secondary";td.textContent="沒有資料";
+      tr.appendChild(td);body.appendChild(tr);
+    }
+  }
+  function renderCapacity(){
+    const head=document.getElementById("capacityHeatmapHead");
+    const body=document.getElementById("capacityHeatmapBody");
+    head.replaceChildren();body.replaceChildren();
+    if(!capacityRows.length){
+      const tr=document.createElement("tr"),td=document.createElement("td");
+      td.colSpan=Math.max(1,capacityMonths.length+1);
+      td.className="text-center text-secondary";td.textContent="沒有產能資料";
+      tr.appendChild(td);body.appendChild(tr);
+      renderCapacityDetail();return;
+    }
+    const totalAvailable=capacityRows.reduce((sum,row)=>sum+Number(row.available_hours||0),0);
+    const totalPlanned=capacityRows.reduce((sum,row)=>sum+Number(row.planned_hours||0),0);
+    const totalRemaining=capacityRows.reduce((sum,row)=>sum+Number(row.remaining_hours||0),0);
+    document.getElementById("capacityAvailable").textContent=capacityNumber(totalAvailable);
+    document.getElementById("capacityPlanned").textContent=capacityNumber(totalPlanned);
+    document.getElementById("capacityRemaining").textContent=capacityNumber(totalRemaining);
+    document.getElementById("capacityUtilization").textContent=
+      (totalAvailable?totalPlanned/totalAvailable*100:0).toFixed(1)+"%";
+
+    const groups=[...new Set(capacityRows.map(row=>row.group))];
+    const header=document.createElement("tr");
+    const groupHeader=document.createElement("th");groupHeader.textContent="GROUP";
+    header.appendChild(groupHeader);
+    capacityMonths.forEach(month=>{
+      const th=document.createElement("th");th.textContent=month;header.appendChild(th);
+    });
+    head.appendChild(header);
+
+    groups.forEach(group=>{
+      const tr=document.createElement("tr");
+      const th=document.createElement("th");th.textContent=group;tr.appendChild(th);
+      capacityMonths.forEach(month=>{
+        const td=document.createElement("td");
+        const item=capacityRows.find(row=>row.group===group&&row.month===month);
+        if(!item){td.textContent="-";}
+        else{
+          const button=document.createElement("button");
+          button.type="button";button.className="btn btn-sm w-100 text-white fw-semibold";
+          button.style.backgroundColor=capacityColor(Number(item.utilization||0));
+          button.textContent=Number(item.utilization||0).toFixed(1)+"%";
+          button.title=group+" / "+month+
+            "\\n可用工時："+capacityNumber(item.available_hours)+
+            "\\n已用工時："+capacityNumber(item.planned_hours)+
+            "\\n未用工時："+capacityNumber(item.remaining_hours);
+          button.addEventListener("click",()=>{
+            capacityGroupFilter=group;capacityMonthFilter=month;renderCapacityDetail();
+          });
+          td.appendChild(button);
+        }
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+    renderCapacityDetail();
+  }
+  async function loadCapacityHeatmap(){
+    const body=document.getElementById("capacityHeatmapBody");
+    body.innerHTML='<tr><td class="text-center text-secondary">載入中...</td></tr>';
+    const params=new URLSearchParams({
+      fty_text:factoryText,
+      aps_file_id:factoryEl.dataset.apsFileId||""
+    });
+    try{
+      const response=await fetch("{% url 'ai_production:fcs_capacity_heatmap_api' %}?"+params.toString());
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw new Error(data.error||"載入失敗");
+      capacityRows=data.rows||[];capacityMonths=data.months||[];
+      capacityGroupFilter="";capacityMonthFilter="";
+      renderCapacity();
+    }catch(error){
+      body.innerHTML='<tr><td class="text-center text-danger">'+error.message+'</td></tr>';
+    }
+  }
   let unplanRows=[];
   let unplanSortKey="";
   let unplanSortDirection=1;
@@ -571,19 +759,25 @@
 
   document.querySelectorAll("#fcsManagementTabs [data-tab]").forEach(button=>{
     button.addEventListener("click",()=>{
-      const isDaily=button.dataset.tab==="daily";
-      dailyPanel.classList.toggle("d-none",!isDaily);
-      unplanPanel.classList.toggle("d-none",isDaily);
-      document.querySelectorAll("#fcsManagementTabs .nav-link").forEach(tab=>{
-        tab.classList.toggle("active",tab===button);
+      const tab=button.dataset.tab;
+      dailyPanel.classList.toggle("d-none",tab!=="daily");
+      unplanPanel.classList.toggle("d-none",tab!=="unplan");
+      capacityPanel.classList.toggle("d-none",tab!=="capacity");
+      document.querySelectorAll("#fcsManagementTabs .nav-link").forEach(item=>{
+        item.classList.toggle("active",item===button);
       });
-      if(!isDaily)loadUnplanReport();
+      if(tab==="unplan")loadUnplanReport();
+      if(tab==="capacity")loadCapacityHeatmap();
     });
   });
   document.querySelectorAll("[data-unplan-sort]").forEach(button=>{
     button.addEventListener("click",()=>sortUnplanRows(button.dataset.unplanSort));
   });
   document.getElementById("unplanRefresh").addEventListener("click",loadUnplanReport);
+  document.getElementById("capacityRefresh").addEventListener("click",loadCapacityHeatmap);
+  document.getElementById("capacityClearFilter").addEventListener("click",()=>{
+    capacityGroupFilter="";capacityMonthFilter="";renderCapacityDetail();
+  });
   document.getElementById("unplanOnly").addEventListener("change",loadUnplanReport);
   document.getElementById("unplanStyleSearch").addEventListener("keydown",event=>{
     if(event.key==="Enter")loadUnplanReport();

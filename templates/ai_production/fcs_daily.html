@@ -449,7 +449,18 @@
   document.getElementById("btnSearch").addEventListener("click",loadRows);
   groupEl.addEventListener("change",loadRows);
   lockedOnly.addEventListener("change",loadRows);
-  document.getElementById("filterStyle").addEventListener("keydown",e=>{if(e.key==="Enter")loadRows();});
+  const filterStyleEl=document.getElementById("filterStyle");
+  let styleSearchTimer=null;
+  filterStyleEl.addEventListener("input",()=>{
+    clearTimeout(styleSearchTimer);
+    styleSearchTimer=setTimeout(loadRows,300);
+  });
+  filterStyleEl.addEventListener("keydown",event=>{
+    if(event.key==="Enter"){
+      clearTimeout(styleSearchTimer);
+      loadRows();
+    }
+  });
   document.getElementById("dateFrom").addEventListener("change",loadRows);
   document.getElementById("dateTo").addEventListener("change",loadRows);
   // FCS DAILY / FCS UNPLAN REPORT tabs

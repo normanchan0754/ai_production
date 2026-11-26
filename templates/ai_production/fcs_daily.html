@@ -259,7 +259,10 @@
 
   <div class="ap-card overflow-hidden">
     <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
-      <div class="fw-semibold">CAPACITY DETAIL</div>
+      <div>
+        <div class="fw-semibold">CAPACITY DETAIL</div>
+        <div class="small text-secondary mt-1" id="capacityDetailSelection">GROUP：全部　|　MONTH：全部</div>
+      </div>
       <button class="btn btn-outline-secondary btn-sm" type="button" id="capacityClearFilter">CLEAR FILTER</button>
     </div>
     <div class="table-responsive">
@@ -572,6 +575,9 @@
   function renderCapacityDetail(){
     const body=document.getElementById("capacityDetailBody");
     body.replaceChildren();
+    const selection=document.getElementById("capacityDetailSelection");
+    selection.textContent=
+      "GROUP："+(capacityGroupFilter||"全部")+"　|　MONTH："+(capacityMonthFilter||"全部");
     const visible=capacityDetailRows.filter(row=>
       (!capacityGroupFilter||row.group===capacityGroupFilter)&&
       (!capacityMonthFilter||row.month===capacityMonthFilter)

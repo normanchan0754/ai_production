@@ -30,7 +30,7 @@ def build_fcs_unplan_report(factory, style_filter="", only_unplan=True):
     po_rows = POUNPLAN.objects.filter(fty_text=factory).values(
         "fty_text", "mpo_text", "pocrd_date", "style_text",
         "season_text", "buy_text", "customer_text", "poqty_int",
-        "unplanqty_int", "fob_float", "Similar_text",
+        "unplanqty_int", "fob_float", "Similar_text", "Material_date",
     )
 
     orders = {}
@@ -44,11 +44,17 @@ def build_fcs_unplan_report(factory, style_filter="", only_unplan=True):
                 "po_qty": 0,
                 "unplan_base_qty": 0,
                 "fcs_qty": 0,
+                "material_date": item.get("Material_date"),
                 "groups": set(),
             }
             orders[key] = order
         order["po_qty"] += int(item.get("poqty_int") or 0)
         order["unplan_base_qty"] += int(item.get("unplanqty_int") or 0)
+        material_date = item.get("Material_date")
+        if material_date and (
+            not order.get("material_date") or material_date < order["material_date"]
+        ):
+            order["material_date"] = material_date
 
     mpo_list = list({
         str(item["mpo_text"] or "").strip()
@@ -118,6 +124,10 @@ def build_fcs_unplan_report(factory, style_filter="", only_unplan=True):
             "buy_text": item.get("buy_text"),
             "season_text": item.get("season_text"),
             "pocrd_date": due_date.isoformat() if due_date else "",
+            "material_date": (
+                item["material_date"].isoformat()
+                if item.get("material_date") else ""
+            ),
             "mpo_text": item.get("mpo_text"),
             "po_qty": po_qty,
             "fcs_qty": fcs_qty,

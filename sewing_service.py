@@ -408,7 +408,8 @@ def update_sewing_sheet(aps_file):
     aps_file.save(update_fields=["F_file"])
 
     return {
-        "rows": len(sewing),
+        "rows": len(sewing) + len(unplan_report_rows),
+        "unplan_rows": len(unplan_report_rows),
         "quantity": float(pd.to_numeric(sewing["安排數"], errors="coerce").fillna(0).sum()),
         "switch_rows": int(sewing["is_switch_record"].fillna(False).astype(bool).sum()),
         "excel_file": os.path.basename(saved_name),

@@ -21,6 +21,10 @@ def fcs_daily_page(request):
     return render(request, "ai_production/fcs_daily.html", {
         "factory": record.fty_text if record else "",
         "aps_file_id": record.pk if record else "",
+        "aps_hours_per_day": record.hours_per_day_int if record else 9,
+        "aps_pre_leadtime": record.pre_leadtime_int if record else 7,
+        "aps_ascending": record.ascending_int if record else 1,
+        "aps_material_priority": record.material_priority_int if record else 1,
         # capacities、holiday、Sewing 都直接更新同一個 F_file，
         # 因此這個 URL 永遠指向目前 APS FILE 最新保存的 Excel。
         "aps_file_excel_url": record.F_file.url if record and record.F_file else "",

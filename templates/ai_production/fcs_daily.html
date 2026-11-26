@@ -211,12 +211,9 @@
 
 
 <div id="fcsCapacityPanel" class="d-none">
-  <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
-    <div>
-      <h5 class="fw-bold mb-1">CAPACITY UTILIZATION</h5>
-      <div class="small text-secondary">所有 GROUP × 所有月份；使用率 = 已用人時 ÷ 可用人時</div>
-    </div>
-    <button class="btn btn-outline-primary btn-sm" type="button" id="capacityRefresh">REFRESH</button>
+  <div class="mb-3">
+    <h5 class="fw-bold mb-1">CAPACITY UTILIZATION</h5>
+    <div class="small text-secondary">所有 GROUP × 所有月份；使用率 = 已用人時 ÷ 可用人時</div>
   </div>
 
   <div class="row g-3 mb-3">
@@ -240,12 +237,13 @@
 
   <div class="ap-card p-3 mb-3">
     <div class="d-flex justify-content-between align-items-center mb-3"><div class="fw-semibold">GROUP / MONTH UTILIZATION (%)</div><button class="btn btn-outline-primary btn-sm" type="button" id="capacityDetailOpen">CAPACITY DETAIL</button></div>
-    <div class="d-flex flex-wrap gap-3 mb-3 small">
+    <div class="d-flex flex-wrap align-items-center gap-3 mb-3 small">
       <span><span class="badge" style="background:#9CA3AF">&nbsp;</span> 低於 30%</span>
       <span><span class="badge" style="background:#60A5FA">&nbsp;</span> 30–49%</span>
       <span><span class="badge" style="background:#EAB308">&nbsp;</span> 50–69%</span>
       <span><span class="badge" style="background:#F97316">&nbsp;</span> 70–89%</span>
       <span><span class="badge" style="background:#DC2626">&nbsp;</span> 90% 或以上</span>
+      <button class="btn btn-outline-primary btn-sm ms-auto" type="button" id="capacityRefresh">REFRESH</button>
     </div>
     <div class="table-responsive" style="height:720px; max-height:720px; overflow:auto;">
       <table class="table table-bordered table-sm text-center align-middle mb-0" style="min-width:1000px">

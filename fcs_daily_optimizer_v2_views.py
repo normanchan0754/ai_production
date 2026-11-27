@@ -1,0 +1,27 @@
+import json
+
+from django.core.exceptions import ValidationError
+from django.http import JsonResponse
+from django.views.decorators.http import require_GET
+
+
+@require_GET
+def fcs_daily_group_optimize_v2_api(request):
+    """V2 unified batch optimizer preview API; read-only."""
+    from .fcs_group_optimizer_v2 import build_fcs_group_optimize_v2_preview
+
+    try:
+        result = build_fcs_group_optimize_v2_preview(
+            factory=request.GET.get("fty_text", ""),
+            group=request.GET.get("group_text", ""),
+            style=request.GET.get("style_text", ""),
+            date_from=request.GET.get("date_from", ""),
+            date_to=request.GET.get("date_to", ""),
+            locked_only=request.GET.get("locked_only", "") == "1",
+            aps_file_id=request.GET.get("aps_file_id", ""),
+        )
+        return JsonResponse({"ok": True, **result}, json_dumps_params={"ensure_ascii": False})
+    except ValidationError as exc:
+        return JsonResponse({"ok": False, "error": "；".join(exc.messages)}, status=400)
+    except Exception as exc:
+        return JsonResponse({"ok": False, "error": f"GROUP OPTIMIZE V2 預覽失敗：{exc}"}, status=500)

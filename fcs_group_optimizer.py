@@ -150,6 +150,13 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         available_date = available_dates.get(str(row.get("Similar_text") or "").strip())
         crd_date = row.get("latest_crd_date") or row.get("pocrd_date")
 
+        # 日期資料不完整時不猜測可生產日，避免違反材料期、LINE 可生產期或 CRD。
+        if not material_date or not available_date or not crd_date:
+            blocked += 1
+            loads[original_date] = loads.get(original_date, 0.0) + hours
+            previous_order_date[str(row.get("order_id") or row["id"])] = original_date
+            continue
+
         # 三項日期限制 + FILTER 起日；不得把排程移到原日期之後。
         earliest = max(
             value for value in (start, material_date, available_date) if value is not None

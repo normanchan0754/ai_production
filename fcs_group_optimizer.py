@@ -1,0 +1,223 @@
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+
+from django.apps import apps
+from django.core.exceptions import ValidationError
+
+
+def _parse_date(value, label):
+    try:
+        return datetime.strptime(str(value), "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        raise ValidationError(f"{label}必須是 YYYY-MM-DD 日期。")
+
+
+def _workday(value, holidays):
+    return value.weekday() < 6 and value not in holidays
+
+
+def _row_hours(row):
+    hours = float(row.get("hours_used") or 0)
+    if hours > 0:
+        return hours
+    capacity = float(row.get("capacity_per_hour") or 0)
+    qty = float(row.get("qty_int") or 0)
+    return qty / capacity if capacity > 0 else 0.0
+
+
+def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_to,
+                                     locked_only=False, aps_file_id=""):
+    """
+    獨立的 FCS DAILY GROUP OPTIMIZE：
+    只產生預覽，不寫入 Fcs_Dialy。
+    只在目前日期範圍內移動資料；範圍外資料不會被讀取或修改。
+    """
+    factory = str(factory or "").strip()
+    group = str(group or "").strip()
+    style = str(style or "").strip()
+    if not factory or not group or group.upper() == "UNPLAN":
+        raise ValidationError("缺少有效的工廠或 GROUP。")
+
+    start = _parse_date(date_from, "生產日期起")
+    end = _parse_date(date_to, "生產日期止")
+    if end < start:
+        raise ValidationError("生產日期止不可早於生產日期起。")
+
+    APSFile = apps.get_model("pki", "APS_File")
+    aps = APSFile.objects.filter(pk=aps_file_id, fty_text=factory).first() if aps_file_id else None
+    daily_capacity = float(aps.hours_per_day_int or 9) if aps else 9.0
+    if daily_capacity <= 0:
+        raise ValidationError("APS 每日工時必須大於 0。")
+
+    FcsDaily = apps.get_model("pki", "Fcs_Dialy")
+    rows = list(FcsDaily.objects.filter(
+        fty_text=factory,
+        group_text=group,
+        prod_date__range=(start, end),
+    ).order_by("prod_date", "sequence", "id").values(
+        "id", "fty_text", "group_text", "style_text", "Similar_text",
+        "buy_text", "mpo_text", "prod_date", "pocrd_date", "sequence",
+        "qty_int", "dailyqty_int", "order_id", "locked_bool",
+        "standard_arrival_date", "latest_crd_date", "hours_used",
+        "capacity_per_hour",
+    ))
+
+    ProductionLineStyle = apps.get_model("ai_production", "ProductionLineStyle")
+    available_dates = {}
+    for item in ProductionLineStyle.objects.filter(
+        fty_text=factory, line_name=group
+    ).values("Similar_text", "style_available_date"):
+        key = str(item.get("Similar_text") or "").strip()
+        value = item.get("style_available_date")
+        if key and value:
+            available_dates[key] = min(value, available_dates.get(key, value))
+
+    StyleSetting = apps.get_model("ai_production", "StyleSchedulingSetting")
+    style_locks = {
+        str(item["Similar_text"] or "").strip(): bool(item["locked_bool"])
+        for item in StyleSetting.objects.filter(fty_text=factory).values("Similar_text", "locked_bool")
+    }
+
+    Holiday = apps.get_model("pki", "Holiday")
+    holidays = set(Holiday.objects.filter(
+        hdate_date__range=(start, end)
+    ).values_list("hdate_date", flat=True))
+
+    def matches_filter(row):
+        return not style or style.casefold() in str(row.get("style_text") or "").casefold()
+
+    def is_blank(row):
+        return str(row.get("style_text") or "").strip().upper() == "BLANK"
+
+    # 固定排程（LOCK、LINE_STYLE LOCK、STYLE filter 以外的資料）先佔用每日工時。
+    loads = {}
+    fixed_ids = set()
+    movable = []
+    for row in rows:
+        if is_blank(row):
+            continue
+        row_id = row["id"]
+        similar = str(row.get("Similar_text") or "").strip()
+        is_fixed = (
+            bool(row.get("locked_bool"))
+            or bool(style_locks.get(similar, False))
+            or not matches_filter(row)
+        )
+        if locked_only and not bool(row.get("locked_bool")):
+            is_fixed = True
+        hours = _row_hours(row)
+        if is_fixed:
+            fixed_ids.add(row_id)
+            loads[row["prod_date"]] = loads.get(row["prod_date"], 0.0) + hours
+        else:
+            movable.append((row, hours))
+
+    # 先依原始日期及 APS sequence 排序，保留同一 PO 的日排順序。
+    movable.sort(key=lambda pair: (
+        pair[0]["prod_date"], int(pair[0].get("sequence") or 0), int(pair[0]["id"])
+    ))
+    previous_order_date = {}
+    changes = []
+    unchanged = 0
+    blocked = 0
+
+    for row, hours in movable:
+        original_date = row["prod_date"]
+        material_date = row.get("standard_arrival_date")
+        available_date = available_dates.get(str(row.get("Similar_text") or "").strip())
+        crd_date = row.get("latest_crd_date") or row.get("pocrd_date")
+
+        # 三項日期限制 + FILTER 起日；不得把排程移到原日期之後。
+        earliest = max(
+            value for value in (start, material_date, available_date) if value is not None
+        )
+        latest = min(value for value in (end, original_date, crd_date) if value is not None)
+        order_key = str(row.get("order_id") or row["id"])
+        prior_date = previous_order_date.get(order_key)
+        if prior_date:
+            earliest = max(earliest, prior_date + timedelta(days=1))
+
+        if hours <= 0:
+            blocked += 1
+            loads[original_date] = loads.get(original_date, 0.0)
+            previous_order_date[order_key] = original_date
+            continue
+
+        assigned = None
+        candidate = earliest
+        while candidate <= latest:
+            if _workday(candidate, holidays):
+                used = loads.get(candidate, 0.0)
+                if used + hours <= daily_capacity + 1e-6:
+                    assigned = candidate
+                    break
+            candidate += timedelta(days=1)
+
+        if assigned is None:
+            assigned = original_date
+            blocked += 1
+        else:
+            loads[assigned] = loads.get(assigned, 0.0) + hours
+            if assigned != original_date:
+                changes.append({
+                    "id": row["id"],
+                    "style": row.get("style_text") or "",
+                    "similar": row.get("Similar_text") or "",
+                    "buy": row.get("buy_text") or "",
+                    "mpo": row.get("mpo_text") or "",
+                    "qty": float(row.get("qty_int") or 0),
+                    "from_date": original_date.isoformat(),
+                    "to_date": assigned.isoformat(),
+                    "material_date": material_date.isoformat() if material_date else "",
+                    "available_date": available_date.isoformat() if available_date else "",
+                    "crd_date": crd_date.isoformat() if crd_date else "",
+                    "hours": round(hours, 2),
+                })
+                previous_order_date[order_key] = assigned
+            else:
+                unchanged += 1
+                previous_order_date[order_key] = original_date
+
+    # 以有實際 PO 工時的工作日計算空檔；BLANK placeholder 不視為生產。
+    before_loads = {}
+    after_loads = {}
+    for row in rows:
+        if is_blank(row):
+            continue
+        hours = _row_hours(row)
+        before_loads[row["prod_date"]] = before_loads.get(row["prod_date"], 0.0) + hours
+        after_loads[row["prod_date"]] = after_loads.get(row["prod_date"], 0.0) + hours
+    for item in changes:
+        old_date = date.fromisoformat(item["from_date"])
+        new_date = date.fromisoformat(item["to_date"])
+        after_loads[old_date] = max(0.0, after_loads.get(old_date, 0.0) - item["hours"])
+        after_loads[new_date] = after_loads.get(new_date, 0.0) + item["hours"]
+
+    work_dates = []
+    current = start
+    while current <= end:
+        if _workday(current, holidays):
+            work_dates.append(current)
+        current += timedelta(days=1)
+    before_blank_days = sum(1 for day in work_dates if before_loads.get(day, 0.0) <= 1e-6)
+    after_blank_days = sum(1 for day in work_dates if after_loads.get(day, 0.0) <= 1e-6)
+
+    return {
+        "factory": factory,
+        "group": group,
+        "date_from": start.isoformat(),
+        "date_to": end.isoformat(),
+        "daily_capacity_hours": daily_capacity,
+        "total_rows": len(rows),
+        "movable_rows": len(movable),
+        "fixed_rows": len(fixed_ids),
+        "changed_count": len(changes),
+        "unchanged_count": unchanged,
+        "blocked_count": blocked,
+        "blank_days_before": before_blank_days,
+        "blank_days_after": after_blank_days,
+        "changes": changes,
+        "write_back": False,
+        "note": "此版本只預覽日期前移，不會寫入 Fcs_Dialy。",
+    }

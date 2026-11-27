@@ -398,11 +398,11 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
                     loads[target_day] = max(0.0, loads.get(target_day, 0.0) - segment_hours)
                     loads[destination] = loads.get(destination, 0.0) + segment_hours
                     overflow = max(0.0, loads[target_day] - daily_capacity)
-                    moved_back.append(destination)
                     if kind == "piece":
                         obj["to_date"] = destination.isoformat()
+                        moved_back.append(("piece", obj, destination, segment_hours))
                     else:
-                        changes.append({
+                        pushed_change = {
                             "id": source["id"], "style": source.get("style_text") or "",
                             "similar": source.get("Similar_text") or "", "buy": source.get("buy_text") or "",
                             "mpo": source.get("mpo_text") or "", "qty": round(segment_qty, 4),
@@ -411,10 +411,19 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
                             "available_date": available.isoformat() if available else "",
                             "crd_date": latest_later.isoformat(), "hours": round(segment_hours, 4),
                             "split": False, "reason": "NEW_CO_PUSH_BACK",
-                        })
+                        }
+                        changes.append(pushed_change)
+                        moved_back.append(("row", pushed_change, destination, segment_hours))
 
             if overflow > 1e-6:
-                # LOCK 或後續日期容量阻擋時，回復換款原日期，避免預覽超產能。
+                # LOCK 或後續日期容量阻擋時，完整回復本次已推後的生產段及換款日期。
+                for move_kind, moved_item, moved_day, moved_hours in reversed(moved_back):
+                    loads[moved_day] = max(0.0, loads.get(moved_day, 0.0) - moved_hours)
+                    loads[target_day] = loads.get(target_day, 0.0) + moved_hours
+                    if move_kind == "piece":
+                        moved_item["to_date"] = target_day.isoformat()
+                    elif moved_item in changes:
+                        changes.remove(moved_item)
                 loads[target_day] = max(0.0, loads.get(target_day, 0.0) - required_hours)
                 loads[old_day] = loads.get(old_day, 0.0) + old_hours
                 switch_warnings.append(

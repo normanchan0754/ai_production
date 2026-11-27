@@ -198,11 +198,16 @@ def fcs_daily_rows_api(request):
             .exclude(group_text="").order_by("group_text")
             .values_list("group_text", flat=True).distinct()
         )
+    filtered_groups = list(
+        qs.exclude(group_text="").exclude(group_text__iexact="unplan")
+        .order_by("group_text").values_list("group_text", flat=True).distinct()
+    )
     return JsonResponse({
         "rows": rows,
         "total": total,
         "truncated": total > len(rows),
         "groups": groups,
+        "filtered_groups": filtered_groups,
         "monthly_summary": [monthly[key] for key in sorted(monthly)],
     }, json_dumps_params={"ensure_ascii": False})
 

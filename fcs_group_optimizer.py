@@ -68,6 +68,25 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         "capacity_per_hour", "is_switch_record", "switch_type", "switch_time",
     ))
 
+
+    # 讀取 FILTER 起日前的產線狀態，與 ASP_CONFIRM 一樣建立歷史款式及目前款式。
+    history_rows = list(FcsDaily.objects.filter(
+        fty_text=factory, group_text=group, prod_date__lt=start
+    ).order_by("prod_date", "sequence", "id").values(
+        "Similar_text", "style_text", "prod_date", "sequence",
+        "qty_int", "is_switch_record",
+    ))
+    historical_styles = set()
+    initial_current_style = None
+    for history_row in history_rows:
+        history_similar = str(history_row.get("Similar_text") or "").strip()
+        history_style = str(history_row.get("style_text") or "").strip().upper()
+        if (history_similar and history_style not in {"", "BLANK", "UNPLAN"}
+                and not history_row.get("is_switch_record")
+                and float(history_row.get("qty_int") or 0) > 0):
+            historical_styles.add(history_similar)
+            initial_current_style = history_similar
+
     # FCS row 若未保存標準到廠期，依既有 POAPS order_id KEY 回查 POUNPLAN。
     POUNPLAN = apps.get_model("ai_production", "POUNPLAN")
     material_dates = {}
@@ -257,6 +276,118 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
             previous_order_date[order_key] = original_date
 
     # ------------------------------------------------------------
+
+    # ------------------------------------------------------------
+    # 第二階段：按 Similar_text 集中同款 PO。
+    # 為保留第一階段結果，只重排第一階段完全未移動的整筆 PO；
+    # 已拆分／已提前的 PO、LOCK、LINE_STYLE LOCK 及 NEW／CO 不在此階段重排。
+    # ------------------------------------------------------------
+    stage2_moved_count = 0
+    stage2_moved_hours = 0.0
+    stage2_moved_qty = 0.0
+    stage2_warnings = []
+    stage1_changed_ids = {item["id"] for item in changes}
+    stage2_groups = {}
+    for source in movable:
+        row, row_hours = source
+        similar_key = str(row.get("Similar_text") or "").strip()
+        if (not similar_key or row["id"] in stage1_changed_ids
+                or row_hours <= 1e-6 or float(row.get("qty_int") or 0) <= 0):
+            continue
+        stage2_groups.setdefault(similar_key, []).append((row, row_hours))
+
+    ordered_style_groups = sorted(
+        stage2_groups.items(),
+        key=lambda pair: (
+            min(item[0]["prod_date"] for item in pair[1]),
+            pair[0],
+        ),
+    )
+    stage2_cursor = start
+    for similar_key, group_items in ordered_style_groups:
+        group_items.sort(key=lambda pair: (
+            pair[0]["prod_date"],
+            int(pair[0].get("sequence") or 0),
+            int(pair[0]["id"]),
+        ))
+        for row, row_hours in group_items:
+            loads[row["prod_date"]] = max(0.0, loads.get(row["prod_date"], 0.0) - row_hours)
+
+        last_group_day = None
+        for row, row_hours in group_items:
+            material_date = row.get("standard_arrival_date")
+            available_date = available_dates.get(similar_key)
+            crd_date = row.get("latest_crd_date") or row.get("pocrd_date")
+            qty = float(row.get("qty_int") or 0)
+            if not material_date or not available_date or not crd_date:
+                loads[row["prod_date"]] = loads.get(row["prod_date"], 0.0) + row_hours
+                stage2_warnings.append(
+                    f"{similar_key} / {row.get('mpo_text') or row.get('order_id') or row['id']}："
+                    "缺少材料期、可生產日或 CRD，保留原日期。"
+                )
+                continue
+            if row_hours > daily_capacity + 1e-6:
+                loads[row["prod_date"]] = loads.get(row["prod_date"], 0.0) + row_hours
+                stage2_warnings.append(
+                    f"{similar_key}：單筆工時 {row_hours:.2f}h 超過每日產能，不能整筆集中。"
+                )
+                continue
+
+            earliest = max(
+                start,
+                material_date + timedelta(days=pre_leadtime_days),
+                available_date,
+                stage2_cursor,
+            )
+            latest = min(end, crd_date)
+            candidate = earliest
+            destination = None
+            while candidate <= latest:
+                if (_workday(candidate, holidays)
+                        and loads.get(candidate, 0.0) + row_hours <= daily_capacity + 1e-6):
+                    destination = candidate
+                    break
+                candidate += timedelta(days=1)
+
+            if destination is None:
+                loads[row["prod_date"]] = loads.get(row["prod_date"], 0.0) + row_hours
+                stage2_warnings.append(
+                    f"{similar_key} / {row.get('mpo_text') or row.get('order_id') or row['id']}："
+                    "同款區段在材料期至 CRD 之間找不到可用產能，保留原日期。"
+                )
+                continue
+
+            loads[destination] = loads.get(destination, 0.0) + row_hours
+            last_group_day = destination
+            if destination != row["prod_date"]:
+                changes.append({
+                    "id": row["id"],
+                    "style": row.get("style_text") or "",
+                    "similar": similar_key,
+                    "buy": row.get("buy_text") or "",
+                    "mpo": row.get("mpo_text") or "",
+                    "qty": round(qty, 4),
+                    "from_date": row["prod_date"].isoformat(),
+                    "to_date": destination.isoformat(),
+                    "material_date": material_date.isoformat(),
+                    "available_date": available_date.isoformat(),
+                    "crd_date": crd_date.isoformat(),
+                    "hours": round(row_hours, 4),
+                    "split": False,
+                    "reason": "STAGE2_STYLE_GROUP",
+                })
+                changed_ids.add(row["id"])
+                moved_qty_total += qty
+                moved_hours_total += row_hours
+                stage2_moved_count += 1
+                stage2_moved_qty += qty
+                stage2_moved_hours += row_hours
+
+        if last_group_day:
+            stage2_cursor = last_group_day + timedelta(days=1)
+            while stage2_cursor <= end and not _workday(stage2_cursor, holidays):
+                stage2_cursor += timedelta(days=1)
+
     # NEW / CO：換款記錄不參與一般 PO 提前移動。
     # 將換款放在關聯款式最早生產日，若容量不足，推後未鎖定正常生產。
     # ------------------------------------------------------------
@@ -273,10 +404,10 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
             dates.append(row["prod_date"])
         return dates or [row["prod_date"]]
 
-    # 同一 order_id + style 只需一筆換款事件；依實際最早生產日及 APS sequence 排序。
+    # 同一 order_id + Similar_text 只需一筆換款事件；同款以 Similar_text 判斷。
     event_groups = {}
     for row in normal_rows:
-        key = (str(row.get("order_id") or ""), str(row.get("style_text") or "").strip())
+        key = (str(row.get("order_id") or ""), str(row.get("Similar_text") or "").strip())
         event_groups.setdefault(key, []).append(row)
     events = []
     for (order_id, event_style), event_rows in event_groups.items():
@@ -288,10 +419,11 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
     switch_rows = [row for row in rows if row.get("is_switch_record")]
     switches_by_event = {}
     for switch_row in switch_rows:
-        key = (str(switch_row.get("order_id") or ""), str(switch_row.get("style_text") or "").strip())
+        key = (str(switch_row.get("order_id") or ""), str(switch_row.get("Similar_text") or "").strip())
         switches_by_event.setdefault(key, []).append(switch_row)
 
-    previous_style = None
+    previous_style = initial_current_style
+    seen_styles = set(historical_styles)
     processed_events = set()
     for event_date, _, order_id, event_style, production_row in events:
         event_key = (order_id, event_style)
@@ -299,6 +431,7 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
             continue
         processed_events.add(event_key)
         related_switches = switches_by_event.get(event_key, [])
+        expected_switch_type = ("NEW" if event_style not in seen_styles else "CO") if previous_style != event_style else None
         if previous_style == event_style:
             for switch_row in related_switches:
                 switch_similar = str(switch_row.get("Similar_text") or "").strip()
@@ -319,7 +452,9 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
             continue
 
         previous_style = event_style
+        seen_styles.add(event_style)
         if not related_switches:
+            switch_warnings.append(f"{event_style}：產生款式轉換，但找不到對應 NEW／CO 記錄，需核對 ASP_CONFIRM。")
             continue
 
         target_day = event_date
@@ -337,7 +472,8 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
                 continue
             old_day = switch_row["prod_date"]
             old_hours = _row_hours(switch_row)
-            switch_type = str(switch_row.get("switch_type") or "").upper()
+            old_switch_type = str(switch_row.get("switch_type") or "").upper()
+            switch_type = expected_switch_type or old_switch_type
             raw_switch_time = float(switch_row.get("switch_time") or 0)
             capacity_per_hour = float(switch_row.get("capacity_per_hour") or production_row.get("capacity_per_hour") or 0)
             divisor = raw_switch_time / 4.0 if switch_type == "CO" else raw_switch_time
@@ -435,7 +571,7 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
                 "style": event_style, "order_id": order_id,
                 "switch_type": switch_type, "from_date": old_day.isoformat(),
                 "to_date": target_day.isoformat(), "hours": round(required_hours, 4),
-                "action": "MOVE_TO_FIRST_PRODUCTION_DAY",
+                "action": ("RECLASSIFY_AND_MOVE" if switch_type != old_switch_type else "MOVE_TO_FIRST_PRODUCTION_DAY"),
             })
 
     changed_count = len(changed_ids)
@@ -534,7 +670,11 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         "changes": changes,
         "switch_changes": switch_changes,
         "switch_warnings": switch_warnings,
-        "switch_moved_count": sum(1 for item in switch_changes if item["action"] == "MOVE_TO_FIRST_PRODUCTION_DAY"),
+        "switch_moved_count": sum(1 for item in switch_changes if item["action"] in {"MOVE_TO_FIRST_PRODUCTION_DAY", "RECLASSIFY_AND_MOVE"}),
+        "stage2_grouped_count": stage2_moved_count,
+        "stage2_grouped_qty": round(stage2_moved_qty, 2),
+        "stage2_grouped_hours": round(stage2_moved_hours, 2),
+        "stage2_warnings": stage2_warnings,
         "switch_removed_count": sum(1 for item in switch_changes if item["action"] == "REMOVE_REDUNDANT"),
         "write_back": False,
         "note": f"APS 上線前置 {pre_leadtime_days} 日曆天（標準到廠日 + 前置天數）；允許按數量與工時比例拆分未鎖定 PO，以填補較早工作日剩餘產能；先填補每日產能，再將 NEW／CO 放到關聯款式最早生產日；容量不足時推後未鎖定正常生產，無法安全安排則保留原換款日期。只預覽，不會寫入 Fcs_Dialy。",

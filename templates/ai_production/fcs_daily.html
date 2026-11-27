@@ -159,7 +159,7 @@
         <div class="table-responsive" style="max-height:52vh;overflow:auto;">
           <table class="table table-sm table-bordered table-hover align-middle mb-0">
             <thead class="table-light" style="position:sticky;top:0;z-index:1;">
-              <tr><th>STYLE</th><th>BUY</th><th>MPO</th><th class="text-end">數量</th><th>原生產日期</th><th>優化日期</th><th>標準到廠期</th><th>可生產日</th><th>CRD</th></tr>
+              <tr><th class="fcs-opt-sort" data-sort="text" data-col="0">STYLE <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="text" data-col="1">BUY <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="text" data-col="2">MPO <span class="sort-indicator"></span></th><th class="text-end fcs-opt-sort" data-sort="number" data-col="3">數量 <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="date" data-col="4">原生產日期 <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="date" data-col="5">優化日期 <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="date" data-col="6">標準到廠期 <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="date" data-col="7">可生產日 <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="date" data-col="8">CRD <span class="sort-indicator"></span></th></tr>
             </thead>
             <tbody id="fcsOptimizeRows"><tr><td colspan="9" class="text-center text-secondary">尚未計算</td></tr></tbody>
           </table>
@@ -310,6 +310,10 @@
 </div>
 
 <style>
+  .fcs-opt-sort{cursor:pointer;white-space:nowrap;user-select:none;}
+  .fcs-opt-sort:hover{background-color:var(--bs-secondary-bg);}
+  .fcs-opt-sort .sort-indicator{font-size:.72em;color:var(--bs-secondary-color);margin-left:3px;}
+
   #capacityHeatmapHead th { position: sticky; top: 0; z-index: 3; background: #f8f9fa; box-shadow: 0 1px 0 #dee2e6; }
   #capacityDetailModal .modal-dialog { max-width: min(1240px, calc(100vw - 48px)); }
   #capacityDetailModal .modal-content { border: 0; border-radius: 16px; overflow: hidden; box-shadow: 0 24px 70px rgba(15,23,42,.22); }
@@ -694,6 +698,36 @@
   const optimizeRowsEl=document.getElementById("fcsOptimizeRows");
   const optimizeStatusEl=document.getElementById("fcsOptimizeStatus");
   const optimizeRunButton=document.getElementById("fcsOptimizeRunButton");
+  let optimizeSortState={column:-1,direction:1};
+  function sortOptimizeRows(column,type){
+    const rows=[...optimizeRowsEl.querySelectorAll("tr")].filter(row=>row.cells.length===9);
+    if(!rows.length)return;
+    const direction=optimizeSortState.column===column?-optimizeSortState.direction:1;
+    optimizeSortState={column,direction};
+    rows.sort((a,b)=>{
+      const av=(a.cells[column].textContent||"").trim();
+      const bv=(b.cells[column].textContent||"").trim();
+      let result=0;
+      if(type==="number"){
+        result=(Number(av.replace(/,/g,""))||0)-(Number(bv.replace(/,/g,""))||0);
+      }else{
+        result=av.localeCompare(bv,undefined,{numeric:true,sensitivity:"base"});
+      }
+      return result*direction;
+    });
+    rows.forEach(row=>optimizeRowsEl.appendChild(row));
+    optimizeModalEl.querySelectorAll("th.fcs-opt-sort").forEach(th=>{
+      const indicator=th.querySelector(".sort-indicator");
+      indicator.textContent=Number(th.dataset.col)===column?(direction===1?"▲":"▼"):"↕";
+    });
+  }
+  optimizeModalEl.querySelectorAll("th.fcs-opt-sort").forEach(th=>{
+    th.title="點擊排序";
+    th.querySelector(".sort-indicator").textContent="↕";
+    th.addEventListener("click",()=>{
+      sortOptimizeRows(Number(th.dataset.col),th.dataset.sort);
+    });
+  });
   function optimizeCell(tr,value,className){
     const td=document.createElement("td");td.textContent=value===null||value===undefined?"":String(value);
     if(className)td.className=className;tr.appendChild(td);return td;

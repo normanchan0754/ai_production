@@ -301,6 +301,12 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         related_switches = switches_by_event.get(event_key, [])
         if previous_style == event_style:
             for switch_row in related_switches:
+                switch_similar = str(switch_row.get("Similar_text") or "").strip()
+                if (bool(switch_row.get("locked_bool"))
+                        or bool(style_locks.get(switch_similar, False))
+                        or (locked_only and not bool(switch_row.get("locked_bool")))):
+                    switch_warnings.append(f"{event_style}：NEW／CO 已鎖定，保留原記錄。")
+                    continue
                 old_day = switch_row["prod_date"]
                 old_hours = _row_hours(switch_row)
                 loads[old_day] = max(0.0, loads.get(old_day, 0.0) - old_hours)
@@ -323,6 +329,12 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
             continue
 
         for switch_row in related_switches:
+            switch_similar = str(switch_row.get("Similar_text") or "").strip()
+            if (bool(switch_row.get("locked_bool"))
+                    or bool(style_locks.get(switch_similar, False))
+                    or (locked_only and not bool(switch_row.get("locked_bool")))):
+                switch_warnings.append(f"{event_style}：NEW／CO 已鎖定，保留原日期。")
+                continue
             old_day = switch_row["prod_date"]
             old_hours = _row_hours(switch_row)
             switch_type = str(switch_row.get("switch_type") or "").upper()

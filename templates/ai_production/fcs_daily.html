@@ -808,7 +808,11 @@
         ["優化版本",data.optimizer_version],["排程 PO 批次",data.batch_count],
         ["拆分批次",data.split_batch_count],["已安排數量",Number(data.allocated_qty||0).toLocaleString(undefined,{maximumFractionDigits:2})],
         ["已安排工時",Number(data.allocated_hours||0).toFixed(2)+" h"],["未能安排 PO",data.unallocated_count],
-        ["固定筆數",data.fixed_rows],["換款次數（原 → 優化）",String(data.before_switch_count||0)+" → "+String(data.after_switch_count||0)],
+        ["固定筆數",data.fixed_rows],
+        ["FCS LOCK",data.lock_audit?.fcs_locked_row_count||0],
+        ["LINE_STYLE LOCK",data.lock_audit?.line_style_locked_row_count||0],
+        ["LOCK 保留稽核",data.lock_audit?.status==="NO_LOCKED_ROWS"?"沒有鎖定記錄":(data.lock_audit?.ok?"通過":"失敗")],
+        ["換款次數（原 → 優化）",String(data.before_switch_count||0)+" → "+String(data.after_switch_count||0)],
         ["原排超產能日",data.before_over_capacity_days],["優化後超產能日",data.after_over_capacity_days],
         ["每日容量稽核",data.capacity_audit_ok?"一致":"不一致"],["預覽狀態",data.preview_status]
       ];

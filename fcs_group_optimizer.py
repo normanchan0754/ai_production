@@ -308,9 +308,30 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
             continue
         stage2_groups.setdefault(similar_key, []).append((row, row_hours))
 
+    def group_earliest_feasible_day(group_items):
+        candidates = []
+        for item, _ in group_items:
+            material = item.get("standard_arrival_date")
+            available = available_dates.get(str(item.get("Similar_text") or "").strip())
+            crd = item.get("latest_crd_date") or item.get("pocrd_date")
+            if not material or not available or not crd:
+                continue
+            earliest_day = max(
+                start,
+                material + timedelta(days=pre_leadtime_days),
+                available,
+            )
+            latest_day = min(end, crd)
+            if earliest_day <= latest_day:
+                candidates.append(earliest_day)
+        return min(candidates) if candidates else end + timedelta(days=1)
+
+    # 先排最早具備完整生產條件的款式群組，避免只按原排日期排序，
+    # 令可提前生產的款式被排在材料／可生產日期較晚的群組之後。
     ordered_style_groups = sorted(
         stage2_groups.items(),
         key=lambda pair: (
+            group_earliest_feasible_day(pair[1]),
             min(item[0]["prod_date"] for item in pair[1]),
             pair[0],
         ),

@@ -168,6 +168,15 @@
             <tbody id="fcsOptimizeCapacityRows"><tr><td colspan="8" class="text-center text-secondary">尚未計算</td></tr></tbody>
           </table>
         </div>
+        <div class="fw-semibold small mb-2">IDLE GAP AUDIT（空檔原因）</div>
+        <div class="table-responsive mb-3" style="max-height:30vh;overflow:auto;">
+          <table class="table table-sm table-bordered table-hover align-middle mb-0">
+            <thead class="table-light" style="position:sticky;top:0;z-index:1;">
+              <tr><th>空檔日期</th><th>STYLE</th><th>同款</th><th>MPO</th><th class="text-end">剩餘數量</th><th>材料到廠日</th><th>最早可上線日</th><th>STYLE 可生產日</th><th>CRD</th><th>未安排原因</th></tr>
+            </thead>
+            <tbody id="fcsOptimizeIdleGapRows"><tr><td colspan="10" class="text-center text-secondary">尚未計算</td></tr></tbody>
+          </table>
+        </div>
         <div class="fw-semibold small mb-2">提前移動的 PO 明細</div>
         <div class="table-responsive" style="max-height:42vh;overflow:auto;">
           <table class="table table-sm table-bordered table-hover align-middle mb-0">
@@ -756,6 +765,10 @@
     const headers=["STYLE","同款","MPO","數量","原生產日期","優化日期","生產工時","拆分","ORDER ID"];
     const capacityHeaders=["日期","固定工時","NEW","CO","PO 生產工時","總工時","每日產能","狀態"];
     const capacityRows=[...optimizeCapacityRowsEl.querySelectorAll("tr")].filter(row=>row.cells.length===8);
+    const idleGapHeaders=["空檔日期","STYLE","同款","MPO","剩餘數量","材料到廠日","最早可上線日","STYLE 可生產日","CRD","未安排原因"];
+    const idleGapRows=[...document.getElementById("fcsOptimizeIdleGapRows").querySelectorAll("tr")].filter(row=>row.cells.length===10);
+    const idleGapHtml='<h3>IDLE GAP AUDIT（空檔原因）</h3><table border="1"><tr>'+idleGapHeaders.map(label=>"<th>"+escapeHtml(label)+"</th>").join("")+"</tr>"+
+      idleGapRows.map(row=>"<tr>"+[...row.cells].map(cell=>"<td>"+escapeHtml(cell.textContent.trim())+"</td>").join("")+"</tr>").join("")+"</table><br>";
     const capacityHtml='<h3>每日產能對照</h3><table border="1"><tr>'+capacityHeaders.map(label=>"<th>"+escapeHtml(label)+"</th>").join("")+"</tr>"+
       capacityRows.map(row=>"<tr>"+[...row.cells].map(cell=>"<td>"+escapeHtml(cell.textContent.trim())+"</td>").join("")+"</tr>").join("")+"</table><br>";
     const rows=[...optimizeRowsEl.querySelectorAll("tr")].filter(row=>row.cells.length===9);
@@ -768,7 +781,7 @@
       ? rows.map(row=>"<tr>"+[...row.cells].map(cell=>"<td>"+escapeHtml(cell.textContent.trim())+"</td>").join("")+"</tr>").join("")
       : "<tr><td colspan=\"9\">目前 FILTER 範圍內沒有可提前移動的 PO。</td></tr>";
     const workbook='<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>'+
-      '<h3>FCS DAILY GROUP OPTIMIZE 預覽</h3><table border="1">'+summaryHtml+'</table><br>'+capacityHtml+
+      '<h3>FCS DAILY GROUP OPTIMIZE 預覽</h3><table border="1">'+summaryHtml+'</table><br>'+capacityHtml+idleGapHtml+
       '<h3>提前移動 PO 明細</h3><table border="1"><tr>'+headers.map(label=>"<th>"+escapeHtml(label)+"</th>").join("")+"</tr>"+
       detailHtml+'</table></body></html>';
     const blob=new Blob(["\\uFEFF",workbook],{type:"application/vnd.ms-excel;charset=utf-8;"});
@@ -839,6 +852,22 @@
         if(item.over_capacity)tr.classList.add("table-danger");
         optimizeCapacityRowsEl.appendChild(tr);
       });
+      const idleGapBody=document.getElementById("fcsOptimizeIdleGapRows");
+      idleGapBody.replaceChildren();
+      (data.idle_gap_audit||[]).forEach(item=>{
+        const tr=document.createElement("tr");
+        optimizeCell(tr,item.date);optimizeCell(tr,item.style);optimizeCell(tr,item.similar);
+        optimizeCell(tr,item.mpo);optimizeCell(tr,integerDisplay(item.qty_remaining),"text-end");
+        optimizeCell(tr,item.material_date);optimizeCell(tr,item.material_release);
+        optimizeCell(tr,item.available_date);optimizeCell(tr,item.deadline);optimizeCell(tr,item.reason);
+        if(item.reason.includes("符合"))tr.classList.add("table-warning");
+        idleGapBody.appendChild(tr);
+      });
+      if(!idleGapBody.children.length){
+        const tr=document.createElement("tr"),td=document.createElement("td");
+        td.colSpan=10;td.className="text-center text-secondary";td.textContent="沒有完全空檔工作日";
+        tr.appendChild(td);idleGapBody.appendChild(tr);
+      }
       optimizeRowsEl.replaceChildren();
       (data.batches||[]).forEach(item=>{
         const tr=document.createElement("tr");

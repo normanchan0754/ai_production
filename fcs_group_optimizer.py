@@ -359,6 +359,7 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
 
             loads[destination] = loads.get(destination, 0.0) + row_hours
             last_group_day = destination
+            stage2_cursor = destination
             if destination != row["prod_date"]:
                 changes.append({
                     "id": row["id"],
@@ -729,5 +730,5 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         "switch_summary_after": switch_summary_after,
         "switch_removed_count": sum(1 for item in switch_changes if item["action"] == "REMOVE_REDUNDANT"),
         "write_back": False,
-        "note": f"APS 上線前置 {pre_leadtime_days} 日曆天（標準到廠日 + 前置天數）；允許按數量與工時比例拆分未鎖定 PO，以填補較早工作日剩餘產能；先填補每日產能，再將 NEW／CO 放到關聯款式最早生產日；容量不足時推後未鎖定正常生產，無法安全安排則保留原換款日期。只預覽，不會寫入 Fcs_Dialy。",
+        "note": f"APS 上線前置 {pre_leadtime_days} 日曆天（標準到廠日 + 前置天數）；第一階段先按數量與工時比例拆分未鎖定 PO 填補較早工作日；第二階段再將第一階段未移動的整筆 PO 按 Similar_text 集中排產，允許延後但遵守材料期、可生產日、CRD、每日產能及 LOCK；最後按歷史目前款式及歷史款式集合核對 NEW／CO。只預覽，不會寫入 Fcs_Dialy。",
     }

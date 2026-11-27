@@ -152,11 +152,16 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
     unchanged = 0
     blocked = 0
 
+    changed_ids = set()
+    moved_qty_total = 0.0
+    moved_hours_total = 0.0
+
     for row, hours in movable:
         original_date = row["prod_date"]
         material_date = row.get("standard_arrival_date")
         available_date = available_dates.get(str(row.get("Similar_text") or "").strip())
         crd_date = row.get("latest_crd_date") or row.get("pocrd_date")
+        original_qty = float(row.get("qty_int") or 0)
 
         # 日期資料不完整時不猜測可生產日，避免違反材料期、LINE 可生產期或 CRD。
         if not material_date or not available_date or not crd_date:
@@ -164,7 +169,7 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
             previous_order_date[str(row.get("order_id") or row["id"])] = original_date
             continue
 
-        # ASP 上線前置規則：標準材料到廠日 + APS 前置日曆天數。
+        # 上線前置規則：標準材料到廠日 + APS 前置日曆天數。
         # 再同時遵守 FILTER 起日及 LINE_STYLE 可生產日期。
         material_ready_date = material_date + timedelta(days=pre_leadtime_days)
         earliest = max(
@@ -176,48 +181,81 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         if prior_date:
             earliest = max(earliest, prior_date + timedelta(days=1))
 
-        if hours <= 0:
+        if hours <= 0 or original_qty <= 0:
             blocked += 1
             previous_order_date[order_key] = original_date
             continue
 
-        # 先釋放此 PO 原日期容量，只搜尋嚴格早於原日期的工作日。
+        # 先釋放此筆原日期的完整工時，再把可拆分數量填入較早日期的剩餘產能。
+        # hours_used 與 qty_int 按比例拆分；原日期保留未移動的數量及工時。
         loads[original_date] = max(0.0, loads.get(original_date, 0.0) - hours)
-        assigned = None
+        remaining_hours = hours
+        remaining_qty = original_qty
+        allocated_dates = []
         candidate = earliest
-        while candidate < original_date and candidate <= latest:
+
+        while candidate < original_date and candidate <= latest and remaining_hours > 1e-6:
             if _workday(candidate, holidays):
                 used = loads.get(candidate, 0.0)
-                if used + hours <= daily_capacity + 1e-6:
-                    assigned = candidate
-                    break
+                free_hours = max(0.0, daily_capacity - used)
+                if free_hours > 1e-6:
+                    piece_hours = min(remaining_hours, free_hours)
+                    piece_qty = (
+                        original_qty * (piece_hours / hours)
+                        if piece_hours < remaining_hours + 1e-9
+                        else remaining_qty
+                    )
+                    # 最後一段吸收浮點尾差，確保拆分數量加總等於原數量。
+                    if piece_hours >= remaining_hours - 1e-6:
+                        piece_qty = remaining_qty
+                    piece_qty = min(remaining_qty, max(0.0, piece_qty))
+
+                    if piece_qty > 1e-9:
+                        loads[candidate] = loads.get(candidate, 0.0) + piece_hours
+                        remaining_hours -= piece_hours
+                        remaining_qty -= piece_qty
+                        allocated_dates.append((candidate, piece_qty, piece_hours))
             candidate += timedelta(days=1)
 
-        if assigned is None:
-            blocked += 1
+        moved_hours = hours - remaining_hours
+        if moved_hours <= 1e-6:
             loads[original_date] = loads.get(original_date, 0.0) + hours
+            blocked += 1
             previous_order_date[order_key] = original_date
+            continue
+
+        # 剩餘數量繼續留在原日期；若整筆已移走，原日期不再佔用工時。
+        if remaining_hours > 1e-6:
+            loads[original_date] = loads.get(original_date, 0.0) + remaining_hours
+        changed_ids.add(row["id"])
+        moved_qty_total += original_qty - remaining_qty
+        moved_hours_total += moved_hours
+
+        for assigned, piece_qty, piece_hours in allocated_dates:
+            changes.append({
+                "id": row["id"],
+                "style": row.get("style_text") or "",
+                "similar": row.get("Similar_text") or "",
+                "buy": row.get("buy_text") or "",
+                "mpo": row.get("mpo_text") or "",
+                "qty": round(piece_qty, 4),
+                "from_date": original_date.isoformat(),
+                "to_date": assigned.isoformat(),
+                "material_date": material_date.isoformat() if material_date else "",
+                "available_date": available_date.isoformat() if available_date else "",
+                "crd_date": crd_date.isoformat() if crd_date else "",
+                "hours": round(piece_hours, 4),
+                "split": remaining_hours > 1e-6,
+            })
+
+        if remaining_hours <= 1e-6:
+            unchanged += 0
+            previous_order_date[order_key] = allocated_dates[-1][0]
         else:
-            loads[assigned] = loads.get(assigned, 0.0) + hours
-            if assigned != original_date:
-                changes.append({
-                    "id": row["id"],
-                    "style": row.get("style_text") or "",
-                    "similar": row.get("Similar_text") or "",
-                    "buy": row.get("buy_text") or "",
-                    "mpo": row.get("mpo_text") or "",
-                    "qty": float(row.get("qty_int") or 0),
-                    "from_date": original_date.isoformat(),
-                    "to_date": assigned.isoformat(),
-                    "material_date": material_date.isoformat() if material_date else "",
-                    "available_date": available_date.isoformat() if available_date else "",
-                    "crd_date": crd_date.isoformat() if crd_date else "",
-                    "hours": round(hours, 2),
-                })
-                previous_order_date[order_key] = assigned
-            else:
-                unchanged += 1
-                previous_order_date[order_key] = original_date
+            # 同一 PO 尚有數量留在原日期，下一筆同 PO 必須排在原日期之後。
+            previous_order_date[order_key] = original_date
+
+    changed_count = len(changed_ids)
 
     # 以有 PO 排程記錄的工作日計算前段空檔；BLANK placeholder 不視為生產。
     before_occupied = {}
@@ -287,15 +325,15 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         "total_rows": len(rows),
         "movable_rows": len(movable),
         "fixed_rows": len(fixed_ids),
-        "changed_count": len(changes),
+        "changed_count": changed_count,\n        "moved_piece_count": len(changes),\n        "moved_qty": round(moved_qty_total, 2),\n        "moved_hours": round(moved_hours_total, 2),
         "unchanged_count": unchanged,
         "blocked_count": blocked,
         "blank_days_before": before_blank_days,
         "blank_days_after": after_blank_days,
         "before_over_capacity_days": before_over_capacity_days,
-        "after_over_capacity_days": after_over_capacity_days,
+        "after_over_capacity_days": after_over_capacity_days,\n        "after_full_days": sum(1 for item in daily_capacity_rows if abs(item["after_hours"] - daily_capacity) <= 0.01),
         "daily_capacity": daily_capacity_rows,
         "changes": changes,
         "write_back": False,
-        "note": f"APS 上線前置 {pre_leadtime_days} 日曆天（標準到廠日 + 前置天數）；此版本只預覽日期前移，不會寫入 Fcs_Dialy。",
+        "note": f"APS 上線前置 {pre_leadtime_days} 日曆天（標準到廠日 + 前置天數）；允許按數量與工時比例拆分未鎖定 PO，以填補較早工作日剩餘產能；只預覽，不會寫入 Fcs_Dialy。",
     }

@@ -142,11 +142,22 @@ def fcs_daily_group_optimize_v2_confirm_api(request):
                 )
 
             for row in source_rows:
+                # BLANK 代表原排程中的空檔，必須清除後才能重新整理排程。
+                # BLANK 沒有款式歸屬，因此不受 STYLE FILTER 限制；
+                # 但仍保留明確 LOCK / STYLE LOCK 保護的記錄。
+                if (
+                    str(row.style_text or "").strip().upper() == "BLANK"
+                    and row.pk not in protected_ids
+                ):
+                    delete_ids.add(row.pk)
+                    continue
+
                 # NEW / CO：只刪除目前 STYLE FILTER 範圍內、
                 # 且未被 LOCK / STYLE LOCK 保護的換款記錄。
                 if (
                     row.is_switch_record
                     and row.pk not in fixed_ids
+                    and row.pk not in protected_ids
                     and matches_current_style_filter(row)
                 ):
                     delete_ids.add(row.pk)

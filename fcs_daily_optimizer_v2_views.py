@@ -45,6 +45,8 @@ def fcs_daily_group_optimize_v2_confirm_api(request):
         date_to = str(payload.get("date_to") or "").strip()
         aps_file_id = str(payload.get("aps_file_id") or "").strip()
         locked_only = bool(payload.get("locked_only", False))
+        if locked_only:
+            raise ValidationError("ONLY LOCK 篩選模式不可執行寫入，請先取消 ONLY LOCK。")
         if not factory or not group or not date_from or not date_to or not aps_file_id:
             raise ValidationError("缺少工廠、GROUP、日期範圍或 APS FILE。")
 
@@ -127,9 +129,14 @@ def fcs_daily_group_optimize_v2_confirm_api(request):
                     )
 
             delete_ids = set(movable_ids)
-            # Unlocked historical switch rows are rebuilt from the new switch events.
+            movable_similars = {
+                str(source_by_id[row_id].Similar_text or "").strip()
+                for row_id in movable_ids
+            }
+            # Rebuild only unlocked switch rows belonging to styles actually being optimized.
             for row in source_rows:
-                if row.is_switch_record and row.pk not in fixed_ids:
+                if (row.is_switch_record and row.pk not in fixed_ids
+                        and str(row.Similar_text or "").strip() in movable_similars):
                     delete_ids.add(row.pk)
 
             # Sequence new records after every retained row on the same date.
@@ -177,6 +184,8 @@ def fcs_daily_group_optimize_v2_confirm_api(request):
                 switch_row.sequence = next_seq(day)
                 switch_row.qty_int = 0
                 switch_row.dailyqty_int = 0
+                switch_row.quantity_int = 0
+                switch_row.aps_qty_int = 0
                 switch_row.target_qty = 0
                 switch_row.pcs = 0
                 switch_row.fobamt_float = 0

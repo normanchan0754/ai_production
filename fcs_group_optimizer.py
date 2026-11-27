@@ -395,7 +395,8 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
     row_by_id = {row["id"]: row for row in rows}
     switch_changes = []
     switch_warnings = []
-    normal_rows = [row for row in rows if not is_blank(row) and not row.get("is_switch_record")]
+    normal_rows = [row for row in rows if not is_blank(row) and not row.get("is_switch_record")
+                   and str(row.get("Similar_text") or "").strip()]
 
     def effective_dates(row):
         dates = [date.fromisoformat(item["to_date"]) for item in changes if item["id"] == row["id"]]
@@ -433,8 +434,12 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
                     new_count += 1
                 else:
                     co_count += 1
-                switch_time_value = float(event_row.get("switch_time") or 0)
-                capacity_value = float(event_row.get("capacity_per_hour") or 0)
+                related_switch_setting = next((item for item in rows
+                    if item.get("is_switch_record")
+                    and str(item.get("order_id") or "") == str(event_row.get("order_id") or "")
+                    and str(item.get("Similar_text") or "").strip() == event_similar), {})
+                switch_time_value = float(related_switch_setting.get("switch_time") or event_row.get("switch_time") or 0)
+                capacity_value = float(related_switch_setting.get("capacity_per_hour") or event_row.get("capacity_per_hour") or 0)
                 if switch_time_value > 0 and capacity_value > 0:
                     estimated_hours += (
                         switch_time_value / capacity_value

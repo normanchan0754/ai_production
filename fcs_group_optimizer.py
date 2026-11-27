@@ -133,9 +133,10 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         if locked_only and not bool(row.get("locked_bool")):
             is_fixed = True
         hours = _row_hours(row)
+        # 所有原排程先佔用原日期容量；逐筆前移時才釋放該筆原日期工時。
+        loads[row["prod_date"]] = loads.get(row["prod_date"], 0.0) + hours
         if is_fixed:
             fixed_ids.add(row_id)
-            loads[row["prod_date"]] = loads.get(row["prod_date"], 0.0) + hours
         else:
             movable.append((row, hours))
 
@@ -157,7 +158,6 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         # 日期資料不完整時不猜測可生產日，避免違反材料期、LINE 可生產期或 CRD。
         if not material_date or not available_date or not crd_date:
             blocked += 1
-            loads[original_date] = loads.get(original_date, 0.0) + hours
             previous_order_date[str(row.get("order_id") or row["id"])] = original_date
             continue
 
@@ -176,9 +176,11 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
             previous_order_date[order_key] = original_date
             continue
 
+        # 先釋放此 PO 原日期容量，只搜尋嚴格早於原日期的工作日。
+        loads[original_date] = max(0.0, loads.get(original_date, 0.0) - hours)
         assigned = None
         candidate = earliest
-        while candidate <= latest:
+        while candidate < original_date and candidate <= latest:
             if _workday(candidate, holidays):
                 used = loads.get(candidate, 0.0)
                 if used + hours <= daily_capacity + 1e-6:
@@ -187,9 +189,9 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
             candidate += timedelta(days=1)
 
         if assigned is None:
-            assigned = original_date
             blocked += 1
-            loads[assigned] = loads.get(assigned, 0.0) + hours
+            loads[original_date] = loads.get(original_date, 0.0) + hours
+            previous_order_date[order_key] = original_date
         else:
             loads[assigned] = loads.get(assigned, 0.0) + hours
             if assigned != original_date:

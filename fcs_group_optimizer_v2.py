@@ -1,0 +1,392 @@
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import date, datetime, timedelta
+
+from django.apps import apps
+from django.core.exceptions import ValidationError
+
+
+def _date(value, label):
+    if isinstance(value, date):
+        return value
+    try:
+        return datetime.strptime(str(value), "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        raise ValidationError(f"{label}必須是 YYYY-MM-DD 日期。")
+
+
+def _hours(row):
+    value = float(row.get("hours_used") or 0)
+    if value > 0:
+        return value
+    rate = float(row.get("capacity_per_hour") or 0)
+    qty = float(row.get("qty_int") or 0)
+    return qty / rate if rate > 0 else 0.0
+
+
+def _workday(day, holidays):
+    return day.weekday() < 6 and day not in holidays
+
+
+def build_fcs_group_optimize_v2_preview(
+    *, factory, group, style, date_from, date_to, locked_only=False, aps_file_id=""
+):
+    """
+    Unified batch scheduler (preview only).
+    PO quantities may be split across dates. Similar_text is the style identity.
+    No database writes are performed.
+    """
+    factory = str(factory or "").strip()
+    group = str(group or "").strip()
+    style_filter = str(style or "").strip()
+    if not factory or not group or group.upper() == "UNPLAN":
+        raise ValidationError("缺少有效的工廠或 GROUP。")
+
+    start = _date(date_from, "生產日期起")
+    end = _date(date_to, "生產日期止")
+    if end < start:
+        raise ValidationError("生產日期止不可早於生產日期起。")
+
+    APSFile = apps.get_model("pki", "APS_File")
+    aps = APSFile.objects.filter(pk=aps_file_id, fty_text=factory).first() if aps_file_id else None
+    if aps is None:
+        raise ValidationError("找不到目前工廠對應的 APS FILE。")
+    capacity = float(aps.hours_per_day_int or 9)
+    pre_lead = max(0, int(aps.pre_leadtime_int or 0))
+    if capacity <= 0:
+        raise ValidationError("APS 每日工時必須大於 0。")
+
+    FcsDaily = apps.get_model("pki", "Fcs_Dialy")
+    rows = list(FcsDaily.objects.filter(
+        fty_text=factory, group_text=group, prod_date__range=(start, end)
+    ).order_by("prod_date", "sequence", "id").values(
+        "id", "fty_text", "group_text", "style_text", "Similar_text",
+        "buy_text", "mpo_text", "prod_date", "pocrd_date", "sequence",
+        "qty_int", "dailyqty_int", "order_id", "locked_bool",
+        "standard_arrival_date", "latest_crd_date", "hours_used",
+        "capacity_per_hour", "is_switch_record", "switch_type", "switch_time",
+    ))
+
+    if not rows:
+        raise ValidationError("目前 FILTER 範圍沒有 FCS DAILY 記錄。")
+
+    history = list(FcsDaily.objects.filter(
+        fty_text=factory, group_text=group, prod_date__lt=start
+    ).order_by("prod_date", "sequence", "id").values(
+        "Similar_text", "style_text", "qty_int", "is_switch_record"
+    ))
+    seen_styles = set()
+    current_style = None
+    for item in history:
+        key = str(item.get("Similar_text") or "").strip()
+        name = str(item.get("style_text") or "").strip().upper()
+        if key and name not in {"", "BLANK", "UNPLAN"} and not item.get("is_switch_record") and float(item.get("qty_int") or 0) > 0:
+            seen_styles.add(key)
+            current_style = key
+
+    ProductionLineStyle = apps.get_model("ai_production", "ProductionLineStyle")
+    available_dates = {}
+    for item in ProductionLineStyle.objects.filter(
+        fty_text=factory, line_name=group
+    ).values("Similar_text", "style_available_date"):
+        key = str(item.get("Similar_text") or "").strip()
+        if key and item.get("style_available_date"):
+            available_dates[key] = min(
+                item["style_available_date"], available_dates.get(key, item["style_available_date"])
+            )
+
+    StyleSetting = apps.get_model("ai_production", "StyleSchedulingSetting")
+    style_locks = {
+        str(item["Similar_text"] or "").strip(): bool(item["locked_bool"])
+        for item in StyleSetting.objects.filter(fty_text=factory).values("Similar_text", "locked_bool")
+    }
+
+    # Recover material dates using the same order_id key as POAPS.
+    POUNPLAN = apps.get_model("ai_production", "POUNPLAN")
+    material_by_order = {}
+    for po in POUNPLAN.objects.filter(fty_text=factory).values(
+        "fty_text", "mpo_text", "pocrd_date", "style_text", "season_text", "buy_text", "Material_date"
+    ):
+        due = po.get("pocrd_date")
+        due_key = due.strftime("%Y%m%d") if due else ""
+        key = "|".join(str(value or "").strip() for value in (
+            po.get("fty_text"), po.get("mpo_text"), due_key,
+            po.get("style_text"), po.get("season_text"), po.get("buy_text"),
+        ))
+        material = po.get("Material_date")
+        if material and (key not in material_by_order or material < material_by_order[key]):
+            material_by_order[key] = material
+
+    for row in rows:
+        if not row.get("standard_arrival_date"):
+            row["standard_arrival_date"] = material_by_order.get(str(row.get("order_id") or "").strip())
+
+    Holiday = apps.get_model("pki", "Holiday")
+    holidays = set(Holiday.objects.filter(hdate_date__range=(start, end)).values_list("hdate_date", flat=True))
+
+    def is_blank(row):
+        return str(row.get("style_text") or "").strip().upper() in {"", "BLANK"}
+
+    def matches_style(row):
+        return not style_filter or style_filter.casefold() in str(row.get("style_text") or "").casefold()
+
+    fixed_loads = defaultdict(float)
+    fixed_styles = defaultdict(set)
+    original_loads = defaultdict(float)
+    demand = []
+    fixed_ids = set()
+    switch_rows = []
+    for row in rows:
+        day = row["prod_date"]
+        if day is None or is_blank(row):
+            continue
+        h = _hours(row)
+        original_loads[day] += h
+        similar = str(row.get("Similar_text") or "").strip()
+        fixed = (
+            bool(row.get("locked_bool"))
+            or bool(style_locks.get(similar, False))
+            or not matches_style(row)
+            or (locked_only and not bool(row.get("locked_bool")))
+        )
+        if row.get("is_switch_record"):
+            switch_rows.append(row)
+            # Existing switch records are rebuilt by V2 unless individually locked.
+            fixed = bool(row.get("locked_bool")) or bool(style_locks.get(similar, False))
+        if fixed:
+            fixed_ids.add(row["id"])
+            fixed_loads[day] += h
+            if not row.get("is_switch_record") and similar:
+                fixed_styles[day].add(similar)
+            continue
+        if row.get("is_switch_record"):
+            continue
+
+        qty = float(row.get("qty_int") or 0)
+        if qty <= 0 or h <= 0 or not similar:
+            fixed_ids.add(row["id"])
+            fixed_loads[day] += h
+            continue
+        material = row.get("standard_arrival_date")
+        available = available_dates.get(similar)
+        crd = row.get("latest_crd_date") or row.get("pocrd_date")
+        if not material or not available or not crd:
+            fixed_ids.add(row["id"])
+            fixed_loads[day] += h
+            continue
+        release = max(start, material + timedelta(days=pre_lead), available)
+        deadline = min(end, crd)
+        if release > deadline:
+            fixed_ids.add(row["id"])
+            fixed_loads[day] += h
+            continue
+        demand.append({
+            "row": row, "similar": similar, "qty_left": qty, "hours_left": h,
+            "hours_per_qty": h / qty, "release": release, "deadline": deadline,
+            "original_date": day,
+        })
+
+    # Switch settings are read from the matching ASP_CONFIRM switch row where available.
+    switch_settings = {}
+    for row in switch_rows:
+        key = str(row.get("Similar_text") or "").strip()
+        if key:
+            switch_settings[key] = {
+                "switch_time": float(row.get("switch_time") or 0),
+                "capacity_per_hour": float(row.get("capacity_per_hour") or 0),
+            }
+
+    def switch_hours(similar, is_new):
+        setting = switch_settings.get(similar, {})
+        raw = float(setting.get("switch_time") or 0)
+        rate = float(setting.get("capacity_per_hour") or 0)
+        if raw <= 0 or rate <= 0:
+            return 0.0
+        return (raw if is_new else raw / 4.0) / rate
+
+    # Daily batch sequence: one Similar_text per day. Split PO demand as capacity permits.
+    days = []
+    cursor = start
+    while cursor <= end:
+        if _workday(cursor, holidays):
+            days.append(cursor)
+        cursor += timedelta(days=1)
+
+    remaining = list(demand)
+    batches = []
+    switch_events = []
+    warnings = []
+    daily_rows = []
+    transitions = 0
+    total_switch_hours = 0.0
+    for day in days:
+        occupied = fixed_loads.get(day, 0.0)
+        if occupied > capacity + 1e-6:
+            daily_rows.append({
+                "date": day.isoformat(), "fixed_hours": round(occupied, 2),
+                "switch_hours": 0.0, "production_hours": 0.0,
+                "total_hours": round(occupied, 2), "capacity_hours": capacity,
+                "over_capacity": True, "similar": "",
+            })
+            continue
+
+        fixed_today = fixed_styles.get(day, set())
+        candidates = []
+        for similar in {item["similar"] for item in remaining if item["hours_left"] > 1e-7}:
+            eligible = [item for item in remaining if item["similar"] == similar
+                        and item["hours_left"] > 1e-7
+                        and item["release"] <= day <= item["deadline"]]
+            if not eligible:
+                continue
+            due = min(item["deadline"] for item in eligible)
+            release = min(item["release"] for item in eligible)
+            # Prefer continuing the current style, then a previously produced style (CO),
+            # then the earliest due date. This is a deterministic heuristic, not a global optimum.
+            switch_needed = current_style != similar
+            is_new = similar not in seen_styles
+            sh = switch_hours(similar, is_new) if switch_needed else 0.0
+            if fixed_today and similar not in fixed_today:
+                continue
+            candidates.append((
+                0 if similar == current_style else 1,
+                0 if similar in seen_styles else 1,
+                due, release, similar, eligible, sh, switch_needed, is_new
+            ))
+
+        candidates.sort(key=lambda x: (x[0], x[1], x[2], x[3], x[4]))
+        selected = candidates[0] if candidates else None
+        production_hours = 0.0
+        day_switch_hours = 0.0
+        selected_style = ""
+        if selected:
+            _, _, _, _, selected_style, eligible, sh, switch_needed, is_new = selected
+            available_capacity = max(0.0, capacity - occupied)
+            if switch_needed:
+                if sh > available_capacity + 1e-6:
+                    warnings.append(f"{day.isoformat()} {selected_style}：換款工時 {sh:.2f}h 超過當日剩餘產能，當日未排生產。")
+                    selected = None
+                else:
+                    day_switch_hours = sh
+                    available_capacity -= sh
+                    transitions += 1
+                    total_switch_hours += sh
+                    switch_events.append({
+                        "date": day.isoformat(), "from_style": current_style or "",
+                        "to_style": selected_style, "switch_type": "NEW" if is_new else "CO",
+                        "hours": round(sh, 4),
+                    })
+                    current_style = selected_style
+                    seen_styles.add(selected_style)
+
+            if selected:
+                eligible.sort(key=lambda item: (
+                    item["deadline"], item["release"], item["original_date"],
+                    int(item["row"].get("sequence") or 0), int(item["row"]["id"])
+                ))
+                for item in eligible:
+                    if available_capacity <= 1e-7:
+                        break
+                    piece_hours = min(item["hours_left"], available_capacity)
+                    piece_qty = min(item["qty_left"], piece_hours / item["hours_per_qty"])
+                    if piece_hours >= item["hours_left"] - 1e-7:
+                        piece_qty = item["qty_left"]
+                    piece_hours = piece_qty * item["hours_per_qty"]
+                    if piece_qty <= 1e-8 or piece_hours <= 1e-8:
+                        continue
+                    batches.append({
+                        "id": item["row"]["id"], "similar": selected_style,
+                        "style": item["row"].get("style_text") or "",
+                        "mpo": item["row"].get("mpo_text") or "",
+                        "order_id": item["row"].get("order_id") or "",
+                        "date": day.isoformat(), "qty": round(piece_qty, 4),
+                        "hours": round(piece_hours, 4),
+                        "from_date": item["original_date"].isoformat(),
+                        "split": piece_qty < float(item["row"].get("qty_int") or 0) - 1e-6,
+                    })
+                    item["qty_left"] -= piece_qty
+                    item["hours_left"] -= piece_hours
+                    available_capacity -= piece_hours
+                    production_hours += piece_hours
+                if production_hours > 0:
+                    current_style = selected_style
+                    seen_styles.add(selected_style)
+
+        total = occupied + day_switch_hours + production_hours
+        daily_rows.append({
+            "date": day.isoformat(), "fixed_hours": round(occupied, 2),
+            "switch_hours": round(day_switch_hours, 2),
+            "production_hours": round(production_hours, 2),
+            "total_hours": round(total, 2), "capacity_hours": capacity,
+            "over_capacity": total > capacity + 1e-6,
+            "similar": selected_style if production_hours else "",
+        })
+
+    unallocated = []
+    for item in remaining:
+        if item["hours_left"] > 1e-5:
+            unallocated.append({
+                "id": item["row"]["id"], "similar": item["similar"],
+                "mpo": item["row"].get("mpo_text") or "",
+                "qty_remaining": round(item["qty_left"], 4),
+                "hours_remaining": round(item["hours_left"], 4),
+                "release": item["release"].isoformat(),
+                "deadline": item["deadline"].isoformat(),
+                "reason": "日期範圍內沒有足夠可用產能或未能在 CRD 前完成",
+            })
+
+    allocated_by_id = defaultdict(lambda: {"qty": 0.0, "hours": 0.0, "dates": set()})
+    for batch in batches:
+        item = allocated_by_id[batch["id"]]
+        item["qty"] += batch["qty"]
+        item["hours"] += batch["hours"]
+        item["dates"].add(batch["date"])
+
+    moved_rows = []
+    for item in demand:
+        allocated = allocated_by_id[item["row"]["id"]]
+        if allocated["qty"] > 0:
+            moved_rows.append({
+                "id": item["row"]["id"], "similar": item["similar"],
+                "style": item["row"].get("style_text") or "",
+                "original_date": item["original_date"].isoformat(),
+                "batch_dates": sorted(allocated["dates"]),
+                "original_qty": round(float(item["row"].get("qty_int") or 0), 4),
+                "allocated_qty": round(allocated["qty"], 4),
+                "allocated_hours": round(allocated["hours"], 4),
+            })
+
+    before_over = sum(1 for day, value in original_loads.items() if value > capacity + 1e-6)
+    after_over = sum(1 for item in daily_rows if item["over_capacity"])
+    before_switch_count = 0
+    prior = None
+    for item in sorted(rows, key=lambda r: (r["prod_date"], int(r.get("sequence") or 0), int(r["id"]))):
+        similar = str(item.get("Similar_text") or "").strip()
+        if not item.get("is_switch_record") and similar and not is_blank(item):
+            if prior is not None and prior != similar:
+                before_switch_count += 1
+            prior = similar
+
+    return {
+        "optimizer_version": "V2_UNIFIED_BATCH",
+        "factory": factory, "group": group,
+        "date_from": start.isoformat(), "date_to": end.isoformat(),
+        "daily_capacity_hours": capacity, "pre_leadtime_days": pre_lead,
+        "total_rows": len(rows), "fixed_rows": len(fixed_ids),
+        "movable_rows": len(demand), "batch_count": len(batches),
+        "split_batch_count": sum(1 for item in batches if item["split"]),
+        "allocated_qty": round(sum(item["qty"] for item in batches), 2),
+        "allocated_hours": round(sum(item["hours"] for item in batches), 2),
+        "unallocated_count": len(unallocated), "unallocated": unallocated,
+        "before_switch_count": before_switch_count,
+        "after_switch_count": transitions,
+        "switch_hours": round(total_switch_hours, 2),
+        "switch_events": switch_events,
+        "daily_capacity": daily_rows,
+        "batches": batches, "moved_rows": moved_rows,
+        "before_over_capacity_days": before_over,
+        "after_over_capacity_days": after_over,
+        "warnings": warnings,
+        "write_back": False,
+        "note": "V2 統一批次排程：允許 PO 拆分及跨日穿插；以 Similar_text 合併同款需求；NEW／CO 工時直接計入每日產能。此版本使用確定性貪婪策略，尚非全域最佳化；所有未排數量及超產能情況均明確回報，不會寫入資料庫。",
+    }

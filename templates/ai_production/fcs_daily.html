@@ -107,7 +107,16 @@
   <div class="p-3 border-bottom">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
       <div class="fw-semibold">FCS DAILY 排程記錄</div>
-      <button class="btn btn-outline-primary btn-sm" type="button" id="fcsOptimizeButton">優化</button>
+      <div class="d-flex align-items-center gap-2">
+        <button class="btn btn-outline-success btn-sm" type="button" id="fcsDailyExportButton"
+                title="匯出目前 GRID 資料至 Excel" aria-label="匯出目前 GRID 資料至 Excel">
+          <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/>
+            <path d="M14 2v6h6M8 13l4 6m0-6-4 6m8-6v6"/>
+          </svg>
+        </button>
+        <button class="btn btn-outline-primary btn-sm" type="button" id="fcsOptimizeButton">優化</button>
+      </div>
     </div>
     <div class="small text-secondary mt-1" id="resultInfo">尚未查詢</div>
   </div>
@@ -613,6 +622,50 @@
       }
     });
   }
+
+  document.getElementById("fcsDailyExportButton").addEventListener("click",()=>{
+    const visible=cachedRows.filter(item=>!lockedOnly.checked||item.locked_bool);
+    if(!visible.length){
+      window.alert("目前 GRID 沒有可匯出的資料。");
+      return;
+    }
+    const columns=[
+      ["GROUP",item=>item.group_text],
+      ["STYLE",item=>item.style_text],
+      ["SIMILAR",item=>item.Similar_text],
+      ["BUY",item=>item.buy_text],
+      ["MPO",item=>item.mpo_text],
+      ["CRD",item=>item.pocrd_date],
+      ["生產日期",item=>item.prod_date],
+      ["標準到廠期",item=>item.material_date],
+      ["每日排產數量",item=>item.qty_int],
+      ["目標數",item=>item.dailyqty_int],
+      ["STYLE LOCK",item=>item.line_style_locked_bool?"是":"否"],
+      ["LOCK",item=>item.locked_bool?"是":"否"],
+      ["鎖定時間",item=>item.locked_at],
+      ["操作人",item=>item.locked_by]
+    ];
+    const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({
+      "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+    }[char]));
+    const tableRows=[
+      "<tr>"+columns.map(([label])=>"<th>"+escapeHtml(label)+"</th>").join("")+"</tr>",
+      ...visible.map(item=>"<tr>"+columns.map(([,getValue])=>
+        "<td>"+escapeHtml(getValue(item))+"</td>"
+      ).join("")+"</tr>")
+    ].join("");
+    const workbook='<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body><table border="1">'+tableRows+'</table></body></html>';
+    const blob=new Blob(["\uFEFF",workbook],{type:"application/vnd.ms-excel;charset=utf-8;"});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement("a");
+    link.href=url;
+    const group=groupEl.value||"ALL_GROUP";
+    link.download="FCS_DAILY_"+group.replace(/[^a-z0-9_-]/gi,"_")+".xls";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  });
 
   document.getElementById("fcsOptimizeButton").addEventListener("click",()=>{
     const groups=[...new Set(filteredGroups.map(value=>String(value||"").trim()).filter(Boolean))];

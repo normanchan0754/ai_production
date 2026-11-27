@@ -149,6 +149,7 @@
           </div>
           <div class="d-flex gap-2">
             <button type="button" class="btn btn-outline-success btn-sm" id="fcsOptimizeExportButton" disabled>EXPORT EXCEL</button>
+            <button type="button" class="btn btn-success btn-sm" id="fcsOptimizeConfirmButton" disabled>CONFIRM WRITE TO FCS DAILY</button>
             <button type="button" class="btn btn-primary btn-sm" id="fcsOptimizeRunButton">計算每日滿載</button>
           </div>
         </div>
@@ -186,7 +187,7 @@
             <tbody id="fcsOptimizeRows"><tr><td colspan="9" class="text-center text-secondary">尚未計算</td></tr></tbody>
           </table>
         </div>
-        <div class="small text-secondary mt-2">規則：未鎖定 PO 可按數量與工時比例拆分，以填補較早工作日剩餘產能；不得早於標準到廠期 + APS 上線前置天數及 LINE STYLE 可生產日；不得晚於 CRD；星期日及假日不排產；LOCK / LINE_STYLE LOCK 不移動。此版本只預覽，不寫入 Fcs_Dialy。</div>
+        <div class="small text-secondary mt-2">規則：未鎖定 PO 可按數量與工時比例拆分，以填補較早工作日剩餘產能；不得早於標準到廠期 + APS 上線前置天數及 LINE STYLE 可生產日；不得晚於 CRD；星期日及假日不排產；LOCK / LINE_STYLE LOCK 不移動。按「CONFIRM WRITE TO FCS DAILY」後，系統會在伺服器重新計算及核對，再以資料庫交易寫入；固定及鎖定記錄保留。</div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">關閉</button>
@@ -722,6 +723,7 @@
   const optimizeStatusEl=document.getElementById("fcsOptimizeStatus");
   const optimizeRunButton=document.getElementById("fcsOptimizeRunButton");
   const optimizeExportButton=document.getElementById("fcsOptimizeExportButton");
+  const optimizeConfirmButton=document.getElementById("fcsOptimizeConfirmButton");
   let optimizePreviewReady=false;
   let optimizeSortState={column:-1,direction:1};
   function sortOptimizeRows(column,type){
@@ -800,6 +802,7 @@
   async function runGroupOptimize(){
     optimizeRunButton.disabled=true;
     optimizeExportButton.disabled=true;
+    optimizeConfirmButton.disabled=true;
     optimizePreviewReady=false;
     optimizeStatusEl.textContent="正在依目前 FILTER 計算完整資料範圍…";
     optimizeRowsEl.replaceChildren();
@@ -902,7 +905,9 @@
         (warnings.length?" 注意："+warnings.join("；"):"");
       optimizePreviewReady=true;
       optimizeExportButton.disabled=false;
+      optimizeConfirmButton.disabled=!(data.after_over_capacity_days===0 && data.capacity_audit_ok && data.unallocated_count===0);
     }catch(error){
+      optimizeConfirmButton.disabled=true;
       optimizeStatusEl.textContent="預覽失敗："+error.message;
       const tr=document.createElement("tr");optimizeCell(tr,error.message);
       tr.firstChild.colSpan=9;tr.firstChild.className="text-center text-danger";optimizeRowsEl.replaceChildren(tr);
@@ -910,6 +915,44 @@
       optimizeRunButton.disabled=false;
     }
   }
+  async function confirmGroupOptimizeWrite(){
+    if(!optimizePreviewReady||optimizeConfirmButton.disabled)return;
+    const group=document.getElementById("fcsOptimizeGroup").textContent.trim();
+    if(!window.confirm("確定將 "+factoryText+" / "+group+" 的目前日期範圍優化結果寫入 FCS_DAILY？\n系統會重新計算；寫入後原有未鎖定排程會按優化結果更新。"))return;
+    optimizeConfirmButton.disabled=true;
+    optimizeRunButton.disabled=true;
+    optimizeStatusEl.textContent="正在重新計算、核對並寫入 FCS_DAILY…";
+    const payload={
+      fty_text:factoryText,
+      group_text:group,
+      style_text:document.getElementById("filterStyle").value.trim(),
+      date_from:dateFromEl.value,
+      date_to:dateToEl.value,
+      locked_only:lockedOnly.checked,
+      aps_file_id:factoryEl.dataset.apsFileId||""
+    };
+    try{
+      const response=await fetch("{% url 'ai_production:fcs_daily_group_optimize_v2_confirm_api' %}",{
+        method:"POST",
+        headers:{"Content-Type":"application/json","X-CSRFToken":csrfToken()},
+        body:JSON.stringify(payload)
+      });
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw new Error(data.error||"寫入失敗");
+      optimizeStatusEl.textContent="寫入成功：刪除／替換 "+data.deleted_rows+" 筆，新增 "+data.created_rows+
+        " 筆（PO "+data.production_rows+"，NEW／CO "+data.switch_rows+"），已排數量 "+
+        Number(data.allocated_qty||0).toLocaleString(undefined,{maximumFractionDigits:2})+"。";
+      optimizePreviewReady=false;
+      optimizeExportButton.disabled=true;
+      await loadRows();
+    }catch(error){
+      optimizeStatusEl.textContent="寫入失敗，資料未完成更新："+error.message;
+      optimizeConfirmButton.disabled=false;
+    }finally{
+      optimizeRunButton.disabled=false;
+    }
+  }
+  optimizeConfirmButton.addEventListener("click",confirmGroupOptimizeWrite);
   optimizeRunButton.addEventListener("click",runGroupOptimize);
   document.getElementById("fcsOptimizeButton").addEventListener("click",()=>{
     const groups=[...new Set(filteredGroups.map(value=>String(value||"").trim()).filter(Boolean))];
@@ -923,6 +966,7 @@
     optimizeStatusEl.textContent="按「計算減少空檔」產生預覽；不會修改正式排程。";
     optimizePreviewReady=false;
     optimizeExportButton.disabled=true;
+    optimizeConfirmButton.disabled=true;
     optimizeRowsEl.innerHTML='<tr><td colspan="9" class="text-center text-secondary">尚未計算</td></tr>';
     const modalEl=document.getElementById("fcsOptimizeModal");
     if(window.bootstrap)window.bootstrap.Modal.getOrCreateInstance(modalEl).show();

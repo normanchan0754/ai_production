@@ -45,8 +45,12 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         raise ValidationError("生產日期止不可早於生產日期起。")
 
     APSFile = apps.get_model("pki", "APS_File")
-    aps = APSFile.objects.filter(pk=aps_file_id, fty_text=factory).first() if aps_file_id else None
-    daily_capacity = float(aps.hours_per_day_int or 9) if aps else 9.0
+    if not aps_file_id:
+        raise ValidationError("請從 APS FILE 開啟 FCS DAILY，才能取得正確的每日工時設定。")
+    aps = APSFile.objects.filter(pk=aps_file_id, fty_text=factory).first()
+    if aps is None:
+        raise ValidationError("找不到目前工廠對應的 APS FILE，請重新開啟 FCS DAILY。")
+    daily_capacity = float(aps.hours_per_day_int or 9)
     if daily_capacity <= 0:
         raise ValidationError("APS 每日工時必須大於 0。")
 

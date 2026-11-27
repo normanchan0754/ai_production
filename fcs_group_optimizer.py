@@ -114,7 +114,7 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         return not style or style.casefold() in str(row.get("style_text") or "").casefold()
 
     def is_blank(row):
-        return str(row.get("style_text") or "").strip().upper() == "BLANK"
+        return not str(row.get("style_text") or "").strip() or str(row.get("style_text") or "").strip().upper() == "BLANK"
 
     # 固定排程（LOCK、LINE_STYLE LOCK、STYLE filter 以外的資料）先佔用每日工時。
     loads = {}

@@ -419,6 +419,21 @@
       months.forEach(item=>cell(tr,number(item[metric.key]),"text-end"));
       body.appendChild(tr);
     });
+
+    // Same utilization thresholds as 03 CAPACITY CHART.
+    const utilizationRow=document.createElement("tr");
+    const utilizationLabel=cell(utilizationRow,"GROUP / MONTH UTILIZATION (%)");
+    utilizationLabel.classList.add("fw-semibold");
+    months.forEach(item=>{
+      const value=Number(item.utilization||0);
+      const td=cell(utilizationRow,value.toFixed(1)+"%","text-end fw-semibold");
+      td.style.backgroundColor=value<30?"#9CA3AF"
+        :value<50?"#60A5FA"
+        :value<70?"#EAB308"
+        :value<90?"#F97316":"#DC2626";
+      td.style.color="#fff";
+    });
+    body.appendChild(utilizationRow);
     info.textContent=months.length+" 個月份；數字取整，零值留白";
   }
   function renderRows(){

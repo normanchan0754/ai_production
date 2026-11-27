@@ -163,8 +163,7 @@
         <div class="table-responsive mb-3" style="max-height:30vh;overflow:auto;">
           <table class="table table-sm table-bordered table-hover align-middle mb-0">
             <thead class="table-light" style="position:sticky;top:0;z-index:1;">
-              <tr><th rowspan="2">日期</th><th colspan="3" class="text-center">原排程</th><th colspan="3" class="text-center">優化排程</th><th rowspan="2">狀態</th></tr>
-              <tr><th class="text-end">使用工時</th><th class="text-end">剩餘工時</th><th class="text-end">使用率</th><th class="text-end">使用工時</th><th class="text-end">剩餘工時</th><th class="text-end">使用率</th></tr>
+              <tr><th>日期</th><th class="text-end">固定工時</th><th class="text-end">NEW</th><th class="text-end">CO</th><th class="text-end">PO 生產工時</th><th class="text-end">總工時</th><th class="text-end">每日產能</th><th>狀態</th></tr>
             </thead>
             <tbody id="fcsOptimizeCapacityRows"><tr><td colspan="8" class="text-center text-secondary">尚未計算</td></tr></tbody>
           </table>
@@ -173,7 +172,7 @@
         <div class="table-responsive" style="max-height:42vh;overflow:auto;">
           <table class="table table-sm table-bordered table-hover align-middle mb-0">
             <thead class="table-light" style="position:sticky;top:0;z-index:1;">
-              <tr><th class="fcs-opt-sort" data-sort="text" data-col="0">STYLE <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="text" data-col="1">BUY <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="text" data-col="2">MPO <span class="sort-indicator"></span></th><th class="text-end fcs-opt-sort" data-sort="number" data-col="3">數量 <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="date" data-col="4">原生產日期 <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="date" data-col="5">優化日期 <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="date" data-col="6">標準到廠期 <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="date" data-col="7">可生產日 <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="date" data-col="8">CRD <span class="sort-indicator"></span></th></tr>
+              <tr><th>STYLE</th><th>同款</th><th>MPO</th><th class="text-end">數量</th><th>原生產日期</th><th>優化日期</th><th class="text-end">生產工時</th><th>拆分</th><th>ORDER ID</th></tr>
             </thead>
             <tbody id="fcsOptimizeRows"><tr><td colspan="9" class="text-center text-secondary">尚未計算</td></tr></tbody>
           </table>
@@ -754,8 +753,8 @@
     const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({
       "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
     }[char]));
-    const headers=["STYLE","BUY","MPO","數量","原生產日期","優化日期","標準到廠期","可生產日","CRD"];
-    const capacityHeaders=["日期","原排使用工時","原排剩餘工時","原排使用率","優化使用工時","優化剩餘工時","優化使用率","狀態"];
+    const headers=["STYLE","同款","MPO","數量","原生產日期","優化日期","生產工時","拆分","ORDER ID"];
+    const capacityHeaders=["日期","固定工時","NEW","CO","PO 生產工時","總工時","每日產能","狀態"];
     const capacityRows=[...optimizeCapacityRowsEl.querySelectorAll("tr")].filter(row=>row.cells.length===8);
     const capacityHtml='<h3>每日產能對照</h3><table border="1"><tr>'+capacityHeaders.map(label=>"<th>"+escapeHtml(label)+"</th>").join("")+"</tr>"+
       capacityRows.map(row=>"<tr>"+[...row.cells].map(cell=>"<td>"+escapeHtml(cell.textContent.trim())+"</td>").join("")+"</tr>").join("")+"</table><br>";
@@ -801,78 +800,73 @@
       aps_file_id:factoryEl.dataset.apsFileId||""
     });
     try{
-      const response=await fetch("{% url 'ai_production:fcs_daily_group_optimize_api' %}?"+params.toString());
+      const response=await fetch("{% url 'ai_production:fcs_daily_group_optimize_v2_api' %}?"+params.toString());
       const data=await response.json();
       if(!response.ok||!data.ok)throw new Error(data.error||"計算失敗");
       const summary=document.getElementById("fcsOptimizeSummary");
       const cards=[
-        ["移動 PO 筆數",data.changed_count],
-        ["拆分移動段數",data.moved_piece_count],
-        ["移動數量",Number(data.moved_qty||0).toLocaleString(undefined,{maximumFractionDigits:2})],
-        ["移動工時",Number(data.moved_hours||0).toFixed(2)],
-        ["每日滿載天數",data.after_full_days],
-        ["前段空檔工作日",String(data.blank_days_before)+" → "+String(data.blank_days_after)],
-        ["上線前置天數",String(data.pre_leadtime_days)+" 日曆天"],
-        ["原排超產能日",data.before_over_capacity_days],
-        ["優化後超產能日",data.after_over_capacity_days],
-        ["固定筆數",data.fixed_rows],
-        ["無法移動",data.blocked_count],
-        ["NEW／CO 移至最早生產日",data.switch_moved_count||0],
-        ["移除多餘 NEW／CO",data.switch_removed_count||0],
-        ["第二階段同款集中移動",data.stage2_grouped_count||0],
-        ["換款次數（原 → 優化）",String(data.switch_summary_before?.count||0)+" → "+String(data.switch_summary_after?.count||0)],
-        ["NEW 次數（原 → 優化）",String(data.switch_summary_before?.new_count||0)+" → "+String(data.switch_summary_after?.new_count||0)],
-        ["CO 次數（原 → 優化）",String(data.switch_summary_before?.co_count||0)+" → "+String(data.switch_summary_after?.co_count||0)],
-        ["估算換款工時（原 → 優化）",Number(data.switch_summary_before?.estimated_hours||0).toFixed(2)+" → "+Number(data.switch_summary_after?.estimated_hours||0).toFixed(2)]
+        ["優化版本",data.optimizer_version],["排程 PO 批次",data.batch_count],
+        ["拆分批次",data.split_batch_count],["已安排數量",Number(data.allocated_qty||0).toLocaleString(undefined,{maximumFractionDigits:2})],
+        ["已安排工時",Number(data.allocated_hours||0).toFixed(2)+" h"],["未能安排 PO",data.unallocated_count],
+        ["固定筆數",data.fixed_rows],["換款次數（原 → 優化）",String(data.before_switch_count||0)+" → "+String(data.after_switch_count||0)],
+        ["原排超產能日",data.before_over_capacity_days],["優化後超產能日",data.after_over_capacity_days],
+        ["每日容量稽核",data.capacity_audit_ok?"一致":"不一致"],["預覽狀態",data.preview_status]
       ];
       summary.replaceChildren();
       cards.forEach(([label,value])=>{
         const col=document.createElement("div");col.className="col-6 col-lg-3";
         const box=document.createElement("div");box.className="border rounded p-2";
         const caption=document.createElement("div");caption.className="small text-secondary";caption.textContent=label;
-        const number=document.createElement("div");number.className="fw-bold";number.textContent=String(value);
+        const number=document.createElement("div");number.className="fw-bold";number.textContent=String(value??"-");
+        if(label==="預覽狀態"&&data.preview_status!=="READY_FOR_REVIEW")number.classList.add("text-danger");
         box.append(caption,number);col.appendChild(box);summary.appendChild(col);
       });
       optimizeCapacityRowsEl.replaceChildren();
       (data.daily_capacity||[]).forEach(item=>{
-        const tr=document.createElement("tr");
+        const tr=document.createElement("tr"),a=item.audit_breakdown||{};
         optimizeCell(tr,item.date);
-        optimizeCell(tr,Number(item.before_hours).toFixed(2),"text-end");
-        optimizeCell(tr,Number(item.before_remaining).toFixed(2),"text-end");
-        optimizeCell(tr,Number(item.before_utilization).toFixed(1)+"%","text-end");
-        optimizeCell(tr,Number(item.after_hours).toFixed(2),"text-end");
-        optimizeCell(tr,Number(item.after_remaining).toFixed(2),"text-end");
-        optimizeCell(tr,Number(item.after_utilization).toFixed(1)+"%","text-end");
-        optimizeCell(tr,item.status,item.after_over_capacity?"text-danger fw-bold":(item.before_over_capacity?"text-warning fw-bold":"text-success"));
-        if(item.after_over_capacity)tr.classList.add("table-danger");
-        else if(item.before_over_capacity)tr.classList.add("table-warning");
+        optimizeCell(tr,Number(a.fixed_hours||0).toFixed(2),"text-end");
+        optimizeCell(tr,Number(a.new_hours||0).toFixed(2),"text-end");
+        optimizeCell(tr,Number(a.co_hours||0).toFixed(2),"text-end");
+        optimizeCell(tr,Number(item.production_hours||0).toFixed(2),"text-end");
+        optimizeCell(tr,Number(item.total_hours||0).toFixed(2),"text-end");
+        optimizeCell(tr,Number(item.capacity_hours||0).toFixed(2),"text-end");
+        optimizeCell(tr,item.over_capacity?"超產能":(item.total_hours>=item.capacity_hours-0.01?"滿載":"正常"),item.over_capacity?"text-danger fw-bold":"text-success");
+        if(item.over_capacity)tr.classList.add("table-danger");
         optimizeCapacityRowsEl.appendChild(tr);
       });
-      if(!data.changes.length){
-        const tr=document.createElement("tr");optimizeCell(tr,"目前 FILTER 範圍內沒有可提前移動的 PO。");
-        tr.firstChild.colSpan=9;tr.firstChild.className="text-center text-secondary";optimizeRowsEl.appendChild(tr);
-      }else{
-        data.changes.forEach(item=>{
-          const tr=document.createElement("tr");
-          optimizeCell(tr,item.style+(item.reason==="STAGE2_STYLE_GROUP"?"（第二階段同款集中）":""));optimizeCell(tr,item.buy);optimizeCell(tr,item.mpo);
-          optimizeCell(tr,integerDisplay(item.qty),"text-end");
-          optimizeCell(tr,item.from_date);optimizeCell(tr,item.to_date);
-          optimizeCell(tr,item.material_date);optimizeCell(tr,item.available_date);optimizeCell(tr,item.crd_date);
-          optimizeRowsEl.appendChild(tr);
-        });
-      }
-      (data.switch_changes||[]).forEach(item=>{
+      optimizeRowsEl.replaceChildren();
+      (data.batches||[]).forEach(item=>{
         const tr=document.createElement("tr");
-        tr.classList.add("table-info");
-        optimizeCell(tr,item.style+" ("+item.switch_type+")");
-        optimizeCell(tr,"NEW／CO");optimizeCell(tr,item.action);
-        optimizeCell(tr,Number(item.hours||0).toFixed(2)+" h","text-end");
-        optimizeCell(tr,item.from_date);optimizeCell(tr,item.to_date||"已移除");
-        optimizeCell(tr,"");optimizeCell(tr,"");optimizeCell(tr,"");
+        optimizeCell(tr,item.style);optimizeCell(tr,item.similar);optimizeCell(tr,item.mpo);
+        optimizeCell(tr,integerDisplay(item.qty),"text-end");optimizeCell(tr,item.from_date);
+        optimizeCell(tr,item.date);optimizeCell(tr,Number(item.hours||0).toFixed(2),"text-end");
+        optimizeCell(tr,item.split?"是":"否");optimizeCell(tr,item.order_id);
         optimizeRowsEl.appendChild(tr);
       });
-      const switchWarnings=[...(data.switch_warnings||[]),...(data.stage2_warnings||[])];
-      optimizeStatusEl.textContent="同款集中及 NEW／CO 預覽完成："+data.total_rows+" 筆資料；第二階段集中移動 "+(data.stage2_grouped_count||0)+" 筆 PO；換款次數 "+(data.switch_summary_before?.count||0)+" → "+(data.switch_summary_after?.count||0)+"；估算換款工時 "+Number(data.switch_summary_before?.estimated_hours||0).toFixed(2)+"h → "+Number(data.switch_summary_after?.estimated_hours||0).toFixed(2)+"h。另移動 "+data.changed_count+" 筆 PO（拆分 "+data.moved_piece_count+" 段），NEW／CO 移動 "+(data.switch_moved_count||0)+" 筆、移除 "+(data.switch_removed_count||0)+" 筆。"+(data.after_over_capacity_days>0?" 注意：優化後仍有 "+data.after_over_capacity_days+" 天超產能，請先檢查。":" 優化後沒有超產能日期。")+(switchWarnings.length?" 注意："+switchWarnings.join("；"):"")+data.note;
+      (data.switch_events||[]).forEach(item=>{
+        const tr=document.createElement("tr");tr.classList.add("table-info");
+        optimizeCell(tr,item.similar||"");optimizeCell(tr,"NEW／CO");optimizeCell(tr,item.action||item.type||"換款");
+        optimizeCell(tr,"0","text-end");optimizeCell(tr,"");optimizeCell(tr,item.date);
+        optimizeCell(tr,Number(item.hours||0).toFixed(2),"text-end");optimizeCell(tr,"");optimizeCell(tr,"");
+        optimizeRowsEl.appendChild(tr);
+      });
+      (data.unallocated||[]).forEach(item=>{
+        const tr=document.createElement("tr");tr.classList.add("table-warning");
+        optimizeCell(tr,"未能安排");optimizeCell(tr,item.similar);optimizeCell(tr,item.mpo);
+        optimizeCell(tr,integerDisplay(item.qty_remaining),"text-end");optimizeCell(tr,item.release);
+        optimizeCell(tr,"未安排");optimizeCell(tr,Number(item.hours_remaining||0).toFixed(2),"text-end");
+        optimizeCell(tr,"");optimizeCell(tr,item.reason);
+        optimizeRowsEl.appendChild(tr);
+      });
+      const mismatches=data.capacity_audit_mismatches||[],warnings=data.warnings||[];
+      optimizeStatusEl.textContent="V2 統一批次排程完成："+data.total_rows+" 筆資料；排入 "+data.batch_count+
+        " 個批次（拆分 "+data.split_batch_count+"）；未能安排 "+data.unallocated_count+
+        " 筆；換款次數 "+data.before_switch_count+" → "+data.after_switch_count+
+        "；每日容量稽核 "+(data.capacity_audit_ok?"一致":"不一致")+"。"+
+        (data.after_over_capacity_days>0?"警告：仍有 "+data.after_over_capacity_days+" 天超產能。":"沒有超產能日期。")+
+        (mismatches.length?" 稽核差異："+mismatches.map(x=>x.date+" "+x.difference+"h").join("、"):"")+
+        (warnings.length?" 注意："+warnings.join("；"):"");
       optimizePreviewReady=true;
       optimizeExportButton.disabled=false;
     }catch(error){

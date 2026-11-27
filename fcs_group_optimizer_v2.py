@@ -232,6 +232,21 @@ def build_fcs_group_optimize_v2_preview(
             continue
 
         fixed_today = fixed_styles.get(day, set())
+        if len(fixed_today) == 1:
+            # A locked/style-locked PO determines the line state for this date.
+            current_style = next(iter(fixed_today))
+            seen_styles.add(current_style)
+        elif len(fixed_today) > 1:
+            warnings.append(
+                f"{day.isoformat()}：固定排程同日包含多個 Similar_text，V2 不會再插入其他款式。"
+            )
+            daily_rows.append({
+                "date": day.isoformat(), "fixed_hours": round(occupied, 2),
+                "switch_hours": 0.0, "production_hours": 0.0,
+                "total_hours": round(occupied, 2), "capacity_hours": capacity,
+                "over_capacity": occupied > capacity + 1e-6, "similar": "",
+            })
+            continue
         candidates = []
         for similar in {item["similar"] for item in remaining if item["hours_left"] > 1e-7}:
             eligible = [item for item in remaining if item["similar"] == similar

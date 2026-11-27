@@ -112,10 +112,10 @@
     <table class="table table-sm table-hover align-middle mb-0">
       <thead><tr>
         <th>GROUP</th><th>STYLE</th><th>SIMILAR</th><th>BUY</th><th>MPO</th><th>CRD (PO CRD DATE)</th>
-        <th>生產日期</th><th class="text-end">每日排產數量</th><th class="text-end">目標數</th>
+        <th>生產日期</th><th>標準到廠期</th><th class="text-end">每日排產數量</th><th class="text-end">目標數</th>
         <th>STYLE LOCK</th><th class="text-center">LOCK</th><th>鎖定時間</th><th>操作人</th>
       </tr></thead>
-      <tbody id="fcsRows"><tr><td colspan="15" class="text-center text-secondary py-4">請按「查詢 / 重新載入」</td></tr></tbody>
+      <tbody id="fcsRows"><tr><td colspan="14" class="text-center text-secondary py-4">請按「查詢 / 重新載入」</td></tr></tbody>
     </table>
   </div>
 </div>
@@ -428,7 +428,7 @@
     );
     if(!visible.length){
       const tr=document.createElement("tr"),td=cell(tr,"沒有符合條件的 FCS DAILY 記錄。");
-      td.colSpan=16;td.className="text-center text-secondary py-4";rowsEl.appendChild(tr);return;
+      td.colSpan=14;td.className="text-center text-secondary py-4";rowsEl.appendChild(tr);return;
     }
     visible.forEach(item=>{
       const tr=document.createElement("tr");
@@ -436,6 +436,7 @@
       cell(tr,item.group_text);cell(tr,item.style_text);cell(tr,item.Similar_text);
       cell(tr,item.buy_text);cell(tr,item.mpo_text);cell(tr,item.pocrd_date);
       cell(tr,item.prod_date);
+      cell(tr,item.material_date||"");
       cell(tr,integerDisplay(item.qty_int),"text-end");
       cell(tr,integerDisplay(item.dailyqty_int),"text-end");
       const lineLock=cell(tr,"","text-center");

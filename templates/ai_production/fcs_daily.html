@@ -104,9 +104,12 @@
 </div>
 
 <div class="ap-card overflow-hidden">
-  <div class="p-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
-    <div class="fw-semibold">FCS DAILY 排程記錄</div>
-    <div class="small text-secondary" id="resultInfo">尚未查詢</div>
+  <div class="p-3 border-bottom">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div class="fw-semibold">FCS DAILY 排程記錄</div>
+      <button class="btn btn-outline-primary btn-sm" type="button" id="fcsOptimizeButton">優化</button>
+    </div>
+    <div class="small text-secondary mt-1" id="resultInfo">尚未查詢</div>
   </div>
   <div class="table-responsive" style="max-height:70vh">
     <table class="table table-sm table-hover align-middle mb-0">
@@ -120,6 +123,25 @@
   </div>
 </div>
 <div class="small text-secondary mt-2" id="limitInfo"></div>
+</div>
+
+<div class="modal fade" id="fcsOptimizeModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">FCS DAILY 優化</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="small text-secondary mb-1">目前 FILTER 對應的 GROUP</div>
+        <div class="fs-5 fw-bold" id="fcsOptimizeGroup">-</div>
+        <div class="small text-secondary mt-3">目前只開啟優化討論窗口，尚未執行或修改任何排程。</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">關閉</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <div id="fcsUnplanPanel" class="d-none">
@@ -344,6 +366,7 @@
   const dateToEl=document.getElementById("dateTo");
   const excelFileNameEl=document.getElementById("excelFileName");
   let cachedRows=[];
+  let filteredGroups=[];
   let groupInitialized=false;
 
   // 預設起日為本月第一天；止日為起日往後 10 個月的最後一天。
@@ -492,6 +515,7 @@
       const data=await response.json();
       if(!response.ok)throw new Error(data.error||"查詢失敗");
       cachedRows=data.rows||[];
+      filteredGroups=data.filtered_groups||[];
       renderMonthlySummary(data.monthly_summary||[]);
       const current=groupEl.value;
       groupEl.replaceChildren(new Option("全部 GROUP",""));
@@ -589,6 +613,20 @@
       }
     });
   }
+
+  document.getElementById("fcsOptimizeButton").addEventListener("click",()=>{
+    const groups=[...new Set(filteredGroups.map(value=>String(value||"").trim()).filter(Boolean))];
+    if(groups.length!==1){
+      window.alert(groups.length===0
+        ?"目前 FILTER 沒有可優化的 GROUP。"
+        :"優化功能一次只允許一個 GROUP，請先調整 FILTER。");
+      return;
+    }
+    document.getElementById("fcsOptimizeGroup").textContent=groups[0];
+    const modalEl=document.getElementById("fcsOptimizeModal");
+    if(window.bootstrap)window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    else window.alert("目前 GROUP："+groups[0]);
+  });
 
   document.getElementById("btnSearch").addEventListener("click",loadRows);
   groupEl.addEventListener("change",loadRows);

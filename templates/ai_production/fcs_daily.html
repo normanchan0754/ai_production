@@ -905,7 +905,7 @@
         (warnings.length?" 注意："+warnings.join("；"):"");
       optimizePreviewReady=true;
       optimizeExportButton.disabled=false;
-      optimizeConfirmButton.disabled=!(data.after_over_capacity_days===0 && data.capacity_audit_ok && data.unallocated_count===0);
+      optimizeConfirmButton.disabled=!(data.after_over_capacity_days===0 && data.capacity_audit_ok && data.unallocated_count===0 && !lockedOnly.checked);
     }catch(error){
       optimizeConfirmButton.disabled=true;
       optimizeStatusEl.textContent="預覽失敗："+error.message;

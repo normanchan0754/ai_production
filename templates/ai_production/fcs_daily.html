@@ -758,7 +758,7 @@
     const capacityHeaders=["日期","原排使用工時","原排剩餘工時","原排使用率","優化使用工時","優化剩餘工時","優化使用率","狀態"];
     const capacityRows=[...optimizeCapacityRowsEl.querySelectorAll("tr")].filter(row=>row.cells.length===8);
     const capacityHtml='<h3>每日產能對照</h3><table border="1"><tr>'+capacityHeaders.map(label=>"<th>"+escapeHtml(label)+"</th>").join("")+"</tr>"+
-      capacityRows.map(row=>"<tr>"+[...row.cells].map(cell=>"<td>"+escapeHtml(cell.textContent.trim())+"</td>").join("")+"</tr>").join("")+"</table><br>';
+      capacityRows.map(row=>"<tr>"+[...row.cells].map(cell=>"<td>"+escapeHtml(cell.textContent.trim())+"</td>").join("")+"</tr>").join("")+"</table><br>";
     const rows=[...optimizeRowsEl.querySelectorAll("tr")].filter(row=>row.cells.length===9);
     const summary=[...document.querySelectorAll("#fcsOptimizeSummary .col-6")].map(card=>({
       label:card.querySelector(".small")?.textContent||"",

@@ -291,34 +291,68 @@ def build_fcs_group_optimize_v2_preview(
             })
             continue
         candidates = []
+        blocked_by_switch = []
+        available_capacity_today = max(0.0, capacity - occupied)
+
         for similar in {item["similar"] for item in remaining if item["hours_left"] > 1e-7}:
             eligible = [item for item in remaining if item["similar"] == similar
                         and item["hours_left"] > 1e-7
                         and item["release"] <= day <= item["deadline"]]
             if not eligible:
                 continue
+
             due = min(item["deadline"] for item in eligible)
             release = min(item["release"] for item in eligible)
-            # Prefer continuing the current style, then a previously produced style (CO),
-            # then the earliest due date. This is a deterministic heuristic, not a global optimum.
+            backlog_hours = sum(item["hours_left"] for item in eligible)
+
+            # Priority:
+            # 1. Continue today's current style to avoid a changeover.
+            # 2. Prefer an already-produced style (CO) over a NEW style.
+            # 3. Protect the earliest CRD; use larger same-style backlog as a tie-breaker
+            #    so production can stay on one style for longer.
             switch_needed = current_style != similar
             is_new = similar not in seen_styles
             sh = switch_hours(similar, is_new) if switch_needed else 0.0
+
             if fixed_today and similar not in fixed_today:
                 continue
+
+            # Do not let an unaffordable preferred changeover create an idle day.
+            # Remove only that candidate and continue evaluating other feasible styles.
+            if switch_needed and sh > available_capacity_today + 1e-6:
+                blocked_by_switch.append((similar, sh))
+                continue
+
             candidates.append((
                 0 if similar == current_style else 1,
                 0 if similar in seen_styles else 1,
-                due, release, similar, eligible, sh, switch_needed, is_new
+                due,
+                -backlog_hours,
+                release,
+                sh,
+                similar,
+                eligible,
+                switch_needed,
+                is_new,
             ))
 
-        candidates.sort(key=lambda x: (x[0], x[1], x[2], x[3], x[4]))
+        candidates.sort(key=lambda x: (
+            x[0], x[1], x[2], x[3], x[4], x[5], x[6]
+        ))
         selected = candidates[0] if candidates else None
+
+        if selected is None and blocked_by_switch:
+            blocked_text = "、".join(
+                f"{similar}（{hours:.2f}h）" for similar, hours in blocked_by_switch
+            )
+            warnings.append(
+                f"{day.isoformat()}：候選款式換款工時超過當日可用產能，無可行款式可排：{blocked_text}。"
+            )
         production_hours = 0.0
         day_switch_hours = 0.0
         selected_style = ""
         if selected:
-            _, _, _, _, selected_style, eligible, sh, switch_needed, is_new = selected
+            _, _, _, _, _, sh, selected_style, eligible, switch_needed, is_new = selected
             available_capacity = max(0.0, capacity - occupied)
             if switch_needed:
                 if sh > available_capacity + 1e-6:
@@ -521,7 +555,7 @@ def build_fcs_group_optimize_v2_preview(
             prior = similar
 
     return {
-        "optimizer_version": "V2_UNIFIED_BATCH",
+        "optimizer_version": "V2_IDLE_CHANGEOVER",
         "factory": factory, "group": group,
         "date_from": start.isoformat(), "date_to": end.isoformat(),
         "daily_capacity_hours": capacity, "pre_leadtime_days": pre_lead,
@@ -556,5 +590,5 @@ def build_fcs_group_optimize_v2_preview(
             for item in audit_mismatches
         ],
         "write_back": False,
-        "note": "V2 統一批次排程：允許 PO 拆分及跨日穿插；以 Similar_text 合併同款需求；NEW／CO 工時直接計入每日產能。新增逐筆工時稽核及每日合計對帳；只要超產能或稽核不一致，預覽狀態即 BLOCKED，不可作為有效優化結果。此版本仍使用確定性貪婪策略，尚非全域最佳化；不會寫入資料庫。",
+        "note": "V2 idle/changeover improvement：維持每日單一 Similar_text 生產批次；優先延續現有款式、其次 CO，再按 CRD 與同款可排工時選擇；若首選換款工時超出當日剩餘產能，改選其他可行款式，避免不必要空檔。材料日期、APS 上線前置天數、可生產日期、CRD、每日產能及 LOCK 規則不變；仍為確定性貪婪策略，非全域最佳化；不會寫入資料庫。",
     }

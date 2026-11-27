@@ -141,6 +141,30 @@ def fcs_daily_rows_api(request):
         "order_id", "locked_bool", "locked_at", "locked_by",
     )[:2000])
 
+    # 以 POAPS 的 order_id（工廠、MPO、CRD、STYLE、季別、BUY 組合鍵）
+    # 對應 POUNPLAN 的標準到廠期，讓 FCS DAILY 每筆排程顯示原 PO 日期。
+    POUNPLAN = apps.get_model("ai_production", "POUNPLAN")
+    material_dates = {}
+    po_rows = POUNPLAN.objects.filter(fty_text=factory).values(
+        "fty_text", "mpo_text", "pocrd_date", "style_text",
+        "season_text", "buy_text", "Material_date",
+    ) if factory else []
+    for po in po_rows:
+        due_date = po.get("pocrd_date")
+        due_key = due_date.strftime("%Y%m%d") if due_date else ""
+        order_key = "|".join(str(value or "").strip() for value in (
+            po.get("fty_text"), po.get("mpo_text"), due_key,
+            po.get("style_text"), po.get("season_text"), po.get("buy_text"),
+        ))
+        material_date = po.get("Material_date")
+        if material_date and (
+            order_key not in material_dates or material_date < material_dates[order_key]
+        ):
+            material_dates[order_key] = material_date
+    for row in rows:
+        material_date = material_dates.get(str(row.get("order_id") or "").strip())
+        row["material_date"] = material_date.isoformat() if material_date else ""
+
     # LINE_STYLE LOCK 的識別範圍是工廠 + Similar_text，不包含 GROUP。
     StyleSetting = apps.get_model("ai_production", "StyleSchedulingSetting")
     lock_settings = {

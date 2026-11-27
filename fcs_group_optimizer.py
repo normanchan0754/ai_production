@@ -208,20 +208,20 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
                 unchanged += 1
                 previous_order_date[order_key] = original_date
 
-    # 以有實際 PO 工時的工作日計算空檔；BLANK placeholder 不視為生產。
-    before_loads = {}
-    after_loads = {}
+    # 以有 PO 排程記錄的工作日計算前段空檔；BLANK placeholder 不視為生產。
+    before_occupied = {}
+    after_occupied = {}
     for row in rows:
         if is_blank(row):
             continue
-        hours = _row_hours(row)
-        before_loads[row["prod_date"]] = before_loads.get(row["prod_date"], 0.0) + hours
-        after_loads[row["prod_date"]] = after_loads.get(row["prod_date"], 0.0) + hours
+        day = row["prod_date"]
+        before_occupied[day] = before_occupied.get(day, 0) + 1
+        after_occupied[day] = after_occupied.get(day, 0) + 1
     for item in changes:
         old_date = date.fromisoformat(item["from_date"])
         new_date = date.fromisoformat(item["to_date"])
-        after_loads[old_date] = max(0.0, after_loads.get(old_date, 0.0) - item["hours"])
-        after_loads[new_date] = after_loads.get(new_date, 0.0) + item["hours"]
+        after_occupied[old_date] = max(0, after_occupied.get(old_date, 0) - 1)
+        after_occupied[new_date] = after_occupied.get(new_date, 0) + 1
 
     work_dates = []
     current = start
@@ -237,8 +237,8 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
             count += 1
         return count
 
-    before_blank_days = leading_blank_days(before_loads)
-    after_blank_days = leading_blank_days(after_loads)
+    before_blank_days = leading_blank_days(before_occupied)
+    after_blank_days = leading_blank_days(after_occupied)
 
     return {
         "factory": factory,

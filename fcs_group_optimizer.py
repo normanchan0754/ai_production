@@ -266,10 +266,14 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         day = row["prod_date"]
         before_occupied[day] = before_occupied.get(day, 0) + 1
         after_occupied[day] = after_occupied.get(day, 0) + 1
+    fully_moved_ids = set()
     for item in changes:
         old_date = date.fromisoformat(item["from_date"])
         new_date = date.fromisoformat(item["to_date"])
-        after_occupied[old_date] = max(0, after_occupied.get(old_date, 0) - 1)
+        # 部分拆分時，原日期仍保留剩餘數量；只有整筆移走才釋放原日期。
+        if not item.get("split") and item["id"] not in fully_moved_ids:
+            after_occupied[old_date] = max(0, after_occupied.get(old_date, 0) - 1)
+            fully_moved_ids.add(item["id"])
         after_occupied[new_date] = after_occupied.get(new_date, 0) + 1
 
     work_dates = []

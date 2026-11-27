@@ -259,6 +259,59 @@ def fcs_daily_group_optimize_v2_confirm_api(request):
                 new_row.locked_by = ""
                 new_objects.append(new_row)
 
+            # =====================================================
+            # 依 APS_CONFIRM 規則，為優化後仍有剩餘產能的工作日補上 BLANK
+            # BLANK 排在當日 PO / NEW / CO 之後，並填滿剩餘工時。
+            # =====================================================
+            template_source = source_rows[0]
+            blank_efficiency = float(result.get("daily_capacity_hours") or 0) / 9 / 9.5
+            blank_tolerance = 0.001
+
+            for day_row in result.get("daily_capacity", []):
+                day = date.fromisoformat(day_row["date"])
+                daily_capacity = float(day_row.get("capacity_hours") or 0)
+                used_hours = float(day_row.get("total_hours") or 0)
+                used_hours = min(daily_capacity, max(0.0, used_hours))
+                blank_hours = daily_capacity - used_hours
+
+                if blank_hours <= blank_tolerance:
+                    continue
+
+                values = clone_values(template_source)
+                blank_row = FcsDaily(**values)
+                blank_row.fty_text = factory
+                blank_row.group_text = group
+                blank_row.style_text = "BLANK"
+                blank_row.Similar_text = "BLANK"
+                blank_row.buy_text = "GROUP"
+                blank_row.mpo_text = ""
+                blank_row.order_id = ""
+                blank_row.prod_date = day
+                blank_row.pmon_str = day.strftime("%Y%m")
+                blank_row.pocrd_date = date(2099, 12, 31)
+                blank_row.crd_month = "209912"
+                blank_row.package_text = "BLANK"
+                blank_row.sequence = next_seq(day)
+                blank_row.qty_int = blank_hours * blank_efficiency
+                blank_row.dailyqty_int = 1
+                blank_row.aps_qty_int = 0
+                blank_row.capacity_per_hour = 1
+                blank_row.efficiency = blank_efficiency
+                blank_row.pcs = 1
+                blank_row.target_qty = 1
+                blank_row.fob_float = 0
+                blank_row.fobamt_float = 0
+                blank_row.ieamt_float = 0
+                blank_row.target_fob = 0
+                blank_row.hours_used = blank_hours
+                blank_row.switch_time = 0
+                blank_row.is_switch_record = False
+                blank_row.switch_type = ""
+                blank_row.locked_bool = False
+                blank_row.locked_at = None
+                blank_row.locked_by = ""
+                new_objects.append(blank_row)
+
             if delete_ids:
                 FcsDaily.objects.filter(
                     fty_text=factory, group_text=group,

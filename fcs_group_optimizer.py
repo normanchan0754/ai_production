@@ -63,6 +63,28 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         "capacity_per_hour",
     ))
 
+    # FCS row 若未保存標準到廠期，依既有 POAPS order_id KEY 回查 POUNPLAN。
+    POUNPLAN = apps.get_model("ai_production", "POUNPLAN")
+    material_dates = {}
+    for po in POUNPLAN.objects.filter(fty_text=factory).values(
+        "fty_text", "mpo_text", "pocrd_date", "style_text",
+        "season_text", "buy_text", "Material_date",
+    ):
+        due = po.get("pocrd_date")
+        due_key = due.strftime("%Y%m%d") if due else ""
+        order_key = "|".join(str(value or "").strip() for value in (
+            po.get("fty_text"), po.get("mpo_text"), due_key,
+            po.get("style_text"), po.get("season_text"), po.get("buy_text"),
+        ))
+        material = po.get("Material_date")
+        if material and (order_key not in material_dates or material < material_dates[order_key]):
+            material_dates[order_key] = material
+    for row in rows:
+        if not row.get("standard_arrival_date"):
+            row["standard_arrival_date"] = material_dates.get(
+                str(row.get("order_id") or "").strip()
+            )
+
     ProductionLineStyle = apps.get_model("ai_production", "ProductionLineStyle")
     available_dates = {}
     for item in ProductionLineStyle.objects.filter(

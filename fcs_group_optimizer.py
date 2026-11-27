@@ -414,7 +414,57 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         event_date = min(day for item in event_rows for day in effective_dates(item))
         first_row = min(event_rows, key=lambda item: (min(effective_dates(item)), int(item.get("sequence") or 0), item["id"]))
         events.append((event_date, int(first_row.get("sequence") or 0), order_id, event_style, first_row))
+
     events.sort(key=lambda item: (item[0], item[1], item[2]))
+
+    def transition_summary(event_items):
+        current = initial_current_style
+        seen = set(historical_styles)
+        transitions = 0
+        new_count = 0
+        co_count = 0
+        estimated_hours = 0.0
+        for _, _, _, event_similar, event_row in event_items:
+            if current != event_similar:
+                transitions += 1
+                switch_kind = "NEW" if event_similar not in seen else "CO"
+                if switch_kind == "NEW":
+                    new_count += 1
+                else:
+                    co_count += 1
+                switch_time_value = float(event_row.get("switch_time") or 0)
+                capacity_value = float(event_row.get("capacity_per_hour") or 0)
+                if switch_time_value > 0 and capacity_value > 0:
+                    estimated_hours += (
+                        switch_time_value / capacity_value
+                        if switch_kind == "NEW"
+                        else switch_time_value / 4.0 / capacity_value
+                    )
+            current = event_similar
+            seen.add(event_similar)
+        return {
+            "count": transitions,
+            "new_count": new_count,
+            "co_count": co_count,
+            "estimated_hours": round(estimated_hours, 2),
+        }
+
+    before_event_groups = {}
+    for row in normal_rows:
+        key = (str(row.get("order_id") or ""), str(row.get("Similar_text") or "").strip())
+        before_event_groups.setdefault(key, []).append(row)
+    before_events = []
+    for (before_order, before_similar), event_rows in before_event_groups.items():
+        first_before = min(event_rows, key=lambda item: (
+            item["prod_date"], int(item.get("sequence") or 0), item["id"]
+        ))
+        before_events.append((
+            first_before["prod_date"], int(first_before.get("sequence") or 0),
+            before_order, before_similar, first_before,
+        ))
+    before_events.sort(key=lambda item: (item[0], item[1], item[2]))
+    switch_summary_before = transition_summary(before_events)
+    switch_summary_after = transition_summary(events)
 
     switch_rows = [row for row in rows if row.get("is_switch_record")]
     switches_by_event = {}
@@ -675,6 +725,8 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         "stage2_grouped_qty": round(stage2_moved_qty, 2),
         "stage2_grouped_hours": round(stage2_moved_hours, 2),
         "stage2_warnings": stage2_warnings,
+        "switch_summary_before": switch_summary_before,
+        "switch_summary_after": switch_summary_after,
         "switch_removed_count": sum(1 for item in switch_changes if item["action"] == "REMOVE_REDUNDANT"),
         "write_back": False,
         "note": f"APS 上線前置 {pre_leadtime_days} 日曆天（標準到廠日 + 前置天數）；允許按數量與工時比例拆分未鎖定 PO，以填補較早工作日剩餘產能；先填補每日產能，再將 NEW／CO 放到關聯款式最早生產日；容量不足時推後未鎖定正常生產，無法安全安排則保留原換款日期。只預覽，不會寫入 Fcs_Dialy。",

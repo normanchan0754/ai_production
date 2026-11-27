@@ -216,8 +216,10 @@ def fcs_daily_group_optimize_v2_confirm_api(request):
             # Switch records are placed before the production batches of that day.
             for event in result.get("switch_events", []):
                 day = date.fromisoformat(event["date"])
+                # 跨日換款的前幾天可能只有 NEW / CO，尚未有 PO 生產批次；
+                # 以同一次目標款式的實際生產 PO 作為換款記錄模板。
                 matching = next((
-                    batch for batch in batches_by_day.get(event["date"], [])
+                    batch for batch in batches
                     if str(batch.get("similar") or "").strip()
                     == str(event.get("to_style") or "").strip()
                 ), None)
@@ -240,6 +242,7 @@ def fcs_daily_group_optimize_v2_confirm_api(request):
                 switch_row.fobamt_float = 0
                 switch_row.ieamt_float = 0
                 switch_row.hours_used = float(event.get("hours") or 0)
+                switch_row.switch_time = float(event.get("hours") or 0)
                 switch_row.is_switch_record = True
                 switch_row.switch_type = str(event.get("switch_type") or "").upper()
                 switch_row.locked_bool = False

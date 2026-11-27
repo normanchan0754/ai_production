@@ -169,6 +169,26 @@ def fcs_daily_rows_api(request):
         material_date = material_dates.get(str(row.get("order_id") or "").strip())
         row["material_date"] = material_date.isoformat() if material_date else ""
 
+    # 可生產日期取自 LINE_STYLE（工廠 + 同款 + GROUP/生產線）。
+    line_available_dates = {}
+    line_items = ProductionLineStyle.objects.filter(
+        fty_text=factory
+    ).order_by("LINE_PRIORITY", "line_name", "id") if factory else []
+    for line_item in line_items:
+        key = (
+            str(line_item.fty_text or "").strip(),
+            str(line_item.Similar_text or "").strip(),
+            str(line_item.line_name or "").strip(),
+        )
+        line_available_dates.setdefault(key, line_item.style_available_date)
+    for row in rows:
+        available_date = line_available_dates.get((
+            str(row.get("fty_text") or "").strip(),
+            str(row.get("Similar_text") or "").strip(),
+            str(row.get("group_text") or "").strip(),
+        ))
+        row["available_date"] = available_date.isoformat() if available_date else ""
+
     # LINE_STYLE LOCK 的識別範圍是工廠 + Similar_text，不包含 GROUP。
     StyleSetting = apps.get_model("ai_production", "StyleSchedulingSetting")
     lock_settings = {

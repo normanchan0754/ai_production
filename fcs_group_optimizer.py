@@ -437,6 +437,14 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
             fully_moved_ids.add(item["id"])
         after_occupied[new_date] = after_occupied.get(new_date, 0) + 1
 
+    # NEW／CO 在預覽中移動或移除後，同步修正每日是否有排程的統計。
+    for item in switch_changes:
+        old_day = date.fromisoformat(item["from_date"])
+        after_occupied[old_day] = max(0, after_occupied.get(old_day, 0) - 1)
+        if item["action"] == "MOVE_TO_FIRST_PRODUCTION_DAY":
+            new_day = date.fromisoformat(item["to_date"])
+            after_occupied[new_day] = after_occupied.get(new_day, 0) + 1
+
     work_dates = []
     current = start
     while current <= end:

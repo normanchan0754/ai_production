@@ -431,6 +431,44 @@ def build_fcs_group_optimize_v2_preview(
                 "allocated_hours": round(allocated["hours"], 4),
             })
 
+    # Explicitly audit both lock layers. A locked row must remain on its original
+    # date and must never appear in the movable batch output.
+    locked_fcs_rows = [
+        row for row in rows if bool(row.get("locked_bool"))
+    ]
+    locked_style_rows = [
+        row for row in rows
+        if bool(style_locks.get(str(row.get("Similar_text") or "").strip(), False))
+    ]
+    locked_ids = {
+        row["id"] for row in (locked_fcs_rows + locked_style_rows)
+    }
+    fixed_audit_by_id = {
+        entry.get("id"): entry
+        for entry in capacity_audit
+        if entry.get("id") in locked_ids
+        and entry.get("category") in {"FIXED_PO", "FIXED_SWITCH"}
+    }
+    missing_locked_ids = sorted(locked_ids - set(fixed_audit_by_id))
+    moved_locked_ids = sorted(
+        locked_ids.intersection({batch["id"] for batch in batches})
+    )
+    preserved_locked_count = len(locked_ids) - len(missing_locked_ids)
+    lock_audit_ok = not missing_locked_ids and not moved_locked_ids
+    lock_audit = {
+        "fcs_locked_row_count": len(locked_fcs_rows),
+        "line_style_locked_row_count": len(locked_style_rows),
+        "locked_row_count": len(locked_ids),
+        "preserved_locked_row_count": preserved_locked_count,
+        "missing_locked_row_ids": missing_locked_ids,
+        "moved_locked_row_ids": moved_locked_ids,
+        "ok": lock_audit_ok,
+        "status": (
+            "NO_LOCKED_ROWS" if not locked_ids else
+            "PASS" if lock_audit_ok else "FAILED"
+        ),
+    }
+
     # Reconcile every optimized day against the underlying audit rows.
     audit_by_day = defaultdict(lambda: {
         "fixed_hours": 0.0, "new_hours": 0.0, "co_hours": 0.0,
@@ -488,6 +526,7 @@ def build_fcs_group_optimize_v2_preview(
         "date_from": start.isoformat(), "date_to": end.isoformat(),
         "daily_capacity_hours": capacity, "pre_leadtime_days": pre_lead,
         "total_rows": len(rows), "fixed_rows": len(fixed_ids),
+        "lock_audit": lock_audit,
         "movable_rows": len(demand), "batch_count": len(batches),
         "split_batch_count": sum(1 for item in batches if item["split"]),
         "allocated_qty": round(sum(item["qty"] for item in batches), 2),
@@ -507,9 +546,12 @@ def build_fcs_group_optimize_v2_preview(
         "preview_status": (
             "BLOCKED_OVER_CAPACITY" if after_over else
             "BLOCKED_AUDIT_MISMATCH" if audit_mismatches else
+            "BLOCKED_LOCK_AUDIT" if not lock_audit_ok else
             "READY_FOR_REVIEW"
         ),
-        "warnings": warnings + [
+        "warnings": warnings + ([
+            f"LOCK 稽核失敗：未保留記錄 {missing_locked_ids}；被移動記錄 {moved_locked_ids}。"
+        ] if not lock_audit_ok else []) + [
             f"{item['date']}：稽核工時與每日合計不一致，差額 {item['difference']:.2f}h。"
             for item in audit_mismatches
         ],

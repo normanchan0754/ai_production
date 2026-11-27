@@ -438,7 +438,7 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
                 "action": "MOVE_TO_FIRST_PRODUCTION_DAY",
             })
 
-    changed_count = len(changed_ids)\n
+    changed_count = len(changed_ids)
     # 以有 PO 排程記錄的工作日計算前段空檔；BLANK placeholder 不視為生產。
     before_occupied = {}
     after_occupied = {}

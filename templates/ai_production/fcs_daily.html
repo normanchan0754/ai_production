@@ -850,7 +850,7 @@
           optimizeRowsEl.appendChild(tr);
         });
       }
-      optimizeStatusEl.textContent="已完成預覽："+data.total_rows+" 筆資料；可移動 "+data.movable_rows+" 筆。"+(data.after_over_capacity_days>0?" 注意：優化後仍有 "+data.after_over_capacity_days+" 天超產能，暫不可進入中間停工優化。":" 優化後沒有超產能日期，可進一步檢查中間停工。")+data.note;
+      optimizeStatusEl.textContent="已完成預覽："+data.total_rows+" 筆資料；可移動 "+data.movable_rows+" 筆。"+(data.after_over_capacity_days>0?" 注意：優化後仍有 "+data.after_over_capacity_days+" 天超產能，暫不可進入中間停工優化。":" 優化後沒有超產能日期；下一階段可開始改善中間停工。")+data.note;
       optimizePreviewReady=true;
       optimizeExportButton.disabled=false;
     }catch(error){

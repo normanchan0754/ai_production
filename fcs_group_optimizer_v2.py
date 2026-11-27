@@ -135,6 +135,7 @@ def build_fcs_group_optimize_v2_preview(
     fixed_styles = defaultdict(set)
     original_loads = defaultdict(float)
     demand = []
+    capacity_audit = []
     fixed_ids = set()
     switch_rows = []
     for row in rows:
@@ -157,6 +158,24 @@ def build_fcs_group_optimize_v2_preview(
         if fixed:
             fixed_ids.add(row["id"])
             fixed_loads[day] += h
+            capacity_audit.append({
+                "date": day.isoformat(),
+                "category": "FIXED_SWITCH" if row.get("is_switch_record") else "FIXED_PO",
+                "id": row["id"],
+                "style": row.get("style_text") or "",
+                "similar": similar,
+                "mpo": row.get("mpo_text") or "",
+                "order_id": row.get("order_id") or "",
+                "qty": round(float(row.get("qty_int") or 0), 4),
+                "hours": round(h, 4),
+                "reason": (
+                    "LOCK" if row.get("locked_bool") else
+                    "LINE_STYLE_LOCK" if style_locks.get(similar, False) else
+                    "STYLE_FILTER_OUTSIDE" if not matches_style(row) else
+                    "LOCKED_ONLY_FILTER" if locked_only else
+                    "FIXED_SWITCH_RECORD"
+                ),
+            })
             if not row.get("is_switch_record") and similar:
                 fixed_styles[day].add(similar)
             continue
@@ -167,6 +186,14 @@ def build_fcs_group_optimize_v2_preview(
         if qty <= 0 or h <= 0 or not similar:
             fixed_ids.add(row["id"])
             fixed_loads[day] += h
+            capacity_audit.append({
+                "date": day.isoformat(), "category": "FIXED_PO",
+                "id": row["id"], "style": row.get("style_text") or "",
+                "similar": similar, "mpo": row.get("mpo_text") or "",
+                "order_id": row.get("order_id") or "",
+                "qty": round(qty, 4), "hours": round(h, 4),
+                "reason": "MISSING_QTY_HOURS_OR_SIMILAR",
+            })
             continue
         material = row.get("standard_arrival_date")
         available = available_dates.get(similar)
@@ -174,12 +201,28 @@ def build_fcs_group_optimize_v2_preview(
         if not material or not available or not crd:
             fixed_ids.add(row["id"])
             fixed_loads[day] += h
+            capacity_audit.append({
+                "date": day.isoformat(), "category": "FIXED_PO",
+                "id": row["id"], "style": row.get("style_text") or "",
+                "similar": similar, "mpo": row.get("mpo_text") or "",
+                "order_id": row.get("order_id") or "",
+                "qty": round(qty, 4), "hours": round(h, 4),
+                "reason": "MISSING_MATERIAL_AVAILABLE_OR_CRD",
+            })
             continue
         release = max(start, material + timedelta(days=pre_lead), available)
         deadline = min(end, crd)
         if release > deadline:
             fixed_ids.add(row["id"])
             fixed_loads[day] += h
+            capacity_audit.append({
+                "date": day.isoformat(), "category": "FIXED_PO",
+                "id": row["id"], "style": row.get("style_text") or "",
+                "similar": similar, "mpo": row.get("mpo_text") or "",
+                "order_id": row.get("order_id") or "",
+                "qty": round(qty, 4), "hours": round(h, 4),
+                "reason": "RELEASE_AFTER_DEADLINE",
+            })
             continue
         demand.append({
             "row": row, "similar": similar, "qty_left": qty, "hours_left": h,
@@ -286,10 +329,18 @@ def build_fcs_group_optimize_v2_preview(
                     available_capacity -= sh
                     transitions += 1
                     total_switch_hours += sh
-                    switch_events.append({
+                    switch_event = {
                         "date": day.isoformat(), "from_style": current_style or "",
                         "to_style": selected_style, "switch_type": "NEW" if is_new else "CO",
                         "hours": round(sh, 4),
+                    }
+                    switch_events.append(switch_event)
+                    capacity_audit.append({
+                        "date": day.isoformat(), "category": "NEW" if is_new else "CO",
+                        "id": "", "style": selected_style, "similar": selected_style,
+                        "mpo": "NEW／CO", "order_id": "",
+                        "qty": 0, "hours": round(sh, 4),
+                        "reason": "GENERATED_SWITCH_EVENT",
                     })
                     current_style = selected_style
                     seen_styles.add(selected_style)
@@ -309,7 +360,7 @@ def build_fcs_group_optimize_v2_preview(
                     piece_hours = piece_qty * item["hours_per_qty"]
                     if piece_qty <= 1e-8 or piece_hours <= 1e-8:
                         continue
-                    batches.append({
+                    batch = {
                         "id": item["row"]["id"], "similar": selected_style,
                         "style": item["row"].get("style_text") or "",
                         "mpo": item["row"].get("mpo_text") or "",
@@ -318,6 +369,15 @@ def build_fcs_group_optimize_v2_preview(
                         "hours": round(piece_hours, 4),
                         "from_date": item["original_date"].isoformat(),
                         "split": piece_qty < float(item["row"].get("qty_int") or 0) - 1e-6,
+                    }
+                    batches.append(batch)
+                    capacity_audit.append({
+                        "date": day.isoformat(), "category": "PRODUCTION",
+                        "id": batch["id"], "style": batch["style"],
+                        "similar": selected_style, "mpo": batch["mpo"],
+                        "order_id": batch["order_id"], "qty": batch["qty"],
+                        "hours": batch["hours"],
+                        "reason": "OPTIMIZED_BATCH",
                     })
                     item["qty_left"] -= piece_qty
                     item["hours_left"] -= piece_hours
@@ -371,6 +431,46 @@ def build_fcs_group_optimize_v2_preview(
                 "allocated_hours": round(allocated["hours"], 4),
             })
 
+    # Reconcile every optimized day against the underlying audit rows.
+    audit_by_day = defaultdict(lambda: {
+        "fixed_hours": 0.0, "new_hours": 0.0, "co_hours": 0.0,
+        "production_hours": 0.0, "row_count": 0,
+    })
+    for entry in capacity_audit:
+        bucket = audit_by_day[entry["date"]]
+        bucket["row_count"] += 1
+        if entry["category"] in {"FIXED_PO", "FIXED_SWITCH"}:
+            bucket["fixed_hours"] += float(entry["hours"] or 0)
+        elif entry["category"] == "NEW":
+            bucket["new_hours"] += float(entry["hours"] or 0)
+        elif entry["category"] == "CO":
+            bucket["co_hours"] += float(entry["hours"] or 0)
+        elif entry["category"] == "PRODUCTION":
+            bucket["production_hours"] += float(entry["hours"] or 0)
+
+    audit_mismatches = []
+    for day_row in daily_rows:
+        bucket = audit_by_day[day_row["date"]]
+        audit_total = (
+            bucket["fixed_hours"] + bucket["new_hours"] +
+            bucket["co_hours"] + bucket["production_hours"]
+        )
+        if abs(audit_total - float(day_row["total_hours"])) > 0.02:
+            audit_mismatches.append({
+                "date": day_row["date"],
+                "reported_total": round(float(day_row["total_hours"]), 4),
+                "audit_total": round(audit_total, 4),
+                "difference": round(audit_total - float(day_row["total_hours"]), 4),
+            })
+        day_row["audit_breakdown"] = {
+            "fixed_hours": round(bucket["fixed_hours"], 4),
+            "new_hours": round(bucket["new_hours"], 4),
+            "co_hours": round(bucket["co_hours"], 4),
+            "production_hours": round(bucket["production_hours"], 4),
+            "audit_total_hours": round(audit_total, 4),
+            "audit_row_count": bucket["row_count"],
+        }
+
     before_over = sum(1 for day, value in original_loads.items() if value > capacity + 1e-6)
     after_over = sum(1 for item in daily_rows if item["over_capacity"])
     before_switch_count = 0
@@ -401,7 +501,18 @@ def build_fcs_group_optimize_v2_preview(
         "batches": batches, "moved_rows": moved_rows,
         "before_over_capacity_days": before_over,
         "after_over_capacity_days": after_over,
-        "warnings": warnings,
+        "capacity_audit": capacity_audit,
+        "capacity_audit_mismatches": audit_mismatches,
+        "capacity_audit_ok": not audit_mismatches,
+        "preview_status": (
+            "BLOCKED_OVER_CAPACITY" if after_over else
+            "BLOCKED_AUDIT_MISMATCH" if audit_mismatches else
+            "READY_FOR_REVIEW"
+        ),
+        "warnings": warnings + [
+            f"{item['date']}：稽核工時與每日合計不一致，差額 {item['difference']:.2f}h。"
+            for item in audit_mismatches
+        ],
         "write_back": False,
-        "note": "V2 統一批次排程：允許 PO 拆分及跨日穿插；以 Similar_text 合併同款需求；NEW／CO 工時直接計入每日產能。此版本使用確定性貪婪策略，尚非全域最佳化；所有未排數量及超產能情況均明確回報，不會寫入資料庫。",
+        "note": "V2 統一批次排程：允許 PO 拆分及跨日穿插；以 Similar_text 合併同款需求；NEW／CO 工時直接計入每日產能。新增逐筆工時稽核及每日合計對帳；只要超產能或稽核不一致，預覽狀態即 BLOCKED，不可作為有效優化結果。此版本仍使用確定性貪婪策略，尚非全域最佳化；不會寫入資料庫。",
     }

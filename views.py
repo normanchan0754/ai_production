@@ -310,3 +310,5 @@ from .line_style_views import (
     line_style_recall_api,
     line_style_replan_api,
 )
+
+from .fcs_daily_optimizer_v2_views import fcs_daily_group_optimize_v2_api

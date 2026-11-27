@@ -159,7 +159,18 @@
           <div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="small text-secondary">固定筆數</div><div class="fw-bold">-</div></div></div>
           <div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="small text-secondary">無法移動</div><div class="fw-bold">-</div></div></div>
         </div>
-        <div class="table-responsive" style="max-height:52vh;overflow:auto;">
+        <div class="fw-semibold small mb-2">每日產能對照（工時 / 剩餘工時 / 使用率）</div>
+        <div class="table-responsive mb-3" style="max-height:30vh;overflow:auto;">
+          <table class="table table-sm table-bordered table-hover align-middle mb-0">
+            <thead class="table-light" style="position:sticky;top:0;z-index:1;">
+              <tr><th rowspan="2">日期</th><th colspan="3" class="text-center">原排程</th><th colspan="3" class="text-center">優化排程</th><th rowspan="2">狀態</th></tr>
+              <tr><th class="text-end">使用工時</th><th class="text-end">剩餘工時</th><th class="text-end">使用率</th><th class="text-end">使用工時</th><th class="text-end">剩餘工時</th><th class="text-end">使用率</th></tr>
+            </thead>
+            <tbody id="fcsOptimizeCapacityRows"><tr><td colspan="8" class="text-center text-secondary">尚未計算</td></tr></tbody>
+          </table>
+        </div>
+        <div class="fw-semibold small mb-2">提前移動的 PO 明細</div>
+        <div class="table-responsive" style="max-height:42vh;overflow:auto;">
           <table class="table table-sm table-bordered table-hover align-middle mb-0">
             <thead class="table-light" style="position:sticky;top:0;z-index:1;">
               <tr><th class="fcs-opt-sort" data-sort="text" data-col="0">STYLE <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="text" data-col="1">BUY <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="text" data-col="2">MPO <span class="sort-indicator"></span></th><th class="text-end fcs-opt-sort" data-sort="number" data-col="3">數量 <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="date" data-col="4">原生產日期 <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="date" data-col="5">優化日期 <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="date" data-col="6">標準到廠期 <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="date" data-col="7">可生產日 <span class="sort-indicator"></span></th><th class="fcs-opt-sort" data-sort="date" data-col="8">CRD <span class="sort-indicator"></span></th></tr>
@@ -699,6 +710,7 @@
 
   const optimizeModalEl=document.getElementById("fcsOptimizeModal");
   const optimizeRowsEl=document.getElementById("fcsOptimizeRows");
+  const optimizeCapacityRowsEl=document.getElementById("fcsOptimizeCapacityRows");
   const optimizeStatusEl=document.getElementById("fcsOptimizeStatus");
   const optimizeRunButton=document.getElementById("fcsOptimizeRunButton");
   const optimizeExportButton=document.getElementById("fcsOptimizeExportButton");
@@ -743,6 +755,10 @@
       "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
     }[char]));
     const headers=["STYLE","BUY","MPO","數量","原生產日期","優化日期","標準到廠期","可生產日","CRD"];
+    const capacityHeaders=["日期","原排使用工時","原排剩餘工時","原排使用率","優化使用工時","優化剩餘工時","優化使用率","狀態"];
+    const capacityRows=[...optimizeCapacityRowsEl.querySelectorAll("tr")].filter(row=>row.cells.length===8);
+    const capacityHtml='<h3>每日產能對照</h3><table border="1"><tr>'+capacityHeaders.map(label=>"<th>"+escapeHtml(label)+"</th>").join("")+"</tr>"+
+      capacityRows.map(row=>"<tr>"+[...row.cells].map(cell=>"<td>"+escapeHtml(cell.textContent.trim())+"</td>").join("")+"</tr>").join("")+"</table><br>';
     const rows=[...optimizeRowsEl.querySelectorAll("tr")].filter(row=>row.cells.length===9);
     const summary=[...document.querySelectorAll("#fcsOptimizeSummary .col-6")].map(card=>({
       label:card.querySelector(".small")?.textContent||"",
@@ -753,8 +769,8 @@
       ? rows.map(row=>"<tr>"+[...row.cells].map(cell=>"<td>"+escapeHtml(cell.textContent.trim())+"</td>").join("")+"</tr>").join("")
       : "<tr><td colspan=\"9\">目前 FILTER 範圍內沒有可提前移動的 PO。</td></tr>";
     const workbook='<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>'+
-      '<h3>FCS DAILY GROUP OPTIMIZE 預覽</h3><table border="1">'+summaryHtml+'</table><br>'+
-      '<table border="1"><tr>'+headers.map(label=>"<th>"+escapeHtml(label)+"</th>").join("")+"</tr>"+
+      '<h3>FCS DAILY GROUP OPTIMIZE 預覽</h3><table border="1">'+summaryHtml+'</table><br>'+capacityHtml+
+      '<h3>提前移動 PO 明細</h3><table border="1"><tr>'+headers.map(label=>"<th>"+escapeHtml(label)+"</th>").join("")+"</tr>"+
       detailHtml+'</table></body></html>';
     const blob=new Blob(["\\uFEFF",workbook],{type:"application/vnd.ms-excel;charset=utf-8;"});
     const url=URL.createObjectURL(blob);
@@ -793,16 +809,33 @@
         ["移動筆數",data.changed_count],
         ["前段空檔工作日",String(data.blank_days_before)+" → "+String(data.blank_days_after)],
         ["上線前置天數",String(data.pre_leadtime_days)+" 日曆天"],
+        ["原排超產能日",data.before_over_capacity_days],
+        ["優化後超產能日",data.after_over_capacity_days],
         ["固定筆數",data.fixed_rows],
         ["無法移動",data.blocked_count]
       ];
       summary.replaceChildren();
       cards.forEach(([label,value])=>{
-        const col=document.createElement("div");col.className="col-6 col-lg-2";
+        const col=document.createElement("div");col.className="col-6 col-lg-3";
         const box=document.createElement("div");box.className="border rounded p-2";
         const caption=document.createElement("div");caption.className="small text-secondary";caption.textContent=label;
         const number=document.createElement("div");number.className="fw-bold";number.textContent=String(value);
         box.append(caption,number);col.appendChild(box);summary.appendChild(col);
+      });
+      optimizeCapacityRowsEl.replaceChildren();
+      (data.daily_capacity||[]).forEach(item=>{
+        const tr=document.createElement("tr");
+        optimizeCell(tr,item.date);
+        optimizeCell(tr,Number(item.before_hours).toFixed(2),"text-end");
+        optimizeCell(tr,Number(item.before_remaining).toFixed(2),"text-end");
+        optimizeCell(tr,Number(item.before_utilization).toFixed(1)+"%","text-end");
+        optimizeCell(tr,Number(item.after_hours).toFixed(2),"text-end");
+        optimizeCell(tr,Number(item.after_remaining).toFixed(2),"text-end");
+        optimizeCell(tr,Number(item.after_utilization).toFixed(1)+"%","text-end");
+        optimizeCell(tr,item.status,item.after_over_capacity?"text-danger fw-bold":(item.before_over_capacity?"text-warning fw-bold":"text-success"));
+        if(item.after_over_capacity)tr.classList.add("table-danger");
+        else if(item.before_over_capacity)tr.classList.add("table-warning");
+        optimizeCapacityRowsEl.appendChild(tr);
       });
       if(!data.changes.length){
         const tr=document.createElement("tr");optimizeCell(tr,"目前 FILTER 範圍內沒有可提前移動的 PO。");
@@ -817,7 +850,7 @@
           optimizeRowsEl.appendChild(tr);
         });
       }
-      optimizeStatusEl.textContent="已完成預覽："+data.total_rows+" 筆資料；可移動 "+data.movable_rows+" 筆。"+data.note;
+      optimizeStatusEl.textContent="已完成預覽："+data.total_rows+" 筆資料；可移動 "+data.movable_rows+" 筆。"+(data.after_over_capacity_days>0?" 注意：優化後仍有 "+data.after_over_capacity_days+" 天超產能，暫不可進入中間停工優化。":" 優化後沒有超產能日期，可進一步檢查中間停工。")+data.note;
       optimizePreviewReady=true;
       optimizeExportButton.disabled=false;
     }catch(error){

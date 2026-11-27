@@ -200,8 +200,16 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         if _workday(current, holidays):
             work_dates.append(current)
         current += timedelta(days=1)
-    before_blank_days = sum(1 for day in work_dates if before_loads.get(day, 0.0) <= 1e-6)
-    after_blank_days = sum(1 for day in work_dates if after_loads.get(day, 0.0) <= 1e-6)
+    def leading_blank_days(day_loads):
+        count = 0
+        for day in work_dates:
+            if day_loads.get(day, 0.0) > 1e-6:
+                break
+            count += 1
+        return count
+
+    before_blank_days = leading_blank_days(before_loads)
+    after_blank_days = leading_blank_days(after_loads)
 
     return {
         "factory": factory,

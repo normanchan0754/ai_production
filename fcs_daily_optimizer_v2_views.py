@@ -70,6 +70,21 @@ def fcs_daily_group_optimize_v2_confirm_api(request):
                 date_from=date_from, date_to=date_to,
                 locked_only=locked_only, aps_file_id=aps_file_id,
             )
+
+            # 最後一道寫入防線：絕不允許零工時或無效的 NEW / CO 記錄進入 FCS DAILY。
+            for event in result.get("switch_events", []):
+                switch_type = str(event.get("switch_type") or "").strip().upper()
+                switch_hours = float(event.get("hours") or 0)
+                if switch_type not in {"NEW", "CO"}:
+                    raise ValidationError(
+                        f"{event.get('date', '')} 的換款類型無效，停止寫入。"
+                    )
+                if switch_hours <= 0 or not event.get("to_style"):
+                    raise ValidationError(
+                        f"{event.get('date', '')} {event.get('to_style', '')} "
+                        "的 NEW / CO 換款工時不大於 0 或款式資料不完整，停止寫入。"
+                    )
+
             if result.get("after_over_capacity_days", 0):
                 raise ValidationError("優化結果仍有超產能日期，停止寫入。")
             if not result.get("capacity_audit_ok", False):

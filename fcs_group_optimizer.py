@@ -51,6 +51,7 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
     if aps is None:
         raise ValidationError("找不到目前工廠對應的 APS FILE，請重新開啟 FCS DAILY。")
     daily_capacity = float(aps.hours_per_day_int or 9)
+    pre_leadtime_days = max(0, int(aps.pre_leadtime_int or 0))
     if daily_capacity <= 0:
         raise ValidationError("APS 每日工時必須大於 0。")
 
@@ -161,9 +162,11 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
             previous_order_date[str(row.get("order_id") or row["id"])] = original_date
             continue
 
-        # 三項日期限制 + FILTER 起日；不得把排程移到原日期之後。
+        # ASP 上線前置規則：標準材料到廠日 + APS 前置日曆天數。
+        # 再同時遵守 FILTER 起日及 LINE_STYLE 可生產日期。
+        material_ready_date = material_date + timedelta(days=pre_leadtime_days)
         earliest = max(
-            value for value in (start, material_date, available_date) if value is not None
+            value for value in (start, material_ready_date, available_date) if value is not None
         )
         latest = min(value for value in (end, original_date, crd_date) if value is not None)
         order_key = str(row.get("order_id") or row["id"])
@@ -252,6 +255,7 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         "date_from": start.isoformat(),
         "date_to": end.isoformat(),
         "daily_capacity_hours": daily_capacity,
+        "pre_leadtime_days": pre_leadtime_days,
         "total_rows": len(rows),
         "movable_rows": len(movable),
         "fixed_rows": len(fixed_ids),
@@ -262,5 +266,5 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         "blank_days_after": after_blank_days,
         "changes": changes,
         "write_back": False,
-        "note": "此版本只預覽日期前移，不會寫入 Fcs_Dialy。",
+        "note": f"APS 上線前置 {pre_leadtime_days} 日曆天（標準到廠日 + 前置天數）；此版本只預覽日期前移，不會寫入 Fcs_Dialy。",
     }

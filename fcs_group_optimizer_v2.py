@@ -239,40 +239,21 @@ def build_fcs_group_optimize_v2_preview(
             "original_date": day,
         })
 
-    # 換款設定必須直接讀取 LINE_STYLE（與 POAPS GROUP OPTIMIZE 一致），
-    # 不可依賴 Fcs_Dialy 舊換款記錄；否則首次優化或舊記錄缺欄時會算成 0 小時。
-    ProductionLineStyle = apps.get_model("ai_production", "ProductionLineStyle")
-    line_switch_rows = list(
-        ProductionLineStyle.objects.filter(
-            fty_text=factory, line_name=group,
-        ).values("Similar_text", "switch_time", "capacity_per_hour")
-    )
-    switch_settings = defaultdict(list)
-    for item in line_switch_rows:
-        key = str(item.get("Similar_text") or "").strip()
+    # Switch settings are read from the matching ASP_CONFIRM switch row where available.
+    switch_settings = {}
+    for row in switch_rows:
+        key = str(row.get("Similar_text") or "").strip()
         if key:
-            switch_settings[key].append(item)
-
-    # 每個待優化 Similar 必須有且只有一筆 LINE_STYLE 設定，時產能必須大於 0。
-    for similar in {item["similar"] for item in demand}:
-        matched = switch_settings.get(similar, [])
-        if len(matched) != 1:
-            reason = "缺少" if not matched else "重複"
-            raise ValidationError(
-                f"GROUP {group} / SIMILAR {similar} 的 LINE_STYLE 換款設定{reason}，"
-                "請先修正設定。"
-            )
-        if float(matched[0].get("capacity_per_hour") or 0) <= 0:
-            raise ValidationError(
-                f"GROUP {group} / SIMILAR {similar} 的 LINE_STYLE 時產能必須大於 0。"
-            )
+            switch_settings[key] = {
+                "switch_time": float(row.get("switch_time") or 0),
+                "capacity_per_hour": float(row.get("capacity_per_hour") or 0),
+            }
 
     def switch_hours(similar, is_new):
-        setting = switch_settings[similar][0]
+        setting = switch_settings.get(similar, {})
         raw = float(setting.get("switch_time") or 0)
         rate = float(setting.get("capacity_per_hour") or 0)
-        if raw <= 0:
-            # LINE_STYLE 明確設定為 0 換款時間：不建立零工時換款記錄。
+        if raw <= 0 or rate <= 0:
             return 0.0
         return (raw if is_new else raw / 4.0) / rate
 
@@ -392,22 +373,19 @@ def build_fcs_group_optimize_v2_preview(
                     available_capacity -= sh
                     transitions += 1
                     total_switch_hours += sh
-                    # 只有實際需要正數工時的換款才建立 NEW / CO 記錄。
-                    # switch_time=0 時仍切換款式狀態，但不可寫入 hours_used=0 的記錄。
-                    if sh > 1e-7:
-                        switch_event = {
-                            "date": day.isoformat(), "from_style": current_style or "",
-                            "to_style": selected_style, "switch_type": "NEW" if is_new else "CO",
-                            "hours": round(sh, 4),
-                        }
-                        switch_events.append(switch_event)
-                        capacity_audit.append({
-                            "date": day.isoformat(), "category": "NEW" if is_new else "CO",
-                            "id": "", "style": selected_style, "similar": selected_style,
-                            "mpo": "NEW／CO", "order_id": "",
-                            "qty": 0, "hours": round(sh, 4),
-                            "reason": "GENERATED_SWITCH_EVENT",
-                        })
+                    switch_event = {
+                        "date": day.isoformat(), "from_style": current_style or "",
+                        "to_style": selected_style, "switch_type": "NEW" if is_new else "CO",
+                        "hours": round(sh, 4),
+                    }
+                    switch_events.append(switch_event)
+                    capacity_audit.append({
+                        "date": day.isoformat(), "category": "NEW" if is_new else "CO",
+                        "id": "", "style": selected_style, "similar": selected_style,
+                        "mpo": "NEW／CO", "order_id": "",
+                        "qty": 0, "hours": round(sh, 4),
+                        "reason": "GENERATED_SWITCH_EVENT",
+                    })
                     current_style = selected_style
                     seen_styles.add(selected_style)
 

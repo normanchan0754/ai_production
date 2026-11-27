@@ -239,23 +239,48 @@ def build_fcs_group_optimize_v2_preview(
             "original_date": day,
         })
 
-    # Switch settings are read from the matching ASP_CONFIRM switch row where available.
-    switch_settings = {}
-    for row in switch_rows:
-        key = str(row.get("Similar_text") or "").strip()
+    # NEW / CO 換款設定一律讀取 ProductionLineStyle 正式設定表，
+    # 不依賴 FCS DAILY 內是否已有舊換款記錄。
+    ProductionLineStyle = apps.get_model("ai_production", "ProductionLineStyle")
+    switch_settings = defaultdict(list)
+    for setting in ProductionLineStyle.objects.filter(
+        fty_text=factory, line_name=group
+    ).values("id", "Similar_text", "switch_time", "capacity_per_hour"):
+        key = str(setting.get("Similar_text") or "").strip()
         if key:
-            switch_settings[key] = {
-                "switch_time": float(row.get("switch_time") or 0),
-                "capacity_per_hour": float(row.get("capacity_per_hour") or 0),
-            }
+            switch_settings[key].append({
+                "id": setting["id"],
+                "switch_time": float(setting.get("switch_time") or 0),
+                "capacity_per_hour": float(setting.get("capacity_per_hour") or 0),
+            })
 
     def switch_hours(similar, is_new):
-        setting = switch_settings.get(similar, {})
-        raw = float(setting.get("switch_time") or 0)
-        rate = float(setting.get("capacity_per_hour") or 0)
+        settings = switch_settings.get(str(similar or "").strip(), [])
+        if not settings:
+            raise ValidationError(
+                f"{group} 款式 {similar} 在 ProductionLineStyle 找不到換款設定，"
+                "請先維護正式設定，不可使用 0 小時換款。"
+            )
+        if len(settings) != 1:
+            ids = "、".join(str(item["id"]) for item in settings)
+            raise ValidationError(
+                f"{group} 款式 {similar} 有多筆 ProductionLineStyle 設定（ID：{ids}），"
+                "請先整理成唯一設定。"
+            )
+        setting = settings[0]
+        raw = float(setting["switch_time"])
+        rate = float(setting["capacity_per_hour"])
         if raw <= 0 or rate <= 0:
-            return 0.0
-        return (raw if is_new else raw / 4.0) / rate
+            raise ValidationError(
+                f"{group} 款式 {similar} 的換款設定無效"
+                f"（switch_time={raw:g}, capacity_per_hour={rate:g}）。"
+            )
+        hours = (raw if is_new else raw / 4.0) / rate
+        if hours <= 0:
+            raise ValidationError(
+                f"{group} 款式 {similar} 計算出的換款工時不大於 0，停止優化。"
+            )
+        return hours
 
     # Daily batch sequence: one Similar_text per day. Split PO demand as capacity permits.
     days = []

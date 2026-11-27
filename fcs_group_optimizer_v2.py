@@ -153,8 +153,15 @@ def build_fcs_group_optimize_v2_preview(
         )
         if row.get("is_switch_record"):
             switch_rows.append(row)
-            # Existing switch records are rebuilt by V2 unless individually locked.
-            fixed = bool(row.get("locked_bool")) or bool(style_locks.get(similar, False))
+
+            # NEW / CO 也必須遵守目前 STYLE FILTER。
+            # LOCK、STYLE LOCK、FILTER 範圍外的換款記錄全部保留。
+            fixed = (
+                bool(row.get("locked_bool"))
+                or bool(style_locks.get(similar, False))
+                or not matches_style(row)
+                or (locked_only and not bool(row.get("locked_bool")))
+            )
         if fixed:
             fixed_ids.add(row["id"])
             fixed_loads[day] += h

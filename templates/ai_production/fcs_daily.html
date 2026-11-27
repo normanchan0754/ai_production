@@ -142,9 +142,29 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
-        <div class="small text-secondary mb-1">目前 FILTER 對應的 GROUP</div>
-        <div class="fs-5 fw-bold" id="fcsOptimizeGroup">-</div>
-        <div class="small text-secondary mt-3">目前只開啟優化討論窗口，尚未執行或修改任何排程。</div>
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <div>
+            <div class="small text-secondary mb-1">目前 FILTER 對應的 GROUP</div>
+            <div class="fs-5 fw-bold" id="fcsOptimizeGroup">-</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="fcsOptimizeRunButton">計算減少空檔</button>
+        </div>
+        <div class="small text-secondary mb-2" id="fcsOptimizeStatus">按「計算減少空檔」產生預覽；不會修改正式排程。</div>
+        <div class="row g-2 mb-3" id="fcsOptimizeSummary">
+          <div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="small text-secondary">移動筆數</div><div class="fw-bold">-</div></div></div>
+          <div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="small text-secondary">空檔工作日</div><div class="fw-bold">-</div></div></div>
+          <div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="small text-secondary">固定筆數</div><div class="fw-bold">-</div></div></div>
+          <div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="small text-secondary">無法移動</div><div class="fw-bold">-</div></div></div>
+        </div>
+        <div class="table-responsive" style="max-height:52vh;overflow:auto;">
+          <table class="table table-sm table-bordered table-hover align-middle mb-0">
+            <thead class="table-light" style="position:sticky;top:0;z-index:1;">
+              <tr><th>STYLE</th><th>BUY</th><th>MPO</th><th class="text-end">數量</th><th>原生產日期</th><th>優化日期</th><th>標準到廠期</th><th>可生產日</th><th>CRD</th></tr>
+            </thead>
+            <tbody id="fcsOptimizeRows"><tr><td colspan="9" class="text-center text-secondary">尚未計算</td></tr></tbody>
+          </table>
+        </div>
+        <div class="small text-secondary mt-2">規則：不得早於標準到廠期及 LINE STYLE 可生產日；不得晚於 CRD；星期日及假日不排產；LOCK / LINE_STYLE LOCK 不移動。此版本只預覽，不寫入 Fcs_Dialy。</div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">關閉</button>
@@ -670,6 +690,69 @@
     URL.revokeObjectURL(url);
   });
 
+  const optimizeModalEl=document.getElementById("fcsOptimizeModal");
+  const optimizeRowsEl=document.getElementById("fcsOptimizeRows");
+  const optimizeStatusEl=document.getElementById("fcsOptimizeStatus");
+  const optimizeRunButton=document.getElementById("fcsOptimizeRunButton");
+  function optimizeCell(tr,value,className){
+    const td=document.createElement("td");td.textContent=value===null||value===undefined?"":String(value);
+    if(className)td.className=className;tr.appendChild(td);return td;
+  }
+  async function runGroupOptimize(){
+    optimizeRunButton.disabled=true;
+    optimizeStatusEl.textContent="正在依目前 FILTER 計算完整資料範圍…";
+    optimizeRowsEl.replaceChildren();
+    const params=new URLSearchParams({
+      fty_text:factoryText,
+      group_text:document.getElementById("fcsOptimizeGroup").textContent.trim(),
+      style_text:document.getElementById("filterStyle").value.trim(),
+      date_from:dateFromEl.value,
+      date_to:dateToEl.value,
+      locked_only:lockedOnly.checked?"1":"0",
+      aps_file_id:factoryEl.dataset.apsFileId||""
+    });
+    try{
+      const response=await fetch("{% url 'ai_production:fcs_daily_group_optimize_api' %}?"+params.toString());
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw new Error(data.error||"計算失敗");
+      const summary=document.getElementById("fcsOptimizeSummary");
+      const cards=[
+        ["移動筆數",data.changed_count],
+        ["空檔工作日",String(data.blank_days_before)+" → "+String(data.blank_days_after)],
+        ["固定筆數",data.fixed_rows],
+        ["無法移動",data.blocked_count]
+      ];
+      summary.replaceChildren();
+      cards.forEach(([label,value])=>{
+        const col=document.createElement("div");col.className="col-6 col-lg-3";
+        const box=document.createElement("div");box.className="border rounded p-2";
+        const caption=document.createElement("div");caption.className="small text-secondary";caption.textContent=label;
+        const number=document.createElement("div");number.className="fw-bold";number.textContent=String(value);
+        box.append(caption,number);col.appendChild(box);summary.appendChild(col);
+      });
+      if(!data.changes.length){
+        const tr=document.createElement("tr");optimizeCell(tr,"目前 FILTER 範圍內沒有可提前移動的 PO。");
+        tr.firstChild.colSpan=9;tr.firstChild.className="text-center text-secondary";optimizeRowsEl.appendChild(tr);
+      }else{
+        data.changes.forEach(item=>{
+          const tr=document.createElement("tr");
+          optimizeCell(tr,item.style);optimizeCell(tr,item.buy);optimizeCell(tr,item.mpo);
+          optimizeCell(tr,integerDisplay(item.qty),"text-end");
+          optimizeCell(tr,item.from_date);optimizeCell(tr,item.to_date);
+          optimizeCell(tr,item.material_date);optimizeCell(tr,item.available_date);optimizeCell(tr,item.crd_date);
+          optimizeRowsEl.appendChild(tr);
+        });
+      }
+      optimizeStatusEl.textContent="已完成預覽："+data.total_rows+" 筆資料；可移動 "+data.movable_rows+" 筆。"+data.note;
+    }catch(error){
+      optimizeStatusEl.textContent="預覽失敗："+error.message;
+      const tr=document.createElement("tr");optimizeCell(tr,error.message);
+      tr.firstChild.colSpan=9;tr.firstChild.className="text-center text-danger";optimizeRowsEl.replaceChildren(tr);
+    }finally{
+      optimizeRunButton.disabled=false;
+    }
+  }
+  optimizeRunButton.addEventListener("click",runGroupOptimize);
   document.getElementById("fcsOptimizeButton").addEventListener("click",()=>{
     const groups=[...new Set(filteredGroups.map(value=>String(value||"").trim()).filter(Boolean))];
     if(groups.length!==1){
@@ -679,6 +762,8 @@
       return;
     }
     document.getElementById("fcsOptimizeGroup").textContent=groups[0];
+    optimizeStatusEl.textContent="按「計算減少空檔」產生預覽；不會修改正式排程。";
+    optimizeRowsEl.innerHTML='<tr><td colspan="9" class="text-center text-secondary">尚未計算</td></tr>';
     const modalEl=document.getElementById("fcsOptimizeModal");
     if(window.bootstrap)window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
     else window.alert("目前 GROUP："+groups[0]);

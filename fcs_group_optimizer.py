@@ -278,21 +278,33 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
     # ------------------------------------------------------------
 
     # ------------------------------------------------------------
-    # 第二階段：按 Similar_text 集中同款 PO。
-    # 為保留第一階段結果，只重排第一階段完全未移動的整筆 PO；
-    # 已拆分／已提前的 PO、LOCK、LINE_STYLE LOCK 及 NEW／CO 不在此階段重排。
+    # 第二階段：以整個可調度範圍重新集中同款 PO。
+    # 先撤銷第一階段的暫存移動，回到原始 PO 分布，再統一按 Similar_text 排序；
+    # 這樣第一階段已移動／拆分的 PO 也能參與同款集中。LOCK、LINE_STYLE LOCK、
+    # NEW／CO 及 FILTER 範圍外資料仍固定不動。
     # ------------------------------------------------------------
     stage2_moved_count = 0
     stage2_moved_hours = 0.0
     stage2_moved_qty = 0.0
     stage2_warnings = []
-    stage1_changed_ids = {item["id"] for item in changes}
+
+    for item in changes:
+        moved_day = date.fromisoformat(item["to_date"])
+        original_day = date.fromisoformat(item["from_date"])
+        moved_hours = float(item.get("hours") or 0)
+        loads[moved_day] = max(0.0, loads.get(moved_day, 0.0) - moved_hours)
+        loads[original_day] = loads.get(original_day, 0.0) + moved_hours
+    changes = []
+    changed_ids.clear()
+    moved_qty_total = 0.0
+    moved_hours_total = 0.0
+    blocked = 0
+
     stage2_groups = {}
-    for source in movable:
-        row, row_hours = source
+    for row, row_hours in movable:
         similar_key = str(row.get("Similar_text") or "").strip()
-        if (not similar_key or row["id"] in stage1_changed_ids
-                or row_hours <= 1e-6 or float(row.get("qty_int") or 0) <= 0):
+        if (not similar_key or row_hours <= 1e-6
+                or float(row.get("qty_int") or 0) <= 0):
             continue
         stage2_groups.setdefault(similar_key, []).append((row, row_hours))
 
@@ -735,5 +747,5 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         "switch_summary_after": switch_summary_after,
         "switch_removed_count": sum(1 for item in switch_changes if item["action"] == "REMOVE_REDUNDANT"),
         "write_back": False,
-        "note": f"APS 上線前置 {pre_leadtime_days} 日曆天（標準到廠日 + 前置天數）；第一階段先按數量與工時比例拆分未鎖定 PO 填補較早工作日；第二階段再將第一階段未移動的整筆 PO 按 Similar_text 集中排產，允許延後但遵守材料期、可生產日、CRD、每日產能及 LOCK；最後按歷史目前款式及歷史款式集合核對 NEW／CO。只預覽，不會寫入 Fcs_Dialy。",
+        "note": f"APS 上線前置 {pre_leadtime_days} 日曆天（標準到廠日 + 前置天數）；第二階段會先撤銷第一階段暫存移動，再將整個可調度範圍的未鎖定 PO 按 Similar_text 集中排產，允許提前或延後但遵守材料期、可生產日、CRD、每日產能及 LOCK；最後按歷史目前款式及歷史款式集合核對 NEW／CO。只預覽，不會寫入 Fcs_Dialy。",
     }

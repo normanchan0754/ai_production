@@ -818,7 +818,12 @@
         ["固定筆數",data.fixed_rows],
         ["無法移動",data.blocked_count],
         ["NEW／CO 移至最早生產日",data.switch_moved_count||0],
-        ["移除多餘 NEW／CO",data.switch_removed_count||0]
+        ["移除多餘 NEW／CO",data.switch_removed_count||0],
+        ["第二階段同款集中移動",data.stage2_grouped_count||0],
+        ["換款次數（原 → 優化）",String(data.switch_summary_before?.count||0)+" → "+String(data.switch_summary_after?.count||0)],
+        ["NEW 次數（原 → 優化）",String(data.switch_summary_before?.new_count||0)+" → "+String(data.switch_summary_after?.new_count||0)],
+        ["CO 次數（原 → 優化）",String(data.switch_summary_before?.co_count||0)+" → "+String(data.switch_summary_after?.co_count||0)],
+        ["估算換款工時（原 → 優化）",Number(data.switch_summary_before?.estimated_hours||0).toFixed(2)+" → "+Number(data.switch_summary_after?.estimated_hours||0).toFixed(2)]
       ];
       summary.replaceChildren();
       cards.forEach(([label,value])=>{
@@ -866,8 +871,8 @@
         optimizeCell(tr,"");optimizeCell(tr,"");optimizeCell(tr,"");
         optimizeRowsEl.appendChild(tr);
       });
-      const switchWarnings=data.switch_warnings||[];
-      optimizeStatusEl.textContent="每日產能填補及 NEW／CO 預覽完成："+data.total_rows+" 筆資料；移動 "+data.changed_count+" 筆 PO，拆分 "+data.moved_piece_count+" 段；NEW／CO 移動 "+(data.switch_moved_count||0)+" 筆，移除 "+(data.switch_removed_count||0)+" 筆。"+(data.after_over_capacity_days>0?" 注意：優化後仍有 "+data.after_over_capacity_days+" 天超產能，請先檢查。":" 優化後沒有超產能日期。")+(switchWarnings.length?" NEW／CO 注意："+switchWarnings.join("；"):"")+data.note;
+      const switchWarnings=[...(data.switch_warnings||[]),...(data.stage2_warnings||[])];
+      optimizeStatusEl.textContent="同款集中及 NEW／CO 預覽完成："+data.total_rows+" 筆資料；第二階段集中移動 "+(data.stage2_grouped_count||0)+" 筆 PO；換款次數 "+(data.switch_summary_before?.count||0)+" → "+(data.switch_summary_after?.count||0)+"；估算換款工時 "+Number(data.switch_summary_before?.estimated_hours||0).toFixed(2)+"h → "+Number(data.switch_summary_after?.estimated_hours||0).toFixed(2)+"h。另移動 "+data.changed_count+" 筆 PO（拆分 "+data.moved_piece_count+" 段），NEW／CO 移動 "+(data.switch_moved_count||0)+" 筆、移除 "+(data.switch_removed_count||0)+" 筆。"+(data.after_over_capacity_days>0?" 注意：優化後仍有 "+data.after_over_capacity_days+" 天超產能，請先檢查。":" 優化後沒有超產能日期。")+(switchWarnings.length?" 注意："+switchWarnings.join("；"):"")+data.note;
       optimizePreviewReady=true;
       optimizeExportButton.disabled=false;
     }catch(error){

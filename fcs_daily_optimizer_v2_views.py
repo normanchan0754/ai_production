@@ -128,16 +128,39 @@ def fcs_daily_group_optimize_v2_confirm_api(request):
                         f"PO 記錄 {row_id} 的拆分數量未能與原數量核對，停止寫入。"
                     )
 
+            # =====================================================
+            # 先清除當前 GROUP + 日期 + STYLE FILTER 範圍內的舊排程
+            # 只刪除可重建 PO 及未鎖定的 NEW / CO 記錄
+            # =====================================================
+
             delete_ids = set(movable_ids)
-            movable_similars = {
-                str(source_by_id[row_id].Similar_text or "").strip()
-                for row_id in movable_ids
-            }
-            # Rebuild only unlocked switch rows belonging to styles actually being optimized.
+
+            def matches_current_style_filter(row):
+                return (
+                    not style
+                    or style.casefold() in str(row.style_text or "").casefold()
+                )
+
             for row in source_rows:
-                if (row.is_switch_record and row.pk not in fixed_ids
-                        and str(row.Similar_text or "").strip() in movable_similars):
+                # NEW / CO：只刪除目前 STYLE FILTER 範圍內、
+                # 且未被 LOCK / STYLE LOCK 保護的換款記錄。
+                if (
+                    row.is_switch_record
+                    and row.pk not in fixed_ids
+                    and matches_current_style_filter(row)
+                ):
                     delete_ids.add(row.pk)
+
+            # 安全檢查：所有待刪除記錄必須屬於本次鎖定的來源範圍。
+            source_ids = {row.pk for row in source_rows}
+            if not delete_ids.issubset(source_ids):
+                raise ValidationError("刪除範圍檢查失敗，停止寫入。")
+
+            # LOCK / STYLE LOCK 不可被刪除。
+            if delete_ids.intersection(protected_ids):
+                raise ValidationError(
+                    "刪除範圍包含 LOCK 或 STYLE LOCK 記錄，停止寫入。"
+                )
 
             # Sequence new records after every retained row on the same date.
             next_sequence = {}

@@ -334,6 +334,8 @@ def build_fcs_group_optimize_v2_preview(
             accumulated = 0.0
             for check_day in days[days.index(day):]:
                 locked_styles = fixed_styles.get(check_day, set())
+                if len(locked_styles) > 1:
+                    break
                 if locked_styles and target_style not in locked_styles:
                     break
                 free_hours = max(0.0, capacity - fixed_loads.get(check_day, 0.0))
@@ -413,7 +415,7 @@ def build_fcs_group_optimize_v2_preview(
                 f"{similar}（{hours:.2f}h）" for similar, hours in blocked_by_switch
             )
             warnings.append(
-                f"{day.isoformat()}：候選款式換款工時超過當日可用產能，無可行款式可排：{blocked_text}。"
+                f"{day.isoformat()}：候選款式在連續可用工作日內無法完成換款並保留生產工時，無可行款式可排：{blocked_text}。"
             )
         production_hours = 0.0
         day_switch_hours = 0.0
@@ -548,7 +550,7 @@ def build_fcs_group_optimize_v2_preview(
                              if similar == item["similar"]), None
                         )
                         reason = (
-                            f"換款工時 {blocked:.2f}h 超過當日可用產能"
+                            f"換款工時 {blocked:.2f}h 無法在連續可用工作日內完成"
                             if blocked is not None else
                             "日期條件符合，但當日優化器選擇其他款式／單款日規則"
                         )
@@ -726,5 +728,5 @@ def build_fcs_group_optimize_v2_preview(
             for item in audit_mismatches
         ],
         "write_back": False,
-        "note": "V2 idle/changeover improvement：維持每日單一 Similar_text 生產批次；優先延續現有款式、其次 CO，再按 CRD 與同款可排工時選擇；若首選換款工時超出當日剩餘產能，改選其他可行款式，避免不必要空檔。材料日期、APS 上線前置天數、可生產日期、CRD、每日產能及 LOCK 規則不變；仍為確定性貪婪策略，非全域最佳化；不會寫入資料庫。",
+        "note": "V2 idle/changeover improvement：維持每日單一 Similar_text 生產批次；優先延續現有款式、其次 CO，再按 CRD 與同款可排工時選擇；若首選換款工時超出當日剩餘產能，改選其他可行款式，避免不必要空檔。材料日期、APS 上線前置天數、可生產日期、CRD、每日產能及 LOCK 規則不變；NEW／CO 換款可跨連續工作日分段累計，換款完成前不安排目標款生產；仍為確定性貪婪策略，非全域最佳化；不會寫入資料庫。",
     }

@@ -846,8 +846,8 @@
       });
       (data.switch_events||[]).forEach(item=>{
         const tr=document.createElement("tr");tr.classList.add("table-info");
-        optimizeCell(tr,item.similar||"");optimizeCell(tr,"NEW／CO");optimizeCell(tr,item.action||item.type||"換款");
-        optimizeCell(tr,"0","text-end");optimizeCell(tr,"");optimizeCell(tr,item.date);
+        optimizeCell(tr,item.to_style||"");optimizeCell(tr,"NEW／CO");optimizeCell(tr,item.switch_type||"換款");
+        optimizeCell(tr,"0","text-end");optimizeCell(tr,item.from_style||"");optimizeCell(tr,item.date);
         optimizeCell(tr,Number(item.hours||0).toFixed(2),"text-end");optimizeCell(tr,"");optimizeCell(tr,"");
         optimizeRowsEl.appendChild(tr);
       });

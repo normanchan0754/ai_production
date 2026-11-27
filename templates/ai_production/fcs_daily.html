@@ -178,7 +178,7 @@
             <tbody id="fcsOptimizeRows"><tr><td colspan="9" class="text-center text-secondary">尚未計算</td></tr></tbody>
           </table>
         </div>
-        <div class="small text-secondary mt-2">規則：不得早於標準到廠期及 LINE STYLE 可生產日；不得晚於 CRD；星期日及假日不排產；LOCK / LINE_STYLE LOCK 不移動。此版本只預覽，不寫入 Fcs_Dialy。</div>
+        <div class="small text-secondary mt-2">規則：未鎖定 PO 可按數量與工時比例拆分，以填補較早工作日剩餘產能；不得早於標準到廠期 + APS 上線前置天數及 LINE STYLE 可生產日；不得晚於 CRD；星期日及假日不排產；LOCK / LINE_STYLE LOCK 不移動。此版本只預覽，不寫入 Fcs_Dialy。</div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">關閉</button>
@@ -806,7 +806,11 @@
       if(!response.ok||!data.ok)throw new Error(data.error||"計算失敗");
       const summary=document.getElementById("fcsOptimizeSummary");
       const cards=[
-        ["移動筆數",data.changed_count],
+        ["移動 PO 筆數",data.changed_count],
+        ["拆分移動段數",data.moved_piece_count],
+        ["移動數量",Number(data.moved_qty||0).toLocaleString(undefined,{maximumFractionDigits:2})],
+        ["移動工時",Number(data.moved_hours||0).toFixed(2)],
+        ["每日滿載天數",data.after_full_days],
         ["前段空檔工作日",String(data.blank_days_before)+" → "+String(data.blank_days_after)],
         ["上線前置天數",String(data.pre_leadtime_days)+" 日曆天"],
         ["原排超產能日",data.before_over_capacity_days],
@@ -850,7 +854,7 @@
           optimizeRowsEl.appendChild(tr);
         });
       }
-      optimizeStatusEl.textContent="已完成預覽："+data.total_rows+" 筆資料；可移動 "+data.movable_rows+" 筆。"+(data.after_over_capacity_days>0?" 注意：優化後仍有 "+data.after_over_capacity_days+" 天超產能，暫不可進入中間停工優化。":" 優化後沒有超產能日期；下一階段可開始改善中間停工。")+data.note;
+      optimizeStatusEl.textContent="每日產能填補預覽完成："+data.total_rows+" 筆資料；移動 "+data.changed_count+" 筆 PO，拆分 "+data.moved_piece_count+" 段，移動 "+Number(data.moved_hours||0).toFixed(2)+" 小時。"+(data.after_over_capacity_days>0?" 注意：優化後仍有 "+data.after_over_capacity_days+" 天超產能，請先檢查。":" 優化後沒有超產能日期。此階段只改善每日使用率，尚未進入中間停工優化。")+data.note;
       optimizePreviewReady=true;
       optimizeExportButton.disabled=false;
     }catch(error){

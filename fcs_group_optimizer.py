@@ -140,7 +140,6 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
 
         if hours <= 0:
             blocked += 1
-            loads[original_date] = loads.get(original_date, 0.0)
             previous_order_date[order_key] = original_date
             continue
 
@@ -157,6 +156,7 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         if assigned is None:
             assigned = original_date
             blocked += 1
+            loads[assigned] = loads.get(assigned, 0.0) + hours
         else:
             loads[assigned] = loads.get(assigned, 0.0) + hours
             if assigned != original_date:

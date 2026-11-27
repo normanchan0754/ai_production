@@ -129,6 +129,10 @@ def fcs_daily_rows_api(request):
                 current_date += timedelta(days=1)
             item["available_hours"] = sewing_workers * daily_hours * workdays
             item["remaining_hours"] = item["available_hours"] - item["planned_hours"]
+            item["utilization"] = (
+                item["planned_hours"] / item["available_hours"] * 100
+                if item["available_hours"] else 0
+            )
     else:
         for item in monthly.values():
             item["available_hours"] = 0

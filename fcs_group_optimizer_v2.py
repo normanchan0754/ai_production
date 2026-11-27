@@ -227,6 +227,8 @@ def build_fcs_group_optimize_v2_preview(
         demand.append({
             "row": row, "similar": similar, "qty_left": qty, "hours_left": h,
             "hours_per_qty": h / qty, "release": release, "deadline": deadline,
+            "material_release": max(start, material + timedelta(days=pre_lead)),
+            "material_date": material, "available_date": available,
             "original_date": day,
         })
 
@@ -263,6 +265,7 @@ def build_fcs_group_optimize_v2_preview(
     daily_rows = []
     transitions = 0
     total_switch_hours = 0.0
+    idle_gap_audit = []
     for day in days:
         occupied = fixed_loads.get(day, 0.0)
         if occupied > capacity + 1e-6:
@@ -431,6 +434,48 @@ def build_fcs_group_optimize_v2_preview(
             "similar": selected_style if production_hours else "",
         })
 
+        # Audit fully idle workdays against the PO backlog as it existed on that date.
+        if total <= 1e-6:
+            active = [item for item in remaining if item["qty_left"] > 1e-5]
+            if not active:
+                idle_gap_audit.append({
+                    "date": day.isoformat(), "style": "", "similar": "", "mpo": "",
+                    "qty_remaining": 0, "material_date": "", "material_release": "",
+                    "available_date": "", "deadline": "",
+                    "reason": "當日沒有尚未完成的可移動 PO",
+                })
+            else:
+                for item in active:
+                    if day < item["material_release"]:
+                        reason = "材料到廠期 + APS 上線前置天數未滿"
+                    elif day < item["available_date"]:
+                        reason = "LINE STYLE 尚未到可生產日期"
+                    elif day > item["deadline"]:
+                        reason = "已超過 CRD"
+                    else:
+                        blocked = next(
+                            (hours for similar, hours in blocked_by_switch
+                             if similar == item["similar"]), None
+                        )
+                        reason = (
+                            f"換款工時 {blocked:.2f}h 超過當日可用產能"
+                            if blocked is not None else
+                            "日期條件符合，但當日優化器選擇其他款式／單款日規則"
+                        )
+                    idle_gap_audit.append({
+                        "date": day.isoformat(),
+                        "style": item["row"].get("style_text") or "",
+                        "similar": item["similar"],
+                        "mpo": item["row"].get("mpo_text") or "",
+                        "qty_remaining": round(item["qty_left"], 4),
+                        "material_date": item["material_date"].isoformat()
+                            if item["material_date"] else "",
+                        "material_release": item["material_release"].isoformat(),
+                        "available_date": item["available_date"].isoformat(),
+                        "deadline": item["deadline"].isoformat(),
+                        "reason": reason,
+                    })
+
     unallocated = []
     for item in remaining:
         if item["hours_left"] > 1e-5:
@@ -571,6 +616,7 @@ def build_fcs_group_optimize_v2_preview(
         "switch_hours": round(total_switch_hours, 2),
         "switch_events": switch_events,
         "daily_capacity": daily_rows,
+        "idle_gap_audit": idle_gap_audit,
         "batches": batches, "moved_rows": moved_rows,
         "before_over_capacity_days": before_over,
         "after_over_capacity_days": after_over,

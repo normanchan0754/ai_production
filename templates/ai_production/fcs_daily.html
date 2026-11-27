@@ -854,7 +854,7 @@
       }else{
         data.changes.forEach(item=>{
           const tr=document.createElement("tr");
-          optimizeCell(tr,item.style);optimizeCell(tr,item.buy);optimizeCell(tr,item.mpo);
+          optimizeCell(tr,item.style+(item.reason==="STAGE2_STYLE_GROUP"?"（第二階段同款集中）":""));optimizeCell(tr,item.buy);optimizeCell(tr,item.mpo);
           optimizeCell(tr,integerDisplay(item.qty),"text-end");
           optimizeCell(tr,item.from_date);optimizeCell(tr,item.to_date);
           optimizeCell(tr,item.material_date);optimizeCell(tr,item.available_date);optimizeCell(tr,item.crd_date);

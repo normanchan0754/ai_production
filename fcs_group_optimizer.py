@@ -142,6 +142,8 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
             movable.append((row, hours))
 
     # 先依原始日期及 APS sequence 排序，保留同一 PO 的日排順序。
+    before_loads = dict(loads)
+
     movable.sort(key=lambda pair: (
         pair[0]["prod_date"], int(pair[0].get("sequence") or 0), int(pair[0]["id"])
     ))
@@ -249,6 +251,32 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
     before_blank_days = leading_blank_days(before_occupied)
     after_blank_days = leading_blank_days(after_occupied)
 
+    # 每日工時對照：原排程使用 before_loads；優化後使用最終 loads。
+    capacity_dates = set(work_dates)
+    capacity_dates.update(day for day, hours in before_loads.items() if hours > 1e-6)
+    capacity_dates.update(day for day, hours in loads.items() if hours > 1e-6)
+    daily_capacity_rows = []
+    for day in sorted(capacity_dates):
+        before_hours = round(before_loads.get(day, 0.0), 2)
+        after_hours = round(loads.get(day, 0.0), 2)
+        before_over = before_hours > daily_capacity + 1e-6
+        after_over = after_hours > daily_capacity + 1e-6
+        daily_capacity_rows.append({
+            "date": day.isoformat(),
+            "before_hours": before_hours,
+            "before_remaining": round(daily_capacity - before_hours, 2),
+            "before_utilization": round(before_hours / daily_capacity * 100, 1),
+            "after_hours": after_hours,
+            "after_remaining": round(daily_capacity - after_hours, 2),
+            "after_utilization": round(after_hours / daily_capacity * 100, 1),
+            "before_over_capacity": before_over,
+            "after_over_capacity": after_over,
+            "status": ("優化後超產能" if after_over else
+                       "原排程超產能" if before_over else "正常"),
+        })
+    before_over_capacity_days = sum(1 for item in daily_capacity_rows if item["before_over_capacity"])
+    after_over_capacity_days = sum(1 for item in daily_capacity_rows if item["after_over_capacity"])
+
     return {
         "factory": factory,
         "group": group,
@@ -264,6 +292,9 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
         "blocked_count": blocked,
         "blank_days_before": before_blank_days,
         "blank_days_after": after_blank_days,
+        "before_over_capacity_days": before_over_capacity_days,
+        "after_over_capacity_days": after_over_capacity_days,
+        "daily_capacity": daily_capacity_rows,
         "changes": changes,
         "write_back": False,
         "note": f"APS 上線前置 {pre_leadtime_days} 日曆天（標準到廠日 + 前置天數）；此版本只預覽日期前移，不會寫入 Fcs_Dialy。",

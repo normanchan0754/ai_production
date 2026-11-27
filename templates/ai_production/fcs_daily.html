@@ -124,7 +124,7 @@
     <table class="table table-sm table-hover align-middle mb-0">
       <thead><tr>
         <th>GROUP</th><th>STYLE</th><th>SIMILAR</th><th>BUY</th><th>MPO</th><th>CRD</th>
-        <th>生產日期</th><th>標準到廠期</th><th class="text-end">每日排產數量</th><th class="text-end">目標數</th>
+        <th>標準到廠期</th><th>可生產日</th><th>生產日期</th><th>CRD</th><th class="text-end">每日排產數量</th><th class="text-end">目標數</th>
         <th>STYLE LOCK</th><th class="text-center">LOCK</th><th>鎖定時間</th><th>操作人</th>
       </tr></thead>
       <tbody id="fcsRows"><tr><td colspan="14" class="text-center text-secondary py-4">請按「查詢 / 重新載入」</td></tr></tbody>
@@ -481,9 +481,11 @@
       const tr=document.createElement("tr");
       if(item.locked_bool)tr.classList.add("table-warning");
       cell(tr,item.group_text);cell(tr,item.style_text);cell(tr,item.Similar_text);
-      cell(tr,item.buy_text);cell(tr,item.mpo_text);cell(tr,item.pocrd_date);
-      cell(tr,item.prod_date);
+      cell(tr,item.buy_text);cell(tr,item.mpo_text);
       cell(tr,item.material_date||"");
+      cell(tr,item.available_date||"");
+      cell(tr,item.prod_date);
+      cell(tr,item.pocrd_date);
       cell(tr,integerDisplay(item.qty_int),"text-end");
       cell(tr,integerDisplay(item.dailyqty_int),"text-end");
       const lineLock=cell(tr,"","text-center");
@@ -635,9 +637,10 @@
       ["SIMILAR",item=>item.Similar_text],
       ["BUY",item=>item.buy_text],
       ["MPO",item=>item.mpo_text],
-      ["CRD",item=>item.pocrd_date],
-      ["生產日期",item=>item.prod_date],
       ["標準到廠期",item=>item.material_date],
+      ["可生產日",item=>item.available_date],
+      ["生產日期",item=>item.prod_date],
+      ["CRD",item=>item.pocrd_date],
       ["每日排產數量",item=>item.qty_int],
       ["目標數",item=>item.dailyqty_int],
       ["STYLE LOCK",item=>item.line_style_locked_bool?"是":"否"],

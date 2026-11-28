@@ -154,7 +154,7 @@
             <button type="button" class="btn btn-warning btn-sm" id="fcsOptimizeV3RunButton">V3 CRD 優化</button>
           </div>
         </div>
-        <div class="small text-secondary mb-2">V3 允許依 PO 條件切換款式；目前只產生預覽，不會寫入正式 FCS DAILY。</div>
+        <div class="small text-secondary mb-2">V2 / V3 共用預覽及 SAVE；V3 完成容量與 LOCK 稽核後，可按 CONFIRM WRITE TO FCS DAILY 寫入。</div>
         <div class="small text-secondary mb-2" id="fcsOptimizeStatus">按「計算每日滿載」產生預覽；不會修改正式排程。</div>
         <div class="row g-2 mb-3" id="fcsOptimizeSummary">
           <div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="small text-secondary">移動筆數</div><div class="fw-bold">-</div></div></div>
@@ -940,7 +940,8 @@
         (warnings.length?" 注意："+warnings.join("；"):"");
       optimizePreviewReady=true;
       optimizeExportButton.disabled=false;
-      optimizeConfirmButton.disabled=!(optimizeMode==="V2" && data.after_over_capacity_days===0 && data.capacity_audit_ok && data.unallocated_count===0 && !lockedOnly.checked);
+      const lockAuditOk=optimizeMode!=="V3" || data.lock_audit?.ok===true;
+      optimizeConfirmButton.disabled=!(data.after_over_capacity_days===0 && data.capacity_audit_ok && data.unallocated_count===0 && !lockedOnly.checked && lockAuditOk);
     }catch(error){
       optimizeConfirmButton.disabled=true;
       optimizeStatusEl.textContent="預覽失敗："+error.message;
@@ -967,7 +968,10 @@
       aps_file_id:factoryEl.dataset.apsFileId||""
     };
     try{
-      const response=await fetch("{% url 'ai_production:fcs_daily_group_optimize_v2_confirm_api' %}",{
+      const confirmUrl=optimizeMode==="V3"
+        ? "{% url 'ai_production:fcs_daily_group_optimize_v3_confirm_api' %}"
+        : "{% url 'ai_production:fcs_daily_group_optimize_v2_confirm_api' %}";
+      const response=await fetch(confirmUrl,{
         method:"POST",
         headers:{"Content-Type":"application/json","X-CSRFToken":csrfToken()},
         body:JSON.stringify(payload)

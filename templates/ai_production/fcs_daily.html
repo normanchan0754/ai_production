@@ -1013,6 +1013,9 @@
       optimizePreviewReady=false;
       optimizeExportButton.disabled=true;
       await loadRows();
+      if(window.bootstrap){
+        window.bootstrap.Modal.getOrCreateInstance(optimizeModalEl).hide();
+      }
     }catch(error){
       optimizeStatusEl.textContent="寫入失敗，資料未完成更新："+error.message;
       optimizeConfirmButton.disabled=false;

@@ -426,16 +426,17 @@ def build_fcs_group_optimize_v3_preview(
                 eligible = [item for item in remaining if item["similar"] == similar
                             and item["hours_left"] > 1e-7
                             and item["release"] <= day <= item["deadline"]]
-                eligible = [item for item in eligible if day >= item["latest_start"]]
                 if not eligible:
                     continue
 
                 due = min(item["deadline"] for item in eligible)
                 release = min(item["release"] for item in eligible)
                 backlog_hours = sum(item["hours_left"] for item in eligible)
+                # latest_start 只作緊急程度參考，不再排除尚未到期的 PO。
+                urgent = any(day >= item["latest_start"] for item in eligible)
 
-                # Priority: continue current style, then CO before NEW,
-                # then earliest CRD and larger same-style backlog.
+                # 先處理已到最遲開工日的需求，再按 CRD；
+                # 同等緊急程度下才優先延續現有款式及降低換款成本。
                 switch_needed = current_style != similar
                 is_new = similar not in seen_styles
                 sh = switch_hours(similar, is_new) if switch_needed else 0.0
@@ -460,7 +461,8 @@ def build_fcs_group_optimize_v3_preview(
                 ))
 
             candidates.sort(key=lambda x: (
-                x[0], x[1], x[2], x[3], x[4], x[5], x[6]
+                0 if any(day >= item["latest_start"] for item in x[7]) else 1,
+                x[2], x[0], x[1], x[5], x[3], x[4], x[6],
             ))
             selected = candidates[0] if candidates else None
 
@@ -919,5 +921,5 @@ def build_fcs_group_optimize_v3_preview(
             if item["crd_status"] in {"COMPLETE_LATE", "AT_RISK"}
         ],
         "write_back": False,
-        "note": "V3 CRD-near preview：依 PO 工時及估算換款工時反推最遲開工日，避免過早生產；同款須累積達到設定的實際生產工作日才可換款；每日最多兩個 Similar_text（目前可移動排程每日至多一款，固定記錄可佔另一款）。沿用 APS 每日工時、Holiday、材料放行、STYLE 可生產日期、CRD、LOCK 及 NEW／CO 跨日換款規則。此為估算式確定性排程，實際 CRD 可行性以預覽未完成清單及容量稽核為準；不會寫入資料庫。",
+        "note": "V3 CRD-near preview：以 PO 最遲開工日作緊急程度參考，優先安排 CRD 較早的需求，同等緊急程度下再考慮延續現有款式及換款工時，避免過早生產。保留每日可移動排程單一 Similar_text 規則；PO 可在一天完成時不拆分，只有 PO 工時超過每日產能才拆分。沿用 APS 每日工時、Holiday、材料放行、STYLE 可生產日期、CRD、LOCK 及 NEW／CO 跨日換款規則。此為估算式確定性排程，實際 CRD 可行性以預覽未完成清單及容量稽核為準；不會寫入資料庫。",
     }

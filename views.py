@@ -315,3 +315,7 @@ from .fcs_daily_optimizer_v2_views import (
     fcs_daily_group_optimize_v2_api,
     fcs_daily_group_optimize_v2_confirm_api,
 )
+
+from .fcs_daily_optimizer_v3_views import (
+    fcs_daily_group_optimize_v3_api,
+)

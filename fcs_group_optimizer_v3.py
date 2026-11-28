@@ -40,23 +40,16 @@ def _workday(day, holidays):
 
 def build_fcs_group_optimize_v3_preview(
     *, factory, group, style, date_from, date_to, locked_only=False,
-    aps_file_id="", min_style_production_days=15
+    aps_file_id=""
 ):
     """
     CRD-near PO scheduler (preview only). V3 is independent from V2.
-    It delays PO starts until their estimated latest-start date and enforces
-    a minimum number of actual productive workdays before changing style.
+    It delays PO starts until their estimated latest-start date.
     No database writes are performed.
     """
     factory = str(factory or "").strip()
     group = str(group or "").strip()
     style_filter = str(style or "").strip()
-    try:
-        min_style_production_days = int(min_style_production_days)
-    except (TypeError, ValueError):
-        raise ValidationError("同款最少生產天數必須是整數。")
-    if min_style_production_days < 10:
-        raise ValidationError("同款最少生產天數不可少於 10 天。")
     if not factory or not group or group.upper() == "UNPLAN":
         raise ValidationError("缺少有效的工廠或 GROUP。")
 
@@ -96,7 +89,6 @@ def build_fcs_group_optimize_v3_preview(
     ))
     seen_styles = set()
     current_style = None
-    current_style_run_days = 0
     history_run_style = None
     history_run_dates = set()
     for item in history:
@@ -110,7 +102,6 @@ def build_fcs_group_optimize_v3_preview(
             if item.get("prod_date"):
                 history_run_dates.add(item["prod_date"])
             current_style = key
-    current_style_run_days = len(history_run_dates)
 
     line_settings = load_line_settings(factory=factory, line_name=group)
     available_dates = {
@@ -439,10 +430,6 @@ def build_fcs_group_optimize_v3_preview(
                 if not eligible:
                     continue
 
-                # 尚未達到同款最少實際生產工作日，不可啟動下一次換款。
-                if current_style and similar != current_style and current_style_run_days < min_style_production_days:
-                    continue
-
                 due = min(item["deadline"] for item in eligible)
                 release = min(item["release"] for item in eligible)
                 backlog_hours = sum(item["hours_left"] for item in eligible)
@@ -540,7 +527,6 @@ def build_fcs_group_optimize_v3_preview(
                     selected = None
                 else:
                     current_style = selected_style
-                    current_style_run_days = 0
                     seen_styles.add(selected_style)
                     pending_switch = None
 
@@ -631,10 +617,7 @@ def build_fcs_group_optimize_v3_preview(
                         production_hours += piece_hours
                         target_po_hours -= piece_hours
                 if production_hours > 0:
-                    if current_style != selected_style:
-                        current_style_run_days = 0
                     current_style = selected_style
-                    current_style_run_days += 1
                     seen_styles.add(selected_style)
 
         capacity_check = validate_daily_capacity(
@@ -894,7 +877,6 @@ def build_fcs_group_optimize_v3_preview(
 
     return {
         "optimizer_version": "V3_CRD_NEAR", 
-        "min_style_production_days": min_style_production_days,
         "factory": factory, "group": group,
         "date_from": start.isoformat(), "date_to": end.isoformat(),
         "daily_capacity_hours": capacity, "pre_leadtime_days": pre_lead,

@@ -614,8 +614,11 @@ def build_fcs_group_optimize_v3_preview(
                             "hours": batch["hours"],
                             "reason": "OPTIMIZED_BATCH",
                         })
-                        item["qty_left"] -= piece_qty
-                        item["hours_left"] -= piece_hours
+                        item["qty_left"] = max(0.0, item["qty_left"] - piece_qty)
+                        item["hours_left"] = max(0.0, item["hours_left"] - piece_hours)
+                        if item["qty_left"] <= 1e-5 or item["hours_left"] <= 1e-5:
+                            item["qty_left"] = 0.0
+                            item["hours_left"] = 0.0
                         available_capacity -= piece_hours
                         production_hours += piece_hours
                         target_po_hours -= piece_hours
@@ -703,6 +706,45 @@ def build_fcs_group_optimize_v3_preview(
         item["qty"] += batch["qty"]
         item["hours"] += batch["hours"]
         item["dates"].add(batch["date"])
+
+    # PO 完成稽核：以同一 Similar_text + order_id 彙總原始需求及已排數量。
+    po_completion_groups = defaultdict(list)
+    for item in demand:
+        po_id = str(item["row"].get("order_id") or "").strip()
+        po_key = (
+            item["similar"],
+            po_id or f"ROW:{item['row']['id']}",
+        )
+        po_completion_groups[po_key].append(item)
+
+    po_completion_audit = []
+    for (similar, po_key), po_items in po_completion_groups.items():
+        original_qty = sum(
+            float(x["row"].get("qty_int") or 0) for x in po_items
+        )
+        remaining_qty = sum(x["qty_left"] for x in po_items)
+        allocated_qty = max(0.0, original_qty - remaining_qty)
+        allocated_dates = sorted({
+            batch["date"]
+            for x in po_items
+            for batch in batches
+            if batch["id"] == x["row"]["id"]
+        })
+        po_completion_audit.append({
+            "similar": similar,
+            "order_id": (
+                str(po_items[0]["row"].get("order_id") or "").strip()
+            ),
+            "original_qty": round(original_qty, 4),
+            "allocated_qty": round(allocated_qty, 4),
+            "remaining_qty": round(remaining_qty, 4),
+            "status": (
+                "COMPLETE" if remaining_qty <= 1e-5 else
+                "PARTIAL" if allocated_qty > 1e-5 else
+                "NOT_SCHEDULED"
+            ),
+            "scheduled_dates": allocated_dates,
+        })
 
     moved_rows = []
     for item in demand:
@@ -820,6 +862,7 @@ def build_fcs_group_optimize_v3_preview(
         "allocated_qty": round(sum(item["qty"] for item in batches), 2),
         "allocated_hours": round(sum(item["hours"] for item in batches), 2),
         "unallocated_count": len(unallocated), "unallocated": unallocated,
+        "po_completion_audit": po_completion_audit,
         "before_switch_count": before_switch_count,
         "after_switch_count": transitions,
         "switch_hours": round(total_switch_hours, 2),

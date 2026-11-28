@@ -5,7 +5,11 @@ from django.apps import apps
 from django.core.exceptions import ValidationError
 
 from .models import POUNPLAN, ProductionLineStyle, StyleSchedulingSetting
-from .poaps_common import get_working_calendar, load_line_settings
+from .poaps_common import (
+    get_style_available_date,
+    get_working_calendar,
+    load_line_settings,
+)
 
 
 class POAPSAdapter:
@@ -237,7 +241,10 @@ class POAPSAdapter:
                 "line_name": str(row["line_name"] or "").strip(),
                 "workers": int(row["workers"] or 0),
                 "style": similar,
-                "style_available_date": line_setting["style_available_date"],
+                "style_available_date": get_style_available_date(
+                    similar=similar,
+                    line_settings=line_settings[str(row["line_name"] or "").strip()],
+                ),
                 "capacity_per_hour": line_setting["capacity_per_hour"],
                 "capacity_per_day": int(row["capacity_per_day"] or 0),
                 "capacity_per_dayOT": int(row["capacity_per_dayOT"] or 0),

@@ -12,6 +12,7 @@ from .poaps_common import (
     calculate_switch_hours,
     get_material_release_date,
     get_order_schedule_window,
+    validate_daily_capacity,
 )
 # from .poplanapsco import Optimize_co
 from openpyxl.utils.dataframe import dataframe_to_rows
@@ -5144,6 +5145,106 @@ def _APS_impl(**kwargs):
         result_df['is_switch_record'] = False
     if 'switch_type' not in result_df.columns:
         result_df['switch_type'] = ''
+
+    # ============================================================
+    # APS DAILY 每日工時核算
+    # 使用 APS FILE.hours_per_day_int 對應的 cfg.HOURS_PER_DAY；
+    # 只核算實際 GROUP，UNPLAN / 待排不是實際產線，不納入日產能上限。
+    # 本段只檢查，不修改或重新分配任何排程記錄。
+    # ============================================================
+    if not result_df.empty:
+        if 'hours_used' not in result_df.columns:
+            raise ValueError("APS DAILY 缺少 hours_used，無法核算每日工時。")
+
+        capacity_audit_df = result_df.copy()
+        capacity_audit_df['date'] = pd.to_datetime(
+            capacity_audit_df['date'],
+            errors='coerce'
+        ).dt.normalize()
+        capacity_audit_df['hours_used'] = pd.to_numeric(
+            capacity_audit_df['hours_used'],
+            errors='coerce'
+        ).fillna(0.0)
+        capacity_audit_df['_audit_group'] = (
+            capacity_audit_df['班組']
+            .fillna('')
+            .astype(str)
+            .str.strip()
+        )
+        capacity_audit_df['_audit_is_switch'] = (
+            capacity_audit_df.get(
+                'is_switch_record',
+                pd.Series(False, index=capacity_audit_df.index)
+            )
+            .map(
+                lambda value: (
+                    value if isinstance(value, (bool, np.bool_))
+                    else str(value).strip().lower() in ('1', 'true', 'yes', 'y')
+                )
+            )
+        )
+        capacity_audit_df['_audit_is_blank'] = (
+            capacity_audit_df.get(
+                '款號',
+                pd.Series('', index=capacity_audit_df.index)
+            )
+            .fillna('')
+            .astype(str)
+            .str.strip()
+            .str.upper()
+            .eq('BLANK')
+        )
+
+        # UNPLAN / 待排沒有實際產線，不計入 GROUP 日工時。
+        capacity_audit_df = capacity_audit_df.loc[
+            capacity_audit_df['date'].notna()
+            & ~capacity_audit_df['_audit_group'].str.lower().isin(
+                ('unplan', '待排')
+            )
+        ]
+
+        capacity_errors = []
+        audited_days = 0
+        for (audit_group, audit_date), day_rows in capacity_audit_df.groupby(
+            ['_audit_group', 'date'],
+            sort=True,
+            dropna=False
+        ):
+            hours = day_rows['hours_used']
+            switch_mask = day_rows['_audit_is_switch']
+            blank_mask = day_rows['_audit_is_blank'] & ~switch_mask
+
+            audit = validate_daily_capacity(
+                daily_capacity=cfg.HOURS_PER_DAY,
+                fixed_hours=float(hours.loc[blank_mask].sum()),
+                switch_hours=float(hours.loc[switch_mask].sum()),
+                production_hours=float(hours.loc[~switch_mask & ~blank_mask].sum()),
+            )
+            audited_days += 1
+            if audit['over_capacity']:
+                capacity_errors.append(
+                    f"{audit_group} {pd.Timestamp(audit_date):%Y-%m-%d}："
+                    f"已用 {audit['total_hours']:.4f} 小時，"
+                    f"上限 {audit['capacity_hours']:.4f} 小時"
+                )
+
+        if capacity_errors:
+            detail = "；".join(capacity_errors[:20])
+            suffix = (
+                f"；另有 {len(capacity_errors) - 20} 天未列出"
+                if len(capacity_errors) > 20 else ""
+            )
+            raise ValueError(
+                f"APS DAILY 每日工時超出上限，共 {len(capacity_errors)} 天："
+                f"{detail}{suffix}"
+            )
+
+        progress.log(
+            f"APS DAILY 每日工時核算完成：{audited_days:,} 個 GROUP/日期，"
+            f"每日上限 {cfg.HOURS_PER_DAY:g} 小時，超限 0 天"
+        )
+    else:
+        progress.log("APS DAILY 沒有排程記錄，略過每日工時核算")
 
     # Database DataFrame 模式：只返回 DAILY 排程結果
     # Sewing 與 Excel 輸出完全不參與此模式。

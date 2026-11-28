@@ -54,8 +54,13 @@ def load_line_settings(*, factory, line_name, similar=None):
             duplicates.setdefault(key, [settings[key]["id"]]).append(row["id"])
             continue
 
-        switch_time = float(row.get("switch_time") or 0)
-        rate = float(row.get("capacity_per_hour") or 0)
+        try:
+            switch_time = float(row.get("switch_time") or 0)
+            rate = float(row.get("capacity_per_hour") or 0)
+        except (TypeError, ValueError):
+            raise ValidationError(
+                f"LINE_STYLE ID {row['id']} 的 switch_time 或 capacity_per_hour 不是有效數值。"
+            )
         if switch_time <= 0 or rate <= 0:
             raise ValidationError(
                 f"{line_name} 款式 {key} 設定無效"
@@ -84,7 +89,7 @@ def load_line_settings(*, factory, line_name, similar=None):
     return settings
 
 
-def get_working_calendar(*, start_date, end_date, aps_file, factory=None):
+def get_working_calendar(*, start_date, end_date, aps_file):
     """
     統一工作日、假期及每日工時。
     工作日為星期一至星期六；星期日及 Holiday 不工作。
@@ -100,12 +105,12 @@ def get_working_calendar(*, start_date, end_date, aps_file, factory=None):
         raise ValidationError("APS FILE 每日工時必須大於 0。")
 
     Holiday = apps.get_model("pki", "Holiday")
-    qs = Holiday.objects.filter(hdate_date__range=(start, end))
-    if factory and any(
-        field.name == "fty_text" for field in Holiday._meta.get_fields()
-    ):
-        qs = qs.filter(fty_text=str(factory).strip())
-    holidays = set(qs.values_list("hdate_date", flat=True))
+    # Holiday 模型是全域假期表，沒有工廠欄位；所有工廠共用同一組假期。
+    holidays = set(
+        Holiday.objects.filter(
+            hdate_date__range=(start, end)
+        ).values_list("hdate_date", flat=True)
+    )
 
     workdays = []
     cursor = start
@@ -169,7 +174,9 @@ def get_style_available_date(*, similar, line_settings=None,
     setting = settings.get(str(similar or "").strip())
     if not setting:
         raise ValidationError(f"找不到款式 {similar} 的 LINE_STYLE 設定。")
-    return _as_date(setting.get("style_available_date"), "款式可生產日期")
+    return _as_date(
+        setting.get("style_available_date"), "款式可生產日期", required=True
+    )
 
 
 def get_order_schedule_window(

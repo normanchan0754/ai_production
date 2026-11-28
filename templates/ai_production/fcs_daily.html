@@ -810,7 +810,32 @@
   }
   optimizeExportButton.addEventListener("click",exportGroupOptimizeExcel);
 
+  let optimizeRunId=0;
+  function resetGroupOptimizePreview(){
+    optimizeRunId++;
+    optimizePreviewReady=false;
+    optimizeMode="V2";
+    optimizeRunButton.disabled=false;
+    optimizeExportButton.disabled=true;
+    optimizeConfirmButton.disabled=true;
+    optimizeV3RunButton.classList.remove("active");
+    optimizeRunButton.textContent="計算每日滿載 V2";
+    optimizeStatusEl.textContent="按「計算每日滿載 V2」或「V3 CRD 優化」產生預覽；不會修改正式排程。";
+    optimizeRowsEl.innerHTML='<tr><td colspan="9" class="text-center text-secondary">尚未計算</td></tr>';
+    optimizeCapacityRowsEl.innerHTML='<tr><td colspan="8" class="text-center text-secondary">尚未計算</td></tr>';
+    document.getElementById("fcsOptimizeIdleGapRows").innerHTML='<tr><td colspan="10" class="text-center text-secondary">尚未計算</td></tr>';
+    document.getElementById("fcsOptimizeCrdAuditRows").innerHTML='<tr><td colspan="8" class="text-center text-secondary">V3 尚未計算</td></tr>';
+    document.getElementById("fcsOptimizeSummary").innerHTML=
+      '<div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="small text-secondary">移動筆數</div><div class="fw-bold">-</div></div></div>'+
+      '<div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="small text-secondary">空檔工作日</div><div class="fw-bold">-</div></div></div>'+
+      '<div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="small text-secondary">固定筆數</div><div class="fw-bold">-</div></div></div>'+
+      '<div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="small text-secondary">無法移動</div><div class="fw-bold">-</div></div></div>';
+    optimizeSortState={column:-1,direction:1};
+  }
+  optimizeModalEl.addEventListener("hidden.bs.modal",resetGroupOptimizePreview);
+
   async function runGroupOptimize(){
+    const thisRunId=++optimizeRunId;
     optimizeRunButton.disabled=true;
     optimizeExportButton.disabled=true;
     optimizeConfirmButton.disabled=true;
@@ -832,6 +857,7 @@
         : "{% url 'ai_production:fcs_daily_group_optimize_v2_api' %}";
       const response=await fetch(apiUrl+"?"+params.toString());
       const data=await response.json();
+      if(thisRunId!==optimizeRunId)return;
       if(!response.ok||!data.ok)throw new Error(data.error||"計算失敗");
       const summary=document.getElementById("fcsOptimizeSummary");
       const cards=[
@@ -943,12 +969,13 @@
       const lockAuditOk=optimizeMode!=="V3" || data.lock_audit?.ok===true;
       optimizeConfirmButton.disabled=!(data.after_over_capacity_days===0 && data.capacity_audit_ok && data.unallocated_count===0 && !lockedOnly.checked && lockAuditOk);
     }catch(error){
+      if(thisRunId!==optimizeRunId)return;
       optimizeConfirmButton.disabled=true;
       optimizeStatusEl.textContent="預覽失敗："+error.message;
       const tr=document.createElement("tr");optimizeCell(tr,error.message);
       tr.firstChild.colSpan=9;tr.firstChild.className="text-center text-danger";optimizeRowsEl.replaceChildren(tr);
     }finally{
-      optimizeRunButton.disabled=false;
+      if(thisRunId===optimizeRunId)optimizeRunButton.disabled=false;
     }
   }
   async function confirmGroupOptimizeWrite(){
@@ -1015,11 +1042,8 @@
     document.getElementById("fcsOptimizeGroup").textContent=groups[0];
     optimizeMode="V2";
     optimizeV3RunButton.classList.remove("active");
+    resetGroupOptimizePreview();
     optimizeStatusEl.textContent="選擇 V2 或 V3 產生預覽；預覽不會自動修改正式排程。";
-    optimizePreviewReady=false;
-    optimizeExportButton.disabled=true;
-    optimizeConfirmButton.disabled=true;
-    optimizeRowsEl.innerHTML='<tr><td colspan="9" class="text-center text-secondary">尚未計算</td></tr>';
     const modalEl=document.getElementById("fcsOptimizeModal");
     if(window.bootstrap)window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
     else window.alert("目前 GROUP："+groups[0]);

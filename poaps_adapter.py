@@ -5,7 +5,7 @@ from django.apps import apps
 from django.core.exceptions import ValidationError
 
 from .models import POUNPLAN, ProductionLineStyle, StyleSchedulingSetting
-from .poaps_common import get_working_calendar
+from .poaps_common import get_working_calendar, load_line_settings
 
 
 class POAPSAdapter:
@@ -193,6 +193,16 @@ class POAPSAdapter:
         if not line_rows:
             raise ValidationError(f"工廠 {self.factory} 沒有 LINE_STYLE 產能設定。")
 
+        # 每條 GROUP/LINE 透過共用函數讀取並驗證正式 LINE_STYLE 設定。
+        line_settings = {}
+        for line_name in dict.fromkeys(
+            str(row["line_name"] or "").strip() for row in line_rows
+        ):
+            line_settings[line_name] = load_line_settings(
+                factory=self.factory,
+                line_name=line_name,
+            )
+
         similar_values = {
             str(row["Similar_text"] or "").strip()
             for row in line_rows
@@ -215,18 +225,26 @@ class POAPSAdapter:
                 )
 
             setting = settings.get(similar)
+            line_setting = line_settings.get(
+                str(row["line_name"] or "").strip(), {}
+            ).get(similar)
+            if not line_setting:
+                raise ValidationError(
+                    f"LINE_STYLE {row['line_name']} 找不到款式 {similar} 的共用設定。"
+                )
+
             output.append({
                 "line_name": str(row["line_name"] or "").strip(),
                 "workers": int(row["workers"] or 0),
                 "style": similar,
-                "style_available_date": row["style_available_date"],
-                "capacity_per_hour": float(row["capacity_per_hour"] or 0),
+                "style_available_date": line_setting["style_available_date"],
+                "capacity_per_hour": line_setting["capacity_per_hour"],
                 "capacity_per_day": int(row["capacity_per_day"] or 0),
                 "capacity_per_dayOT": int(row["capacity_per_dayOT"] or 0),
                 "IE": float(setting.IE) if setting and setting.IE is not None else 0.0,
                 "ie_rate": float(row["ie_rate"] or 0),
                 "LINE_PRIORITY": int(row["LINE_PRIORITY"] or 0),
-                "switch_time": float(row["switch_time"] or 0),
+                "switch_time": line_setting["switch_time"],
                 "STYLE_IMPORTANCE": int(setting.STYLE_IMPORTANCE) if setting else 0,
                 "grace_period": int(setting.grace_period) if setting else 0,
                 "IS_CAPACITY_PRIORITY": bool(setting.IS_CAPACITY_PRIORITY) if setting else False,

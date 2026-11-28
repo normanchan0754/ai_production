@@ -5,6 +5,7 @@ from django.apps import apps
 from django.core.exceptions import ValidationError
 
 from .models import POUNPLAN, ProductionLineStyle, StyleSchedulingSetting
+from .poaps_common import get_working_calendar
 
 
 class POAPSAdapter:
@@ -279,17 +280,26 @@ class POAPSAdapter:
         )
         return df
 
+    def build_calendar(self):
+        """使用共用函數取得 APS 排程期間的工作日曆及每日工時。"""
+        return get_working_calendar(
+            start_date=self.aps_file.planstart_date,
+            end_date=self.aps_file.planend_date,
+            aps_file=self.aps_file,
+        )
+
     def build_holidays(self):
-        Holiday = apps.get_model("pki", "Holiday")
+        """回傳 APS 排程期間內的全域假期，供 NumPy 工作日計算使用。"""
+        calendar = self.build_calendar()
         return [
             value.isoformat()
-            for value in Holiday.objects.order_by("hdate_date")
-            .values_list("hdate_date", flat=True)
+            for value in sorted(calendar["holidays"])
         ]
 
     def build_engine_kwargs(self):
         """產生可直接傳給 poplanaps.APS(**kwargs) 的參數。"""
         self._validate_config()
+        calendar = self.build_calendar()
 
         end_date = self.aps_file.planend_date
         pocrd_last_date = self.aps_file.pocrd_last_date or end_date
@@ -314,12 +324,12 @@ class POAPSAdapter:
             "POCRD_LAST_DATE": pd.Timestamp(pocrd_last_date),
             "BUYDATE_LAST_DATE": pd.Timestamp(buydate_last_date),
             "PRE_LEADTIME": int(self.aps_file.pre_leadtime_int or 0),
-            "HOURS_PER_DAY": float(self.aps_file.hours_per_day_int or 9),
+            "HOURS_PER_DAY": calendar["daily_hours"],
             "IS_ASCENDING": bool(self.aps_file.ascending_int),
             "MATERIAL_PRIORITY": int(self.aps_file.material_priority_int or 0),
             "LINES_PRIORITY": 1,  # 一般款式固定按 LINE_PRIORITY（款序優先）選線
             "PRI_CRD_DAY": int(self.aps_file.priority_crd_int or 0),
             "OPTIMIZE": int(bool(self.aps_file.optimize_bool)),
-            "HOLIDAYS": self.build_holidays(),
+            "HOLIDAYS": [value.isoformat() for value in sorted(calendar["holidays"])],
             "FCSAPS": pd.DataFrame(),
         }

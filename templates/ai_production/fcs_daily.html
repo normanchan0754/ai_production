@@ -154,15 +154,7 @@
             <button type="button" class="btn btn-warning btn-sm" id="fcsOptimizeV3RunButton">V3 CRD 優化</button>
           </div>
         </div>
-        <div class="row g-2 align-items-end mb-2">
-          <div class="col-auto">
-            <label class="form-label small mb-1" for="fcsV3MinStyleDays">同款最少生產工作日</label>
-            <input type="number" class="form-control form-control-sm" id="fcsV3MinStyleDays" min="10" step="1" value="15" style="width:110px">
-          </div>
-          <div class="col">
-            <div class="small text-secondary pb-1">V3 預設 15 天，最低 10 天；只計算實際生產工作日。V3 目前只產生預覽，不會寫入正式 FCS DAILY。</div>
-          </div>
-        </div>
+        <div class="small text-secondary mb-2">V3 允許依 PO 條件切換款式；目前只產生預覽，不會寫入正式 FCS DAILY。</div>
         <div class="small text-secondary mb-2" id="fcsOptimizeStatus">按「計算每日滿載」產生預覽；不會修改正式排程。</div>
         <div class="row g-2 mb-3" id="fcsOptimizeSummary">
           <div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="small text-secondary">移動筆數</div><div class="fw-bold">-</div></div></div>
@@ -834,15 +826,6 @@
       locked_only:lockedOnly.checked?"1":"0",
       aps_file_id:factoryEl.dataset.apsFileId||""
     });
-    if(optimizeMode==="V3"){
-      const minDays=Number(document.getElementById("fcsV3MinStyleDays").value||15);
-      if(!Number.isInteger(minDays)||minDays<10){
-        optimizeStatusEl.textContent="同款最少生產工作日必須是大於或等於 10 的整數。";
-        optimizeRunButton.disabled=false;
-        return;
-      }
-      params.set("min_style_production_days",String(minDays));
-    }
     try{
       const apiUrl=optimizeMode==="V3"
         ? "{% url 'ai_production:fcs_daily_group_optimize_v3_api' %}"
@@ -862,7 +845,7 @@
         ["換款次數（原 → 優化）",String(data.before_switch_count||0)+" → "+String(data.after_switch_count||0)],
         ["原排超產能日",data.before_over_capacity_days],["優化後超產能日",data.after_over_capacity_days],
         ["每日容量稽核",data.capacity_audit_ok?"一致":"不一致"],
-        ...(optimizeMode==="V3"?[["CRD 風險 PO",data.po_crd_risk_count||0],["同款最少生產工作日",data.min_style_production_days||15]]:[]),
+        ...(optimizeMode==="V3"?[["CRD 風險 PO",data.po_crd_risk_count||0]]:[]),
         ["預覽狀態",data.preview_status]
       ];
       summary.replaceChildren();

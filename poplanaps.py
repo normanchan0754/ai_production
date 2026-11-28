@@ -7,7 +7,7 @@ from openpyxl import load_workbook
 from dataclasses import dataclass, field
 from typing import List, Dict
 from pki.myunit import addformulawb
-from .poaps_common import calculate_switch_hours
+from .poaps_common import calculate_switch_hours, get_material_release_date
 # from .poplanapsco import Optimize_co
 from openpyxl.utils.dataframe import dataframe_to_rows
 from openpyxl.styles import PatternFill
@@ -309,10 +309,10 @@ def calculate_line_score_vectorized(
     due_date = order["due_date"]
     style = order["style"]
 
-    material_start = (
-        material_date
-        + timedelta(days=cfg.PRE_LEADTIME)
-    )
+    material_start = pd.Timestamp(get_material_release_date(
+        material_date=material_date,
+        pre_lead_days=cfg.PRE_LEADTIME,
+    ))
 
     for line in available_lines:
 
@@ -549,7 +549,10 @@ def allocate_to_line(
     order_due_date = order["due_date"]
     order_material_date = order["material_date"]
     order_quantity = order["quantity"]
-    material_start = order_material_date + timedelta(days=cfg.PRE_LEADTIME)
+    material_start = pd.Timestamp(get_material_release_date(
+        material_date=order_material_date,
+        pre_lead_days=cfg.PRE_LEADTIME,
+    ))
     if line["style"] == order_style:
         start_dt = max(line["start_date"], material_start, style_avail_date)
     else:
@@ -1452,10 +1455,10 @@ def calculate_style_risk(
             pd.Timestamp(
                 line["start_date"]
             ).normalize(),
-            material_date
-            + timedelta(
-                days=cfg.PRE_LEADTIME
-            )
+            pd.Timestamp(get_material_release_date(
+                material_date=material_date,
+                pre_lead_days=cfg.PRE_LEADTIME,
+            ))
         )
 
         # --------------------------------------------------------
@@ -1770,10 +1773,10 @@ def calculate_order_risk(
             pd.Timestamp(
                 line["start_date"]
             ),
-            material_date
-            + timedelta(
-                days=cfg.PRE_LEADTIME
-            )
+            pd.Timestamp(get_material_release_date(
+                material_date=material_date,
+                pre_lead_days=cfg.PRE_LEADTIME,
+            ))
         )
 
         # --------------------------------------------------------
@@ -2176,7 +2179,10 @@ def build_unique_line_reservations(
             grace = pd.to_numeric(line.get("grace_period", 1), errors="coerce")
             grace = 1 if pd.isna(grace) else max(1, int(grace))
             start = max(pd.Timestamp(line.get("start_date", cfg.START_DATE)).normalize(),
-                        material + timedelta(days=cfg.PRE_LEADTIME))
+                        pd.Timestamp(get_material_release_date(
+                            material_date=material,
+                            pre_lead_days=cfg.PRE_LEADTIME,
+                        )))
             if line.get("style") == style and pd.notna(line.get("style_available_date")):
                 start = max(start, pd.Timestamp(line.get("style_available_date")).normalize())
             demand_groups.setdefault(style, []).append(
@@ -3559,7 +3565,10 @@ def _ga_evolve_within_line_strict(tasks, cap_per_hour, switch_time, holidays_np,
     # ========== 第一步：嚴格計算每筆訂單的「可開始時間窗」==========
     for task in tasks:
         # 1. 材料到廠後 + 準備天數
-        mat_ready = task['標准到廠期'] + timedelta(days=cfg.PRE_LEADTIME)
+        mat_ready = pd.Timestamp(get_material_release_date(
+            material_date=task['標准到廠期'],
+            pre_lead_days=cfg.PRE_LEADTIME,
+        ))
 
         # 2. 不能早於原排程的上線日（不能亂插隊）
         original_start = task['上線日']

@@ -7,6 +7,7 @@ from openpyxl import load_workbook
 from dataclasses import dataclass, field
 from typing import List, Dict
 from pki.myunit import addformulawb
+from .poaps_common import calculate_switch_hours
 # from .poplanapsco import Optimize_co
 from openpyxl.utils.dataframe import dataframe_to_rows
 from openpyxl.styles import PatternFill
@@ -501,16 +502,29 @@ def _normalize_history_styles(history_styles):
 
 
 def _get_switch_hours(style, capacity_per_hour, history_styles, switch_time):
-    """NEW 使用產線 switch_time；CO 使用 switch_time/4。回傳類型、所需工時、每小時進度。"""
+    """透過共用函數計算 NEW／CO 換款工時，保留 APS 原有回傳格式。"""
     switch_type = "CO" if style in history_styles else "NEW"
     capacity = float(capacity_per_hour or 0)
     switch_value = pd.to_numeric(switch_time, errors="coerce")
     if pd.isna(switch_value):
         switch_value = 0.0
-    divisor = float(switch_value) / 4.0 if switch_type == "CO" else float(switch_value)
-    if capacity <= 0 or divisor <= 0:
+
+    # 保留舊 APS 行為：產能無效或 switch_time=0 時，不產生換款工時。
+    if capacity <= 0 or float(switch_value) == 0:
         return switch_type, 0.0, 0.0
-    return switch_type, divisor / capacity, capacity / divisor
+
+    switch_hours = calculate_switch_hours(
+        similar=style,
+        is_new=(switch_type == "NEW"),
+        line_settings={
+            style: {
+                "switch_time": float(switch_value),
+                "capacity_per_hour": capacity,
+            }
+        },
+    )
+    switch_rate = (1.0 / switch_hours) if switch_hours > 0 else 0.0
+    return switch_type, switch_hours, switch_rate
 
 
 def allocate_to_line(

@@ -162,32 +162,36 @@
           <div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="small text-secondary">固定筆數</div><div class="fw-bold">-</div></div></div>
           <div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="small text-secondary">無法移動</div><div class="fw-bold">-</div></div></div>
         </div>
-        <div class="fw-semibold small mb-2">每日產能對照（工時 / 剩餘工時 / 使用率）</div>
-        <div class="table-responsive mb-3" style="max-height:30vh;overflow:auto;">
+        <button class="btn btn-outline-secondary btn-sm w-100 text-start mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#fcsOptimizeCapacityGrid" aria-expanded="false" aria-controls="fcsOptimizeCapacityGrid">＋ 每日產能對照（工時 / 剩餘工時 / 使用率）</button>
+        <div class="collapse mb-3" id="fcsOptimizeCapacityGrid">
+        <div class="table-responsive" style="max-height:30vh;overflow:auto;">
           <table class="table table-sm table-bordered table-hover align-middle mb-0">
             <thead class="table-light" style="position:sticky;top:0;z-index:1;">
               <tr><th>日期</th><th class="text-end">固定工時</th><th class="text-end">NEW</th><th class="text-end">CO</th><th class="text-end">PO 生產工時</th><th class="text-end">總工時</th><th class="text-end">每日產能</th><th>狀態</th></tr>
             </thead>
             <tbody id="fcsOptimizeCapacityRows"><tr><td colspan="8" class="text-center text-secondary">尚未計算</td></tr></tbody>
           </table>
-        </div>
-        <div class="fw-semibold small mb-2">IDLE GAP AUDIT（空檔原因）</div>
-        <div class="table-responsive mb-3" style="max-height:30vh;overflow:auto;">
+        </div></div>
+        <button class="btn btn-outline-secondary btn-sm w-100 text-start mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#fcsOptimizeIdleGapGrid" aria-expanded="false" aria-controls="fcsOptimizeIdleGapGrid">＋ IDLE GAP AUDIT（空檔原因）</button>
+        <div class="collapse mb-3" id="fcsOptimizeIdleGapGrid">
+        <div class="table-responsive" style="max-height:30vh;overflow:auto;">
           <table class="table table-sm table-bordered table-hover align-middle mb-0">
             <thead class="table-light" style="position:sticky;top:0;z-index:1;">
               <tr><th>空檔日期</th><th>STYLE</th><th>同款</th><th>MPO</th><th class="text-end">剩餘數量</th><th>材料到廠日</th><th>最早可上線日</th><th>STYLE 可生產日</th><th>CRD</th><th>未安排原因</th></tr>
             </thead>
             <tbody id="fcsOptimizeIdleGapRows"><tr><td colspan="10" class="text-center text-secondary">尚未計算</td></tr></tbody>
           </table>
-        </div>
-        <div class="fw-semibold small mb-2">V3 CRD 可行性稽核</div>
-        <div class="table-responsive mb-3" style="max-height:30vh;overflow:auto;">
+        </div></div>
+        <button class="btn btn-outline-secondary btn-sm w-100 text-start mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#fcsOptimizeCrdGrid" aria-expanded="false" aria-controls="fcsOptimizeCrdGrid">＋ V3 CRD 可行性稽核</button>
+        <div class="collapse mb-3" id="fcsOptimizeCrdGrid">
+        <div class="table-responsive" style="max-height:30vh;overflow:auto;">
           <table class="table table-sm table-bordered table-hover align-middle mb-0">
             <thead class="table-light"><tr><th>同款</th><th>ORDER ID</th><th>CRD</th><th>狀態</th><th class="text-end">原始工時</th><th class="text-end">CRD 前已排工時</th><th class="text-end">工時缺口</th><th class="text-end">剩餘工時</th></tr></thead>
             <tbody id="fcsOptimizeCrdAuditRows"><tr><td colspan="8" class="text-center text-secondary">V3 尚未計算</td></tr></tbody>
           </table>
-        </div>
-        <div class="fw-semibold small mb-2">提前移動的 PO 明細</div>
+        </div></div>
+        <button class="btn btn-outline-secondary btn-sm w-100 text-start mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#fcsOptimizeMovedPoGrid" aria-expanded="false" aria-controls="fcsOptimizeMovedPoGrid">＋ 提前移動的 PO 明細</button>
+        <div class="collapse" id="fcsOptimizeMovedPoGrid">
         <div class="table-responsive" style="max-height:42vh;overflow:auto;">
           <table class="table table-sm table-bordered table-hover align-middle mb-0">
             <thead class="table-light" style="position:sticky;top:0;z-index:1;">
@@ -195,7 +199,7 @@
             </thead>
             <tbody id="fcsOptimizeRows"><tr><td colspan="9" class="text-center text-secondary">尚未計算</td></tr></tbody>
           </table>
-        </div>
+        </div></div>
         <div class="small text-secondary mt-2">規則：未鎖定 PO 可按數量與工時比例拆分，以填補較早工作日剩餘產能；不得早於標準到廠期 + APS 上線前置天數及 LINE STYLE 可生產日；不得晚於 CRD；星期日及假日不排產；LOCK / LINE_STYLE LOCK 不移動。按「CONFIRM WRITE TO FCS DAILY」後，系統會在伺服器重新計算及核對，再以資料庫交易寫入；固定及鎖定記錄保留。</div>
       </div>
       <div class="modal-footer">

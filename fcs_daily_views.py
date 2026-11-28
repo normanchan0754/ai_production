@@ -21,6 +21,8 @@ def fcs_daily_page(request):
     return render(request, "ai_production/fcs_daily.html", {
         "factory": record.fty_text if record else "",
         "aps_file_id": record.pk if record else "",
+        "aps_planstart_date": record.planstart_date.isoformat() if record and record.planstart_date else "",
+        "aps_planend_date": record.planend_date.isoformat() if record and record.planend_date else "",
         "aps_hours_per_day": record.hours_per_day_int if record else 9,
         "aps_pre_leadtime": record.pre_leadtime_int if record else 7,
         "aps_ascending": record.ascending_int if record else 1,

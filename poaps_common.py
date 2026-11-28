@@ -148,8 +148,10 @@ def calculate_switch_hours(*, similar, is_new, line_settings=None,
 
     raw = float(setting["switch_time"])
     rate = float(setting["capacity_per_hour"])
-    if raw <= 0 or rate <= 0:
+    if raw < 0 or rate <= 0:
         raise ValidationError(f"款式 {key} 的 switch_time 或 capacity_per_hour 無效。")
+    if raw == 0:
+        return 0.0
     return (raw if is_new else raw / 4.0) / rate
 
 

@@ -303,7 +303,7 @@ def build_fcs_group_optimize_v3_preview(
 
     for po_items in po_groups.values():
         po_hours = sum(item["hours_left"] for item in po_items)
-        po_release = min(item["release"] for item in po_items)
+        po_release = max(item["release"] for item in po_items)
         po_deadline = min(item["deadline"] for item in po_items)
         po_similar = po_items[0]["similar"]
         po_is_new = po_similar not in seen_styles
@@ -315,24 +315,32 @@ def build_fcs_group_optimize_v3_preview(
             )
             if current_style != po_similar else 0.0
         )
-        required_days = max(
-            1,
-            int((po_hours + po_switch + capacity - 1e-9) // capacity),
-        )
-        deadline_index = max(
-            (index for workday, index in day_index.items() if workday <= po_deadline),
-            default=0,
-        )
-        latest_start_index = max(0, deadline_index - required_days + 1)
-        # 材料放行日可能是假日；向後取第一個可工作的日期。
-        release_workdays = [workday for workday in days if workday >= po_release]
-        po_latest_start = max(
-            days[latest_start_index],
-            release_workdays[0] if release_workdays else po_release,
-        ) if days else po_release
+
+        # 由 CRD 向前倒數，使用每天扣除固定／LOCK 工時後的真實剩餘產能。
+        # 假日已不在 days 內；材料及 STYLE 放行日期則共同限制最早可排日。
+        feasible_days = [
+            workday for workday in days
+            if po_release <= workday <= po_deadline
+        ]
+        required_hours = po_hours + po_switch
+        accumulated_capacity = 0.0
+        po_latest_start = feasible_days[0] if feasible_days else po_release
+        found_capacity_window = False
+        for workday in reversed(feasible_days):
+            free_hours = max(
+                0.0, capacity - fixed_loads.get(workday, 0.0)
+            )
+            accumulated_capacity += free_hours
+            po_latest_start = workday
+            if accumulated_capacity + 1e-7 >= required_hours:
+                found_capacity_window = True
+                break
+
         for item in po_items:
             item["po_total_hours"] = po_hours
+            item["po_switch_hours_estimate"] = po_switch
             item["latest_start"] = po_latest_start
+            item["latest_start_capacity_feasible"] = found_capacity_window
 
     # NEW / CO 換款工時統一由 poaps_common 計算。
     def switch_hours(similar, is_new):

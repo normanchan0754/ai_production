@@ -6,6 +6,15 @@ from datetime import date, datetime, timedelta
 from django.apps import apps
 from django.core.exceptions import ValidationError
 
+from .poaps_common import (
+    allocate_switch_segments,
+    calculate_switch_hours,
+    get_order_schedule_window,
+    get_working_calendar,
+    load_line_settings,
+    validate_daily_capacity,
+)
+
 
 def _date(value, label):
     if isinstance(value, date):
@@ -52,10 +61,11 @@ def build_fcs_group_optimize_v2_preview(
     aps = APSFile.objects.filter(pk=aps_file_id, fty_text=factory).first() if aps_file_id else None
     if aps is None:
         raise ValidationError("找不到目前工廠對應的 APS FILE。")
-    capacity = float(aps.hours_per_day_int or 9)
+    calendar = get_working_calendar(
+        start_date=start, end_date=end, aps_file=aps
+    )
+    capacity = calendar["daily_hours"]
     pre_lead = max(0, int(aps.pre_leadtime_int or 0))
-    if capacity <= 0:
-        raise ValidationError("APS 每日工時必須大於 0。")
 
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
     rows = list(FcsDaily.objects.filter(
@@ -85,16 +95,12 @@ def build_fcs_group_optimize_v2_preview(
             seen_styles.add(key)
             current_style = key
 
-    ProductionLineStyle = apps.get_model("ai_production", "ProductionLineStyle")
-    available_dates = {}
-    for item in ProductionLineStyle.objects.filter(
-        fty_text=factory, line_name=group
-    ).values("Similar_text", "style_available_date"):
-        key = str(item.get("Similar_text") or "").strip()
-        if key and item.get("style_available_date"):
-            available_dates[key] = min(
-                item["style_available_date"], available_dates.get(key, item["style_available_date"])
-            )
+    line_settings = load_line_settings(factory=factory, line_name=group)
+    available_dates = {
+        similar: setting["style_available_date"]
+        for similar, setting in line_settings.items()
+        if setting["style_available_date"] is not None
+    }
 
     StyleSetting = apps.get_model("ai_production", "StyleSchedulingSetting")
     style_locks = {
@@ -122,8 +128,7 @@ def build_fcs_group_optimize_v2_preview(
         if not row.get("standard_arrival_date"):
             row["standard_arrival_date"] = material_by_order.get(str(row.get("order_id") or "").strip())
 
-    Holiday = apps.get_model("pki", "Holiday")
-    holidays = set(Holiday.objects.filter(hdate_date__range=(start, end)).values_list("hdate_date", flat=True))
+    holidays = calendar["holidays"]
 
     def is_blank(row):
         return str(row.get("style_text") or "").strip().upper() in {"", "BLANK"}
@@ -217,8 +222,16 @@ def build_fcs_group_optimize_v2_preview(
                 "reason": "MISSING_MATERIAL_AVAILABLE_OR_CRD",
             })
             continue
-        release = max(start, material + timedelta(days=pre_lead), available)
-        deadline = min(end, crd)
+        schedule_window = get_order_schedule_window(
+            window_start=start,
+            window_end=end,
+            material_date=material,
+            pre_lead_days=pre_lead,
+            style_available_date=available,
+            crd_date=crd,
+        )
+        release = schedule_window["earliest_date"]
+        deadline = schedule_window["latest_date"]
         if release > deadline:
             fixed_ids.add(row["id"])
             fixed_loads[day] += h
@@ -234,61 +247,21 @@ def build_fcs_group_optimize_v2_preview(
         demand.append({
             "row": row, "similar": similar, "qty_left": qty, "hours_left": h,
             "hours_per_qty": h / qty, "release": release, "deadline": deadline,
-            "material_release": max(start, material + timedelta(days=pre_lead)),
+            "material_release": schedule_window["material_release_date"],
             "material_date": material, "available_date": available,
             "original_date": day,
         })
 
-    # NEW / CO 換款設定一律讀取 ProductionLineStyle 正式設定表，
-    # 不依賴 FCS DAILY 內是否已有舊換款記錄。
-    ProductionLineStyle = apps.get_model("ai_production", "ProductionLineStyle")
-    switch_settings = defaultdict(list)
-    for setting in ProductionLineStyle.objects.filter(
-        fty_text=factory, line_name=group
-    ).values("id", "Similar_text", "switch_time", "capacity_per_hour"):
-        key = str(setting.get("Similar_text") or "").strip()
-        if key:
-            switch_settings[key].append({
-                "id": setting["id"],
-                "switch_time": float(setting.get("switch_time") or 0),
-                "capacity_per_hour": float(setting.get("capacity_per_hour") or 0),
-            })
-
+    # NEW / CO 換款工時統一由 poaps_common 計算。
     def switch_hours(similar, is_new):
-        settings = switch_settings.get(str(similar or "").strip(), [])
-        if not settings:
-            raise ValidationError(
-                f"{group} 款式 {similar} 在 ProductionLineStyle 找不到換款設定，"
-                "請先維護正式設定，不可使用 0 小時換款。"
-            )
-        if len(settings) != 1:
-            ids = "、".join(str(item["id"]) for item in settings)
-            raise ValidationError(
-                f"{group} 款式 {similar} 有多筆 ProductionLineStyle 設定（ID：{ids}），"
-                "請先整理成唯一設定。"
-            )
-        setting = settings[0]
-        raw = float(setting["switch_time"])
-        rate = float(setting["capacity_per_hour"])
-        if raw <= 0 or rate <= 0:
-            raise ValidationError(
-                f"{group} 款式 {similar} 的換款設定無效"
-                f"（switch_time={raw:g}, capacity_per_hour={rate:g}）。"
-            )
-        hours = (raw if is_new else raw / 4.0) / rate
-        if hours <= 0:
-            raise ValidationError(
-                f"{group} 款式 {similar} 計算出的換款工時不大於 0，停止優化。"
-            )
-        return hours
+        return calculate_switch_hours(
+            similar=similar,
+            is_new=is_new,
+            line_settings=line_settings,
+        )
 
     # Daily batch sequence: one Similar_text per day. Split PO demand as capacity permits.
-    days = []
-    cursor = start
-    while cursor <= end:
-        if _workday(cursor, holidays):
-            days.append(cursor)
-        cursor += timedelta(days=1)
+    days = calendar["workdays"]
 
     remaining = list(demand)
     batches = []
@@ -439,13 +412,15 @@ def build_fcs_group_optimize_v2_preview(
             if pending_switch:
                 if pending_switch["to_style"] != selected_style:
                     raise ValidationError("跨日換款狀態與當日選擇款式不一致。")
-                segment_hours = min(
-                    available_capacity, pending_switch["remaining_hours"]
+                segment = allocate_switch_segments(
+                    remaining_hours=pending_switch["remaining_hours"],
+                    available_hours=available_capacity,
                 )
+                segment_hours = segment["segment_hours"]
                 if segment_hours > 1e-7:
                     day_switch_hours = segment_hours
                     available_capacity -= segment_hours
-                    pending_switch["remaining_hours"] -= segment_hours
+                    pending_switch["remaining_hours"] = segment["remaining_hours"]
                     total_switch_hours += segment_hours
                     switch_events.append({
                         "date": day.isoformat(),
@@ -454,7 +429,7 @@ def build_fcs_group_optimize_v2_preview(
                         "switch_type": pending_switch["switch_type"],
                         "hours": round(segment_hours, 4),
                         "transition_id": pending_switch["transition_id"],
-                        "switch_complete": pending_switch["remaining_hours"] <= 1e-6,
+                        "switch_complete": segment["switch_complete"],
                     })
                     capacity_audit.append({
                         "date": day.isoformat(),
@@ -466,7 +441,7 @@ def build_fcs_group_optimize_v2_preview(
                         "reason": "GENERATED_SWITCH_EVENT",
                     })
 
-                if pending_switch["remaining_hours"] > 1e-6:
+                if not segment["switch_complete"]:
                     # 換款未完成：當日不可生產目標款式，下一工作日繼續。
                     selected = None
                 else:
@@ -516,13 +491,19 @@ def build_fcs_group_optimize_v2_preview(
                     current_style = selected_style
                     seen_styles.add(selected_style)
 
-        total = occupied + day_switch_hours + production_hours
+        capacity_check = validate_daily_capacity(
+            daily_capacity=capacity,
+            fixed_hours=occupied,
+            switch_hours=day_switch_hours,
+            production_hours=production_hours,
+        )
+        total = capacity_check["total_hours"]
         daily_rows.append({
             "date": day.isoformat(), "fixed_hours": round(occupied, 2),
             "switch_hours": round(day_switch_hours, 2),
             "production_hours": round(production_hours, 2),
             "total_hours": round(total, 2), "capacity_hours": capacity,
-            "over_capacity": total > capacity + 1e-6,
+            "over_capacity": capacity_check["over_capacity"],
             "similar": selected_style if production_hours else "",
         })
 

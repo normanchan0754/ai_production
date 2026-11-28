@@ -7,7 +7,11 @@ from openpyxl import load_workbook
 from dataclasses import dataclass, field
 from typing import List, Dict
 from pki.myunit import addformulawb
-from .poaps_common import calculate_switch_hours, get_material_release_date
+from .poaps_common import (
+    calculate_switch_hours,
+    get_material_release_date,
+    get_order_schedule_window,
+)
 # from .poplanapsco import Optimize_co
 from openpyxl.utils.dataframe import dataframe_to_rows
 from openpyxl.styles import PatternFill
@@ -549,15 +553,19 @@ def allocate_to_line(
     order_due_date = order["due_date"]
     order_material_date = order["material_date"]
     order_quantity = order["quantity"]
-    material_start = pd.Timestamp(get_material_release_date(
+    schedule_window = get_order_schedule_window(
+        window_start=line["start_date"],
+        window_end=cfg.END_DATE,
         material_date=order_material_date,
         pre_lead_days=cfg.PRE_LEADTIME,
-    ))
-    if line["style"] == order_style:
-        start_dt = max(line["start_date"], material_start, style_avail_date)
-    else:
-        start_dt = max(line["start_date"], material_start)
-    latest_end = order_due_date + timedelta(days=grace - 1)
+        style_available_date=(
+            style_avail_date if line["style"] == order_style else None
+        ),
+        crd_date=order_due_date,
+        grace_days=grace - 1,
+    )
+    start_dt = pd.Timestamp(schedule_window["earliest_date"])
+    latest_end = pd.Timestamp(schedule_window["latest_date"])
     line_dates = available_dates_dict.get(line_name, [])
     left = bisect_left(line_dates, start_dt)
     right = bisect_right(line_dates, latest_end)
@@ -1769,15 +1777,15 @@ def calculate_order_risk(
         # 最早可以開始
         # --------------------------------------------------------
 
-        start_date = max(
-            pd.Timestamp(
-                line["start_date"]
-            ),
-            pd.Timestamp(get_material_release_date(
-                material_date=material_date,
-                pre_lead_days=cfg.PRE_LEADTIME,
-            ))
+        schedule_window = get_order_schedule_window(
+            window_start=line["start_date"],
+            window_end=cfg.END_DATE,
+            material_date=material_date,
+            pre_lead_days=cfg.PRE_LEADTIME,
+            crd_date=due_date,
+            grace_days=0,
         )
+        start_date = pd.Timestamp(schedule_window["earliest_date"])
 
         # --------------------------------------------------------
         # grace period
@@ -2178,16 +2186,25 @@ def build_unique_line_reservations(
             due = pd.Timestamp(order["due_date"]).normalize()
             grace = pd.to_numeric(line.get("grace_period", 1), errors="coerce")
             grace = 1 if pd.isna(grace) else max(1, int(grace))
-            start = max(pd.Timestamp(line.get("start_date", cfg.START_DATE)).normalize(),
-                        pd.Timestamp(get_material_release_date(
-                            material_date=material,
-                            pre_lead_days=cfg.PRE_LEADTIME,
-                        )))
-            if line.get("style") == style and pd.notna(line.get("style_available_date")):
-                start = max(start, pd.Timestamp(line.get("style_available_date")).normalize())
+            style_available = (
+                line.get("style_available_date")
+                if line.get("style") == style
+                and pd.notna(line.get("style_available_date"))
+                else None
+            )
+            schedule_window = get_order_schedule_window(
+                window_start=line.get("start_date", cfg.START_DATE),
+                window_end=cfg.END_DATE,
+                material_date=material,
+                pre_lead_days=cfg.PRE_LEADTIME,
+                style_available_date=style_available,
+                crd_date=due,
+                grace_days=grace - 1,
+            )
+            start = pd.Timestamp(schedule_window["earliest_date"]).normalize()
+            latest = pd.Timestamp(schedule_window["latest_date"]).normalize()
             demand_groups.setdefault(style, []).append(
-                (due, material, style, line_name, line, float(qty), start,
-                 due + timedelta(days=grace-1))
+                (due, material, style, line_name, line, float(qty), start, latest)
             )
 
     # 先決定款號組別的優先次序；同一款號內仍按交期及物料日期排序。

@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import List, Dict
 from pki.myunit import addformulawb
 from .poaps_common import (
+    allocate_switch_segments,
     calculate_switch_hours,
     get_material_release_date,
     get_order_schedule_window,
@@ -659,7 +660,11 @@ def allocate_to_line(
                 if style_name != order_style
             )
             free = max(0.0, hours_per_day - used - reserved_other)
-            switch_hours = min(free, switch_left)
+            switch_segment = allocate_switch_segments(
+                remaining_hours=switch_left,
+                available_hours=free,
+            )
+            switch_hours = switch_segment["segment_hours"]
 
             if switch_hours <= 1e-9:
                 continue
@@ -694,7 +699,7 @@ def allocate_to_line(
                     max(0.0, free - switch_hours)
                 )
 
-            switch_left -= switch_hours
+            switch_left = switch_segment["remaining_hours"]
 
         if switch_left > 1e-9:
             # 防止資料邊界或浮點誤差造成只完成部分換款。
@@ -4036,10 +4041,14 @@ def generate_daily_schedule(
                         daily_key = (str(row['班組']).strip(), workday)
                         used_hours = daily_used_hours.get(daily_key, 0.0)
                         available_hours = max(0.0, HOURS_PER_DAY - used_hours)
-                        if available_hours <= 0.000001:
+                        switch_segment = allocate_switch_segments(
+                            remaining_hours=switch_remaining_hours,
+                            available_hours=available_hours,
+                        )
+                        hours_used = switch_segment["segment_hours"]
+                        if hours_used <= 0.000001:
                             continue
                         start_hour = used_hours
-                        hours_used = min(available_hours, switch_remaining_hours)
                         progress_qty = hours_used / switch_total_hours
                         daily_used_hours[daily_key] = min(HOURS_PER_DAY, used_hours + hours_used)
                         record = row.to_dict()
@@ -4050,7 +4059,7 @@ def generate_daily_schedule(
                         record['start_hour'] = start_hour
                         record['switch_time'] = hours_used
                         daily_records.append(record)
-                        switch_remaining_hours -= hours_used
+                        switch_remaining_hours = switch_segment["remaining_hours"]
                     continue
 
                 # =================================================

@@ -537,43 +537,88 @@ def build_fcs_group_optimize_v3_preview(
                     pending_switch = None
 
             if selected:
-                eligible.sort(key=lambda item: (
-                    item["deadline"], item["release"], item["original_date"],
-                    int(item["row"].get("sequence") or 0), int(item["row"]["id"])
-                ))
+                # 先按整張 PO 分組及排序，避免逐筆 FCS_DAILY 記錄交錯排產。
+                po_groups_today = defaultdict(list)
                 for item in eligible:
+                    po_id = str(item["row"].get("order_id") or "").strip()
+                    po_key = po_id or f"ROW:{item['row']['id']}"
+                    po_groups_today[po_key].append(item)
+
+                ordered_po_groups = sorted(
+                    po_groups_today.values(),
+                    key=lambda po_items: (
+                        min(x["deadline"] for x in po_items),
+                        min(x["release"] for x in po_items),
+                        min(x["original_date"] for x in po_items),
+                        str(po_items[0]["row"].get("order_id") or ""),
+                    ),
+                )
+
+                for po_items in ordered_po_groups:
                     if available_capacity <= 1e-7:
                         break
-                    piece_hours = min(item["hours_left"], available_capacity)
-                    piece_qty = min(item["qty_left"], piece_hours / item["hours_per_qty"])
-                    if piece_hours >= item["hours_left"] - 1e-7:
-                        piece_qty = item["qty_left"]
-                    piece_hours = piece_qty * item["hours_per_qty"]
-                    if piece_qty <= 1e-8 or piece_hours <= 1e-8:
+
+                    po_hours_left = sum(x["hours_left"] for x in po_items)
+                    if po_hours_left <= 1e-7:
                         continue
-                    batch = {
-                        "id": item["row"]["id"], "similar": selected_style,
-                        "style": item["row"].get("style_text") or "",
-                        "mpo": item["row"].get("mpo_text") or "",
-                        "order_id": item["row"].get("order_id") or "",
-                        "date": day.isoformat(), "qty": round(piece_qty, 4),
-                        "hours": round(piece_hours, 4),
-                        "from_date": item["original_date"].isoformat(),
-                        "split": piece_qty < float(item["row"].get("qty_int") or 0) - 1e-6,
-                    }
-                    batches.append(batch)
-                    capacity_audit.append({
-                        "date": day.isoformat(), "category": "PRODUCTION",
-                        "id": batch["id"], "style": batch["style"],
-                        "similar": selected_style, "mpo": batch["mpo"],
-                        "order_id": batch["order_id"], "qty": batch["qty"],
-                        "hours": batch["hours"],
-                        "reason": "OPTIMIZED_BATCH",
-                    })
-                    item["qty_left"] -= piece_qty
-                    item["hours_left"] -= piece_hours
-                    available_capacity -= piece_hours
-                    production_hours += piece_hours
+
+                    # PO 可在今日剩餘工時內完成，就整張完成後才處理下一張。
+                    if po_hours_left <= available_capacity + 1e-7:
+                        target_po_hours = po_hours_left
+                    # 只有整張 PO 大於每日總產能，才允許跨日拆分。
+                    elif po_hours_left > capacity + 1e-7:
+                        target_po_hours = available_capacity
+                    else:
+                        # PO 本身一天做得完，只是今日剩餘工時不足：留待下一工作日。
+                        continue
+
+                    for item in sorted(
+                        po_items,
+                        key=lambda x: (
+                            x["original_date"],
+                            int(x["row"].get("sequence") or 0),
+                            int(x["row"]["id"]),
+                        ),
+                    ):
+                        if target_po_hours <= 1e-7 or available_capacity <= 1e-7:
+                            break
+
+                        piece_hours = min(
+                            item["hours_left"], target_po_hours, available_capacity
+                        )
+                        piece_qty = min(
+                            item["qty_left"], piece_hours / item["hours_per_qty"]
+                        )
+                        if piece_hours >= item["hours_left"] - 1e-7:
+                            piece_qty = item["qty_left"]
+                        piece_hours = piece_qty * item["hours_per_qty"]
+                        if piece_qty <= 1e-8 or piece_hours <= 1e-8:
+                            continue
+
+                        batch = {
+                            "id": item["row"]["id"], "similar": selected_style,
+                            "style": item["row"].get("style_text") or "",
+                            "mpo": item["row"].get("mpo_text") or "",
+                            "order_id": item["row"].get("order_id") or "",
+                            "date": day.isoformat(), "qty": round(piece_qty, 4),
+                            "hours": round(piece_hours, 4),
+                            "from_date": item["original_date"].isoformat(),
+                            "split": piece_qty < float(item["row"].get("qty_int") or 0) - 1e-6,
+                        }
+                        batches.append(batch)
+                        capacity_audit.append({
+                            "date": day.isoformat(), "category": "PRODUCTION",
+                            "id": batch["id"], "style": batch["style"],
+                            "similar": selected_style, "mpo": batch["mpo"],
+                            "order_id": batch["order_id"], "qty": batch["qty"],
+                            "hours": batch["hours"],
+                            "reason": "OPTIMIZED_BATCH",
+                        })
+                        item["qty_left"] -= piece_qty
+                        item["hours_left"] -= piece_hours
+                        available_capacity -= piece_hours
+                        production_hours += piece_hours
+                        target_po_hours -= piece_hours
                 if production_hours > 0:
                     if current_style != selected_style:
                         current_style_run_days = 0

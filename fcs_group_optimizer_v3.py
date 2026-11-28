@@ -726,18 +726,51 @@ def build_fcs_group_optimize_v3_preview(
         po_completion_groups[po_key].append(item)
 
     po_completion_audit = []
+    po_crd_risk_count = 0
     for (similar, po_key), po_items in po_completion_groups.items():
         original_qty = sum(
             float(x["row"].get("qty_int") or 0) for x in po_items
         )
         remaining_qty = sum(x["qty_left"] for x in po_items)
-        allocated_qty = max(0.0, original_qty - remaining_qty)
-        allocated_dates = sorted({
-            batch["date"]
+        original_hours = sum(
+            float(x["row"].get("qty_int") or 0) * x["hours_per_qty"]
             for x in po_items
-            for batch in batches
-            if batch["id"] == x["row"]["id"]
-        })
+        )
+        remaining_hours = sum(x["hours_left"] for x in po_items)
+        po_batches = [
+            batch for batch in batches
+            if any(batch["id"] == x["row"]["id"] for x in po_items)
+        ]
+        allocated_dates = sorted({batch["date"] for batch in po_batches})
+        # 同一 PO 若來源記錄的 CRD 不一致，採最早 CRD 作保守稽核。
+        po_deadline = min(x["deadline"] for x in po_items)
+        allocated_before_crd_hours = sum(
+            float(batch["hours"] or 0)
+            for batch in po_batches
+            if date.fromisoformat(batch["date"]) <= po_deadline
+        )
+        allocated_after_crd_hours = sum(
+            float(batch["hours"] or 0)
+            for batch in po_batches
+            if date.fromisoformat(batch["date"]) > po_deadline
+        )
+        allocated_qty = max(0.0, original_qty - remaining_qty)
+        crd_shortfall_hours = max(
+            0.0, original_hours - allocated_before_crd_hours
+        )
+
+        if remaining_qty <= 1e-5 and allocated_after_crd_hours <= 1e-5:
+            crd_status = "COMPLETE_ON_TIME"
+        elif remaining_qty <= 1e-5:
+            crd_status = "COMPLETE_LATE"
+        elif po_deadline <= end:
+            crd_status = "AT_RISK"
+        else:
+            crd_status = "PENDING_OUTSIDE_RANGE"
+
+        if crd_status in {"COMPLETE_LATE", "AT_RISK"}:
+            po_crd_risk_count += 1
+
         po_completion_audit.append({
             "similar": similar,
             "order_id": (
@@ -746,11 +779,13 @@ def build_fcs_group_optimize_v3_preview(
             "original_qty": round(original_qty, 4),
             "allocated_qty": round(allocated_qty, 4),
             "remaining_qty": round(remaining_qty, 4),
-            "status": (
-                "COMPLETE" if remaining_qty <= 1e-5 else
-                "PARTIAL" if allocated_qty > 1e-5 else
-                "NOT_SCHEDULED"
-            ),
+            "original_hours": round(original_hours, 4),
+            "remaining_hours": round(remaining_hours, 4),
+            "crd": po_deadline.isoformat(),
+            "allocated_before_crd_hours": round(allocated_before_crd_hours, 4),
+            "allocated_after_crd_hours": round(allocated_after_crd_hours, 4),
+            "crd_shortfall_hours": round(crd_shortfall_hours, 4),
+            "crd_status": crd_status,
             "scheduled_dates": allocated_dates,
         })
 
@@ -871,6 +906,7 @@ def build_fcs_group_optimize_v3_preview(
         "allocated_hours": round(sum(item["hours"] for item in batches), 2),
         "unallocated_count": len(unallocated), "unallocated": unallocated,
         "po_completion_audit": po_completion_audit,
+        "po_crd_risk_count": po_crd_risk_count,
         "before_switch_count": before_switch_count,
         "after_switch_count": transitions,
         "switch_hours": round(total_switch_hours, 2),
@@ -887,6 +923,7 @@ def build_fcs_group_optimize_v3_preview(
             "BLOCKED_OVER_CAPACITY" if after_over else
             "BLOCKED_AUDIT_MISMATCH" if audit_mismatches else
             "BLOCKED_LOCK_AUDIT" if not lock_audit_ok else
+            "CRD_AT_RISK" if po_crd_risk_count else
             "READY_FOR_REVIEW"
         ),
         "warnings": warnings + ([
@@ -894,6 +931,10 @@ def build_fcs_group_optimize_v3_preview(
         ] if not lock_audit_ok else []) + [
             f"{item['date']}：稽核工時與每日合計不一致，差額 {item['difference']:.2f}h。"
             for item in audit_mismatches
+        ] + [
+            f"PO {item['order_id'] or item['similar']}：CRD {item['crd']}，狀態 {item['crd_status']}，尚欠 {item['remaining_hours']:.2f}h，CRD 前工時缺口 {item['crd_shortfall_hours']:.2f}h。"
+            for item in po_completion_audit
+            if item["crd_status"] in {"COMPLETE_LATE", "AT_RISK"}
         ],
         "write_back": False,
         "note": "V3 CRD-near preview：依 PO 工時及估算換款工時反推最遲開工日，避免過早生產；同款須累積達到設定的實際生產工作日才可換款；每日最多兩個 Similar_text（目前可移動排程每日至多一款，固定記錄可佔另一款）。沿用 APS 每日工時、Holiday、材料放行、STYLE 可生產日期、CRD、LOCK 及 NEW／CO 跨日換款規則。此為估算式確定性排程，實際 CRD 可行性以預覽未完成清單及容量稽核為準；不會寫入資料庫。",

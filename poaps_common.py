@@ -203,14 +203,19 @@ def get_order_schedule_window(
     material_release = get_material_release_date(
         material_date=material_date, pre_lead_days=pre_lead_days
     )
-    available = _as_date(style_available_date, "款式可生產日期", required=True)
+    available = _as_date(style_available_date, "款式可生產日期")
     crd = _as_date(crd_date, "CRD", required=True)
     try:
-        grace = max(0, int(grace_days or 0))
+        # 允許負數日期偏移，以兼容 APS 舊規則 grace_period - 1；
+        # 例如 grace_period=0 時，最遲日期就是 CRD 前一天。
+        grace = int(grace_days or 0)
     except (TypeError, ValueError):
-        raise ValidationError("CRD 寬限天數必須是非負整數。")
+        raise ValidationError("CRD 日期偏移必須是整數。")
 
-    earliest = max(start, material_release, available)
+    earliest_candidates = [start, material_release]
+    if available is not None:
+        earliest_candidates.append(available)
+    earliest = max(earliest_candidates)
     latest = min(end, crd + timedelta(days=grace))
     original = _as_date(original_date, "原排程日期")
     if keep_original_date:

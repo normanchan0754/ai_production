@@ -139,7 +139,7 @@ def replan_style(*, aps_file, similar, groups, settings):
             )
 
             try:
-                schedule_hours = float(settings.get("hours", aps_file.hours_per_day_int or 9))
+                schedule_hours = float(aps_file.hours_per_day_int or 9)
                 lead_days = int(settings.get("lead", aps_file.pre_leadtime_int or 0))
                 ascending = int(settings.get("ascending", aps_file.ascending_int or 0))
                 material_priority = int(settings.get("material", aps_file.material_priority_int or 0))

@@ -17,9 +17,6 @@ def fcs_daily_group_optimize_v3_api(request):
             date_to=request.GET.get("date_to", ""),
             locked_only=request.GET.get("locked_only", "") == "1",
             aps_file_id=request.GET.get("aps_file_id", ""),
-            min_style_production_days=request.GET.get(
-                "min_style_production_days", "15"
-            ),
         )
         return JsonResponse(
             {"ok": True, **result},

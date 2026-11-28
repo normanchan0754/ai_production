@@ -267,11 +267,19 @@ def build_fcs_group_optimize_v3_preview(
         # 從 CRD deadline 倒數；實際排程仍會逐日核算每日產能及換款。
         is_new_estimate = similar not in seen_styles
         estimated_switch = (
-            calculate_switch_hours(similar=similar, is_new=is_new_estimate, line_settings=line_settings)
-            if current_style and current_style != similar else 0.0
+            calculate_switch_hours(
+                similar=similar,
+                is_new=is_new_estimate,
+                line_settings=line_settings,
+            )
+            if current_style != similar else 0.0
         )
         required_days = max(1, int((h + estimated_switch + capacity - 1e-9) // capacity))
-        deadline_index = day_index.get(deadline, len(days) - 1)
+        # CRD 可能落在星期日或 Holiday；倒數時使用 CRD 前最後一個工作日。
+        deadline_index = max(
+            (index for workday, index in day_index.items() if workday <= deadline),
+            default=0,
+        )
         latest_start_index = max(0, deadline_index - required_days + 1)
         latest_start = max(release, days[latest_start_index]) if days else release
         demand.append({

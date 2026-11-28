@@ -150,7 +150,17 @@
           <div class="d-flex gap-2">
             <button type="button" class="btn btn-outline-success btn-sm" id="fcsOptimizeExportButton" disabled>EXPORT EXCEL</button>
             <button type="button" class="btn btn-success btn-sm" id="fcsOptimizeConfirmButton" disabled>CONFIRM WRITE TO FCS DAILY</button>
-            <button type="button" class="btn btn-primary btn-sm" id="fcsOptimizeRunButton">計算每日滿載</button>
+            <button type="button" class="btn btn-primary btn-sm" id="fcsOptimizeRunButton">計算每日滿載 V2</button>
+            <button type="button" class="btn btn-warning btn-sm" id="fcsOptimizeV3RunButton">V3 CRD 優化</button>
+          </div>
+        </div>
+        <div class="row g-2 align-items-end mb-2">
+          <div class="col-auto">
+            <label class="form-label small mb-1" for="fcsV3MinStyleDays">同款最少生產工作日</label>
+            <input type="number" class="form-control form-control-sm" id="fcsV3MinStyleDays" min="10" step="1" value="15" style="width:110px">
+          </div>
+          <div class="col">
+            <div class="small text-secondary pb-1">V3 預設 15 天，最低 10 天；只計算實際生產工作日。V3 目前只產生預覽，不會寫入正式 FCS DAILY。</div>
           </div>
         </div>
         <div class="small text-secondary mb-2" id="fcsOptimizeStatus">按「計算每日滿載」產生預覽；不會修改正式排程。</div>
@@ -176,6 +186,13 @@
               <tr><th>空檔日期</th><th>STYLE</th><th>同款</th><th>MPO</th><th class="text-end">剩餘數量</th><th>材料到廠日</th><th>最早可上線日</th><th>STYLE 可生產日</th><th>CRD</th><th>未安排原因</th></tr>
             </thead>
             <tbody id="fcsOptimizeIdleGapRows"><tr><td colspan="10" class="text-center text-secondary">尚未計算</td></tr></tbody>
+          </table>
+        </div>
+        <div class="fw-semibold small mb-2">V3 CRD 可行性稽核</div>
+        <div class="table-responsive mb-3" style="max-height:30vh;overflow:auto;">
+          <table class="table table-sm table-bordered table-hover align-middle mb-0">
+            <thead class="table-light"><tr><th>同款</th><th>ORDER ID</th><th>CRD</th><th>狀態</th><th class="text-end">原始工時</th><th class="text-end">CRD 前已排工時</th><th class="text-end">工時缺口</th><th class="text-end">剩餘工時</th></tr></thead>
+            <tbody id="fcsOptimizeCrdAuditRows"><tr><td colspan="8" class="text-center text-secondary">V3 尚未計算</td></tr></tbody>
           </table>
         </div>
         <div class="fw-semibold small mb-2">提前移動的 PO 明細</div>
@@ -722,7 +739,9 @@
   const optimizeCapacityRowsEl=document.getElementById("fcsOptimizeCapacityRows");
   const optimizeStatusEl=document.getElementById("fcsOptimizeStatus");
   const optimizeRunButton=document.getElementById("fcsOptimizeRunButton");
+  const optimizeV3RunButton=document.getElementById("fcsOptimizeV3RunButton");
   const optimizeExportButton=document.getElementById("fcsOptimizeExportButton");
+  let optimizeMode="V2";
   const optimizeConfirmButton=document.getElementById("fcsOptimizeConfirmButton");
   let optimizePreviewReady=false;
   let optimizeSortState={column:-1,direction:1};
@@ -815,8 +834,20 @@
       locked_only:lockedOnly.checked?"1":"0",
       aps_file_id:factoryEl.dataset.apsFileId||""
     });
+    if(optimizeMode==="V3"){
+      const minDays=Number(document.getElementById("fcsV3MinStyleDays").value||15);
+      if(!Number.isInteger(minDays)||minDays<10){
+        optimizeStatusEl.textContent="同款最少生產工作日必須是大於或等於 10 的整數。";
+        optimizeRunButton.disabled=false;
+        return;
+      }
+      params.set("min_style_production_days",String(minDays));
+    }
     try{
-      const response=await fetch("{% url 'ai_production:fcs_daily_group_optimize_v2_api' %}?"+params.toString());
+      const apiUrl=optimizeMode==="V3"
+        ? "{% url 'ai_production:fcs_daily_group_optimize_v3_api' %}"
+        : "{% url 'ai_production:fcs_daily_group_optimize_v2_api' %}";
+      const response=await fetch(apiUrl+"?"+params.toString());
       const data=await response.json();
       if(!response.ok||!data.ok)throw new Error(data.error||"計算失敗");
       const summary=document.getElementById("fcsOptimizeSummary");
@@ -830,7 +861,9 @@
         ["LOCK 保留稽核",data.lock_audit?.status==="NO_LOCKED_ROWS"?"沒有鎖定記錄":(data.lock_audit?.ok?"通過":"失敗")],
         ["換款次數（原 → 優化）",String(data.before_switch_count||0)+" → "+String(data.after_switch_count||0)],
         ["原排超產能日",data.before_over_capacity_days],["優化後超產能日",data.after_over_capacity_days],
-        ["每日容量稽核",data.capacity_audit_ok?"一致":"不一致"],["預覽狀態",data.preview_status]
+        ["每日容量稽核",data.capacity_audit_ok?"一致":"不一致"],
+        ...(optimizeMode==="V3"?[["CRD 風險 PO",data.po_crd_risk_count||0],["同款最少生產工作日",data.min_style_production_days||15]]:[]),
+        ["預覽狀態",data.preview_status]
       ];
       summary.replaceChildren();
       cards.forEach(([label,value])=>{
@@ -871,6 +904,25 @@
         td.colSpan=10;td.className="text-center text-secondary";td.textContent="沒有完全空檔工作日";
         tr.appendChild(td);idleGapBody.appendChild(tr);
       }
+      const crdAuditBody=document.getElementById("fcsOptimizeCrdAuditRows");
+      crdAuditBody.replaceChildren();
+      (data.po_completion_audit||[]).forEach(item=>{
+        const tr=document.createElement("tr");
+        optimizeCell(tr,item.similar);optimizeCell(tr,item.order_id);optimizeCell(tr,item.crd);
+        optimizeCell(tr,item.crd_status);
+        optimizeCell(tr,Number(item.original_hours||0).toFixed(2),"text-end");
+        optimizeCell(tr,Number(item.allocated_before_crd_hours||0).toFixed(2),"text-end");
+        optimizeCell(tr,Number(item.crd_shortfall_hours||0).toFixed(2),"text-end");
+        optimizeCell(tr,Number(item.remaining_hours||0).toFixed(2),"text-end");
+        if(["AT_RISK","COMPLETE_LATE"].includes(item.crd_status))tr.classList.add("table-danger");
+        crdAuditBody.appendChild(tr);
+      });
+      if(!crdAuditBody.children.length){
+        const tr=document.createElement("tr"),td=document.createElement("td");
+        td.colSpan=8;td.className="text-center text-secondary";
+        td.textContent=optimizeMode==="V3"?"沒有 PO CRD 稽核資料":"只在 V3 顯示";
+        tr.appendChild(td);crdAuditBody.appendChild(tr);
+      }
       optimizeRowsEl.replaceChildren();
       (data.batches||[]).forEach(item=>{
         const tr=document.createElement("tr");
@@ -896,7 +948,7 @@
         optimizeRowsEl.appendChild(tr);
       });
       const mismatches=data.capacity_audit_mismatches||[],warnings=data.warnings||[];
-      optimizeStatusEl.textContent="V2 統一批次排程完成："+data.total_rows+" 筆資料；排入 "+data.batch_count+
+      optimizeStatusEl.textContent=(optimizeMode==="V3"?"V3 CRD 靠近式預覽完成：":"V2 統一批次排程完成：")+data.total_rows+" 筆資料；排入 "+data.batch_count+
         " 個批次（拆分 "+data.split_batch_count+"）；未能安排 "+data.unallocated_count+
         " 筆；換款次數 "+data.before_switch_count+" → "+data.after_switch_count+
         "；每日容量稽核 "+(data.capacity_audit_ok?"一致":"不一致")+"。"+
@@ -905,7 +957,7 @@
         (warnings.length?" 注意："+warnings.join("；"):"");
       optimizePreviewReady=true;
       optimizeExportButton.disabled=false;
-      optimizeConfirmButton.disabled=!(data.after_over_capacity_days===0 && data.capacity_audit_ok && data.unallocated_count===0 && !lockedOnly.checked);
+      optimizeConfirmButton.disabled=!(optimizeMode==="V2" && data.after_over_capacity_days===0 && data.capacity_audit_ok && data.unallocated_count===0 && !lockedOnly.checked);
     }catch(error){
       optimizeConfirmButton.disabled=true;
       optimizeStatusEl.textContent="預覽失敗："+error.message;
@@ -953,7 +1005,18 @@
     }
   }
   optimizeConfirmButton.addEventListener("click",confirmGroupOptimizeWrite);
-  optimizeRunButton.addEventListener("click",runGroupOptimize);
+  optimizeRunButton.addEventListener("click",()=>{
+    optimizeMode="V2";
+    optimizeRunButton.textContent="計算每日滿載 V2";
+    optimizeV3RunButton.classList.remove("active");
+    runGroupOptimize();
+  });
+  optimizeV3RunButton.addEventListener("click",()=>{
+    optimizeMode="V3";
+    optimizeRunButton.textContent="計算每日滿載 V2";
+    optimizeV3RunButton.classList.add("active");
+    runGroupOptimize();
+  });
   document.getElementById("fcsOptimizeButton").addEventListener("click",()=>{
     const groups=[...new Set(filteredGroups.map(value=>String(value||"").trim()).filter(Boolean))];
     if(groups.length!==1){
@@ -963,7 +1026,9 @@
       return;
     }
     document.getElementById("fcsOptimizeGroup").textContent=groups[0];
-    optimizeStatusEl.textContent="按「計算減少空檔」產生預覽；不會修改正式排程。";
+    optimizeMode="V2";
+    optimizeV3RunButton.classList.remove("active");
+    optimizeStatusEl.textContent="選擇 V2 或 V3 產生預覽；預覽不會自動修改正式排程。";
     optimizePreviewReady=false;
     optimizeExportButton.disabled=true;
     optimizeConfirmButton.disabled=true;

@@ -62,7 +62,7 @@
   <div class="d-flex flex-nowrap align-items-end gap-2" style="min-width:1050px;">
     <div style="flex:0 0 13%;">
       <label class="form-label">工廠</label>
-      <div class="form-control bg-light" id="filterFactory" data-factory="{{ factory|escape }}" data-aps-file-id="{{ aps_file_id }}" data-aps-hours="{{ aps_hours_per_day|default:9 }}" data-aps-lead="{{ aps_pre_leadtime|default:7 }}" data-aps-ascending="{{ aps_ascending|default:1 }}" data-aps-material="{{ aps_material_priority|default:1 }}">{{ factory|default:"未指定 APS FILE" }}</div>
+      <div class="form-control bg-light" id="filterFactory" data-factory="{{ factory|escape }}" data-aps-file-id="{{ aps_file_id }}" data-aps-planstart="{{ aps_planstart_date|escape }}" data-aps-planend="{{ aps_planend_date|escape }}" data-aps-hours="{{ aps_hours_per_day|default:9 }}" data-aps-lead="{{ aps_pre_leadtime|default:7 }}" data-aps-ascending="{{ aps_ascending|default:1 }}" data-aps-material="{{ aps_material_priority|default:1 }}">{{ factory|default:"未指定 APS FILE" }}</div>
     </div>
     <div style="flex:0 0 13%;">
       <label class="form-label" for="filterGroup">GROUP</label>
@@ -444,8 +444,10 @@
     const day=String(date.getDate()).padStart(2,"0");
     return year+"-"+month+"-"+day;
   };
-  dateFromEl.value=toDateInputValue(defaultStart);
-  dateToEl.value=toDateInputValue(defaultEnd);
+  // 從 APS FILE 進入時，日期範圍直接使用該 APS FILE 的開始／結束排單日期。
+  // 沒有 APS FILE 日期時，才沿用原本的預設日期範圍。
+  dateFromEl.value=factoryEl.dataset.apsPlanstart||toDateInputValue(defaultStart);
+  dateToEl.value=factoryEl.dataset.apsPlanend||toDateInputValue(defaultEnd);
 
   function updateExcelFileName(filename){
     if(!excelFileNameEl||!filename)return;

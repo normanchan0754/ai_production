@@ -1777,16 +1777,6 @@ def calculate_order_risk(
         # 最早可以開始
         # --------------------------------------------------------
 
-        schedule_window = get_order_schedule_window(
-            window_start=line["start_date"],
-            window_end=cfg.END_DATE,
-            material_date=material_date,
-            pre_lead_days=cfg.PRE_LEADTIME,
-            crd_date=due_date,
-            grace_days=0,
-        )
-        start_date = pd.Timestamp(schedule_window["earliest_date"])
-
         # --------------------------------------------------------
         # grace period
         # --------------------------------------------------------
@@ -1799,15 +1789,17 @@ def calculate_order_risk(
             or 0
         )
 
-        latest_date = (
-                due_date
-                + timedelta(
-            days=max(
-                grace - 1,
-                0
-            )
+        schedule_window = get_order_schedule_window(
+            window_start=line["start_date"],
+            window_end=cfg.END_DATE,
+            material_date=material_date,
+            pre_lead_days=cfg.PRE_LEADTIME,
+            crd_date=due_date,
+            # 此處沿用舊規則：grace=0 或 1 都以 CRD 當日為最遲日期。
+            grace_days=max(grace - 1, 0),
         )
-        )
+        start_date = pd.Timestamp(schedule_window["earliest_date"])
+        latest_date = pd.Timestamp(schedule_window["latest_date"])
 
         # --------------------------------------------------------
         # 該 LINE 工作日

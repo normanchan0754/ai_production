@@ -61,7 +61,9 @@ def load_line_settings(*, factory, line_name, similar=None):
             raise ValidationError(
                 f"LINE_STYLE ID {row['id']} 的 switch_time 或 capacity_per_hour 不是有效數值。"
             )
-        if switch_time <= 0 or rate <= 0:
+        # switch_time=0 代表該款不需要換款工時，沿用 APS Engine 的既有處理；
+        # 負數不合法，每小時產能則必須大於 0。
+        if switch_time < 0 or rate <= 0:
             raise ValidationError(
                 f"{line_name} 款式 {key} 設定無效"
                 f"（switch_time={switch_time:g}, capacity_per_hour={rate:g}）。"

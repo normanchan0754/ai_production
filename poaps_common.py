@@ -178,8 +178,10 @@ def get_style_available_date(*, similar, line_settings=None,
     setting = settings.get(str(similar or "").strip())
     if not setting:
         raise ValidationError(f"找不到款式 {similar} 的 LINE_STYLE 設定。")
+    # LINE_STYLE.style_available_date 是可選欄位；未設定時沿用 APS
+    # 原有行為，不額外限制款式開始日期。
     return _as_date(
-        setting.get("style_available_date"), "款式可生產日期", required=True
+        setting.get("style_available_date"), "款式可生產日期"
     )
 
 

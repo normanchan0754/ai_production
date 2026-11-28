@@ -290,6 +290,50 @@ def build_fcs_group_optimize_v3_preview(
             "original_date": day, "latest_start": latest_start,
         })
 
+    # 同一 PO 可能分散在多筆 FCS_DAILY 原始日期記錄。
+    # V3 以整張 PO 的總工時反推最遲開工日，避免只按單筆記錄估算而過早開工。
+    po_groups = defaultdict(list)
+    for item in demand:
+        po_key = (
+            item["similar"],
+            str(item["row"].get("order_id") or "").strip()
+            or f"ROW:{item['row']['id']}",
+        )
+        po_groups[po_key].append(item)
+
+    for po_items in po_groups.values():
+        po_hours = sum(item["hours_left"] for item in po_items)
+        po_release = min(item["release"] for item in po_items)
+        po_deadline = min(item["deadline"] for item in po_items)
+        po_similar = po_items[0]["similar"]
+        po_is_new = po_similar not in seen_styles
+        po_switch = (
+            calculate_switch_hours(
+                similar=po_similar,
+                is_new=po_is_new,
+                line_settings=line_settings,
+            )
+            if current_style != po_similar else 0.0
+        )
+        required_days = max(
+            1,
+            int((po_hours + po_switch + capacity - 1e-9) // capacity),
+        )
+        deadline_index = max(
+            (index for workday, index in day_index.items() if workday <= po_deadline),
+            default=0,
+        )
+        latest_start_index = max(0, deadline_index - required_days + 1)
+        # 材料放行日可能是假日；向後取第一個可工作的日期。
+        release_workdays = [workday for workday in days if workday >= po_release]
+        po_latest_start = max(
+            days[latest_start_index],
+            release_workdays[0] if release_workdays else po_release,
+        ) if days else po_release
+        for item in po_items:
+            item["po_total_hours"] = po_hours
+            item["latest_start"] = po_latest_start
+
     # NEW / CO 換款工時統一由 poaps_common 計算。
     def switch_hours(similar, is_new):
         return calculate_switch_hours(

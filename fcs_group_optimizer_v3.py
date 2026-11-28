@@ -433,7 +433,6 @@ def build_fcs_group_optimize_v3_preview(
                 release = min(item["release"] for item in eligible)
                 backlog_hours = sum(item["hours_left"] for item in eligible)
                 # latest_start 只作緊急程度參考，不再排除尚未到期的 PO。
-                urgent = any(day >= item["latest_start"] for item in eligible)
 
                 # 先處理已到最遲開工日的需求，再按 CRD；
                 # 同等緊急程度下才優先延續現有款式及降低換款成本。

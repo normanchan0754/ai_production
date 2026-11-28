@@ -2254,10 +2254,14 @@ def build_unique_line_reservations(
                 if free <= 1e-9:
                     continue
                 if needs_switch and switch_remaining > 1e-9:
-                    switch_hours = min(free, switch_remaining)
+                    switch_segment = allocate_switch_segments(
+                        remaining_hours=switch_remaining,
+                        available_hours=free,
+                    )
+                    switch_hours = switch_segment["segment_hours"]
                     day_res[style] = day_res.get(style, 0.0) + switch_hours
                     free -= switch_hours
-                    switch_remaining -= switch_hours
+                    switch_remaining = switch_segment["remaining_hours"]
                     if switch_remaining > 1e-9:
                         continue
                     needs_switch = False

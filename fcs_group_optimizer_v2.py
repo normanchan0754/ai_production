@@ -353,10 +353,8 @@ def build_fcs_group_optimize_v2_preview(
                 release = min(item["release"] for item in eligible)
                 backlog_hours = sum(item["hours_left"] for item in eligible)
 
-                # Priority: earliest CRD first; for equal CRD, continue the
-                # current style, then prefer a previously produced style.
-                # This prevents a less urgent current-style PO from blocking
-                # another style whose CRD is closer.
+                # Priority: continue current style, then CO before NEW,
+                # then earliest CRD and larger same-style backlog.
                 switch_needed = current_style != similar
                 is_new = similar not in seen_styles
                 sh = switch_hours(similar, is_new) if switch_needed else 0.0
@@ -374,10 +372,9 @@ def build_fcs_group_optimize_v2_preview(
                         continue
 
                 candidates.append((
-                    due,
                     0 if similar == current_style else 1,
                     0 if similar in seen_styles else 1,
-                    -backlog_hours, release, sh, similar, eligible,
+                    due, -backlog_hours, release, sh, similar, eligible,
                     switch_needed, is_new,
                 ))
 

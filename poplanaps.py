@@ -564,7 +564,9 @@ def allocate_to_line(
             style_avail_date if line["style"] == order_style else None
         ),
         crd_date=order_due_date,
-        grace_days=grace - 1,
+        # APS_CONFIRM 嚴格以 CRD 當日為最後可生產日，不允許 grace_period
+        # 把生產日期延後到 CRD 之後。
+        grace_days=0,
     )
     start_dt = pd.Timestamp(schedule_window["earliest_date"])
     latest_end = pd.Timestamp(schedule_window["latest_date"])

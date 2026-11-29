@@ -285,12 +285,14 @@ def build_fcs_group_optimize_v2_preview(
 
         fixed_today = fixed_styles.get(day, set())
         if len(fixed_today) == 1:
-            # A locked/style-locked PO determines the line state for this date.
+            # 固定排程只有一款時，該款決定當日線上狀態。
             current_style = next(iter(fixed_today))
             seen_styles.add(current_style)
         elif len(fixed_today) > 1:
+            # 同日多個固定款式沒有可靠的先後順序，不能推斷換款狀態。
             warnings.append(
-                f"{day.isoformat()}：固定排程同日包含多個 Similar_text，V2 不會再插入其他款式。"
+                f"{day.isoformat()}：固定排程同日包含多個 Similar_text，"
+                "為避免錯算 NEW／CO，本日不插入其他款式。"
             )
             daily_rows.append({
                 "date": day.isoformat(), "fixed_hours": round(occupied, 2),
@@ -299,9 +301,12 @@ def build_fcs_group_optimize_v2_preview(
                 "over_capacity": occupied > capacity + 1e-6, "similar": "",
             })
             continue
-        candidates = []
+
+        available_capacity = max(0.0, capacity - occupied)
+        production_hours = 0.0
+        day_switch_hours = 0.0
+        selected_styles = []
         blocked_by_switch = []
-        available_capacity_today = max(0.0, capacity - occupied)
 
         def switch_finish_day(target_style, required_hours):
             accumulated = 0.0
@@ -315,110 +320,115 @@ def build_fcs_group_optimize_v2_preview(
                 if free_hours <= 1e-7:
                     break
                 accumulated += free_hours
-                # Keep positive capacity on the completion day for production.
+                # 換款完成日必須仍有正數工時可安排生產。
                 if accumulated > required_hours + 1e-7:
                     return check_day
             return None
 
-        if pending_switch:
-            similar = pending_switch["to_style"]
-            eligible = [
-                item for item in remaining
-                if item["similar"] == similar and item["hours_left"] > 1e-7
-                and item["release"] <= day <= item["deadline"]
-            ]
-            if eligible:
-                due = min(item["deadline"] for item in eligible)
-                release = min(item["release"] for item in eligible)
-                backlog_hours = sum(item["hours_left"] for item in eligible)
-                selected = (
-                    1, 0 if pending_switch["is_new"] else 1,
-                    due, -backlog_hours, release, pending_switch["total_hours"],
-                    similar, eligible, True, pending_switch["is_new"],
-                )
-            else:
-                selected = None
+        # 同一工作日可連續安排多個 Similar_text。
+        # 每次轉款先扣除 NEW／CO 工時，完成換款後才可生產目標款。
+        loop_guard = 0
+        while available_capacity > 1e-7:
+            loop_guard += 1
+            if loop_guard > max(100, len(remaining) * 4 + 20):
                 warnings.append(
-                    f"{day.isoformat()}：跨日換款 {similar} 尚未完成，但當日已沒有可排 PO。"
+                    f"{day.isoformat()}：當日多款排程達到安全迴圈上限，"
+                    "已停止分配以避免重複排程。"
                 )
-        else:
-            for similar in {item["similar"] for item in remaining if item["hours_left"] > 1e-7}:
-                eligible = [item for item in remaining if item["similar"] == similar
-                            and item["hours_left"] > 1e-7
-                            and item["release"] <= day <= item["deadline"]]
-                if not eligible:
-                    continue
-
-                due = min(item["deadline"] for item in eligible)
-                release = min(item["release"] for item in eligible)
-                backlog_hours = sum(item["hours_left"] for item in eligible)
-
-                # Priority: continue current style, then CO before NEW,
-                # then earliest CRD and larger same-style backlog.
-                switch_needed = current_style != similar
-                is_new = similar not in seen_styles
-                sh = switch_hours(similar, is_new) if switch_needed else 0.0
-
-                if fixed_today and similar not in fixed_today:
-                    continue
-
-                finish_day = day
-                if switch_needed:
-                    finish_day = switch_finish_day(similar, sh)
-                    if finish_day is None or not any(
-                        item["deadline"] >= finish_day for item in eligible
-                    ):
-                        blocked_by_switch.append((similar, sh))
-                        continue
-
-                candidates.append((
-                    0 if similar == current_style else 1,
-                    0 if similar in seen_styles else 1,
-                    due, -backlog_hours, release, sh, similar, eligible,
-                    switch_needed, is_new,
-                ))
-
-            candidates.sort(key=lambda x: (
-                x[0], x[1], x[2], x[3], x[4], x[5], x[6]
-            ))
-            selected = candidates[0] if candidates else None
-
-        if selected is None and blocked_by_switch:
-            blocked_text = "、".join(
-                f"{similar}（{hours:.2f}h）" for similar, hours in blocked_by_switch
-            )
-            warnings.append(
-                f"{day.isoformat()}：候選款式在連續可用工作日內無法完成換款並保留生產工時，無可行款式可排：{blocked_text}。"
-            )
-        production_hours = 0.0
-        day_switch_hours = 0.0
-        selected_style = ""
-        if selected:
-            _, _, _, _, _, sh, selected_style, eligible, switch_needed, is_new = selected
-            available_capacity = max(0.0, capacity - occupied)
-
-            if switch_needed and pending_switch is None:
-                pending_switch = {
-                    "from_style": current_style or "",
-                    "to_style": selected_style,
-                    "switch_type": "NEW" if is_new else "CO",
-                    "is_new": is_new,
-                    "total_hours": sh,
-                    "remaining_hours": sh,
-                    "transition_id": f"{day.isoformat()}-{selected_style}-{('NEW' if is_new else 'CO')}",
-                }
-                transitions += 1
+                break
 
             if pending_switch:
-                if pending_switch["to_style"] != selected_style:
-                    raise ValidationError("跨日換款狀態與當日選擇款式不一致。")
+                target_style = pending_switch["to_style"]
+                eligible = [
+                    item for item in remaining
+                    if item["similar"] == target_style
+                    and item["hours_left"] > 1e-7
+                    and item["release"] <= day <= item["deadline"]
+                ]
+                if not eligible:
+                    warnings.append(
+                        f"{day.isoformat()}：跨日換款 {target_style} 尚未完成，"
+                        "但當日沒有日期條件符合的 PO。"
+                    )
+                    break
+                selected_style = target_style
+                is_new = pending_switch["is_new"]
+            else:
+                candidates = []
+                for similar in {
+                    item["similar"] for item in remaining
+                    if item["hours_left"] > 1e-7
+                }:
+                    eligible = [
+                        item for item in remaining
+                        if item["similar"] == similar
+                        and item["hours_left"] > 1e-7
+                        and item["release"] <= day <= item["deadline"]
+                    ]
+                    if not eligible:
+                        continue
+                    if fixed_today and similar not in fixed_today:
+                        continue
+
+                    due = min(item["deadline"] for item in eligible)
+                    release = min(item["release"] for item in eligible)
+                    backlog_hours = sum(item["hours_left"] for item in eligible)
+                    switch_needed = current_style != similar
+                    is_new = similar not in seen_styles
+                    sh = switch_hours(similar, is_new) if switch_needed else 0.0
+
+                    if switch_needed:
+                        finish_day = switch_finish_day(similar, sh)
+                        if finish_day is None or not any(
+                            item["deadline"] >= finish_day for item in eligible
+                        ):
+                            blocked_by_switch.append((similar, sh))
+                            continue
+
+                    # 優先延續當前款式；其次已生產過的款式（CO），
+                    # 再按 CRD、同款待排工時及材料放行日排序。
+                    candidates.append((
+                        0 if similar == current_style else 1,
+                        0 if similar in seen_styles else 1,
+                        due, -backlog_hours, release, sh, similar,
+                        eligible, switch_needed, is_new,
+                    ))
+
+                candidates.sort(key=lambda x: (
+                    x[0], x[1], x[2], x[3], x[4], x[5], x[6]
+                ))
+                if not candidates:
+                    break
+
+                (
+                    _, _, _, _, _, sh, selected_style,
+                    eligible, switch_needed, is_new,
+                ) = candidates[0]
+
+                if switch_needed:
+                    pending_switch = {
+                        "from_style": current_style or "",
+                        "to_style": selected_style,
+                        "switch_type": "NEW" if is_new else "CO",
+                        "is_new": is_new,
+                        "total_hours": sh,
+                        "remaining_hours": sh,
+                        "transition_id": (
+                            f"{day.isoformat()}-{selected_style}-"
+                            f"{'NEW' if is_new else 'CO'}"
+                        ),
+                    }
+                    transitions += 1
+
+            if pending_switch:
+                # 每次只消耗當日剩餘產能；未完成時保留狀態到下一工作日。
                 segment = allocate_switch_segments(
                     remaining_hours=pending_switch["remaining_hours"],
                     available_hours=available_capacity,
                 )
                 segment_hours = segment["segment_hours"]
                 if segment_hours > 1e-7:
-                    day_switch_hours = segment_hours
+                    day_switch_hours += segment_hours
                     available_capacity -= segment_hours
                     pending_switch["remaining_hours"] = segment["remaining_hours"]
                     total_switch_hours += segment_hours
@@ -442,54 +452,72 @@ def build_fcs_group_optimize_v2_preview(
                     })
 
                 if not segment["switch_complete"]:
-                    # 換款未完成：當日不可生產目標款式，下一工作日繼續。
-                    selected = None
-                else:
-                    current_style = selected_style
-                    seen_styles.add(selected_style)
-                    pending_switch = None
+                    # 換款尚未完成；本日剩餘產能已全部用於換款。
+                    break
 
-            if selected:
-                eligible.sort(key=lambda item: (
-                    item["deadline"], item["release"], item["original_date"],
-                    int(item["row"].get("sequence") or 0), int(item["row"]["id"])
-                ))
-                for item in eligible:
-                    if available_capacity <= 1e-7:
-                        break
-                    piece_hours = min(item["hours_left"], available_capacity)
-                    piece_qty = min(item["qty_left"], piece_hours / item["hours_per_qty"])
-                    if piece_hours >= item["hours_left"] - 1e-7:
-                        piece_qty = item["qty_left"]
-                    piece_hours = piece_qty * item["hours_per_qty"]
-                    if piece_qty <= 1e-8 or piece_hours <= 1e-8:
-                        continue
-                    batch = {
-                        "id": item["row"]["id"], "similar": selected_style,
-                        "style": item["row"].get("style_text") or "",
-                        "mpo": item["row"].get("mpo_text") or "",
-                        "order_id": item["row"].get("order_id") or "",
-                        "date": day.isoformat(), "qty": round(piece_qty, 4),
-                        "hours": round(piece_hours, 4),
-                        "from_date": item["original_date"].isoformat(),
-                        "split": piece_qty < float(item["row"].get("qty_int") or 0) - 1e-6,
-                    }
-                    batches.append(batch)
-                    capacity_audit.append({
-                        "date": day.isoformat(), "category": "PRODUCTION",
-                        "id": batch["id"], "style": batch["style"],
-                        "similar": selected_style, "mpo": batch["mpo"],
-                        "order_id": batch["order_id"], "qty": batch["qty"],
-                        "hours": batch["hours"],
-                        "reason": "OPTIMIZED_BATCH",
-                    })
-                    item["qty_left"] -= piece_qty
-                    item["hours_left"] -= piece_hours
-                    available_capacity -= piece_hours
-                    production_hours += piece_hours
-                if production_hours > 0:
-                    current_style = selected_style
-                    seen_styles.add(selected_style)
+                current_style = selected_style
+                seen_styles.add(selected_style)
+                pending_switch = None
+
+            # 換款完成（或本來就在同款）後，盡量利用當日剩餘工時。
+            eligible = [
+                item for item in remaining
+                if item["similar"] == selected_style
+                and item["hours_left"] > 1e-7
+                and item["release"] <= day <= item["deadline"]
+            ]
+            eligible.sort(key=lambda item: (
+                item["deadline"], item["release"], item["original_date"],
+                int(item["row"].get("sequence") or 0),
+                int(item["row"]["id"]),
+            ))
+
+            produced_this_round = 0.0
+            for item in eligible:
+                if available_capacity <= 1e-7:
+                    break
+                piece_hours = min(item["hours_left"], available_capacity)
+                piece_qty = min(
+                    item["qty_left"], piece_hours / item["hours_per_qty"]
+                )
+                if piece_hours >= item["hours_left"] - 1e-7:
+                    piece_qty = item["qty_left"]
+                piece_hours = piece_qty * item["hours_per_qty"]
+                if piece_qty <= 1e-8 or piece_hours <= 1e-8:
+                    continue
+
+                batch = {
+                    "id": item["row"]["id"], "similar": selected_style,
+                    "style": item["row"].get("style_text") or "",
+                    "mpo": item["row"].get("mpo_text") or "",
+                    "order_id": item["row"].get("order_id") or "",
+                    "date": day.isoformat(), "qty": round(piece_qty, 4),
+                    "hours": round(piece_hours, 4),
+                    "from_date": item["original_date"].isoformat(),
+                    "split": piece_qty < float(item["row"].get("qty_int") or 0) - 1e-6,
+                }
+                batches.append(batch)
+                capacity_audit.append({
+                    "date": day.isoformat(), "category": "PRODUCTION",
+                    "id": batch["id"], "style": batch["style"],
+                    "similar": selected_style, "mpo": batch["mpo"],
+                    "order_id": batch["order_id"], "qty": batch["qty"],
+                    "hours": batch["hours"], "reason": "OPTIMIZED_BATCH",
+                })
+                item["qty_left"] -= piece_qty
+                item["hours_left"] -= piece_hours
+                available_capacity -= piece_hours
+                production_hours += piece_hours
+                produced_this_round += piece_hours
+
+            if produced_this_round <= 1e-7:
+                # 避免在沒有實際生產的情況下重複選中同一款式。
+                break
+
+            current_style = selected_style
+            seen_styles.add(selected_style)
+            if selected_style not in selected_styles:
+                selected_styles.append(selected_style)
 
         capacity_check = validate_daily_capacity(
             daily_capacity=capacity,
@@ -504,7 +532,7 @@ def build_fcs_group_optimize_v2_preview(
             "production_hours": round(production_hours, 2),
             "total_hours": round(total, 2), "capacity_hours": capacity,
             "over_capacity": capacity_check["over_capacity"],
-            "similar": selected_style if production_hours else "",
+            "similar": "、".join(selected_styles),
         })
 
         # Audit fully idle workdays against the PO backlog as it existed on that date.
@@ -533,7 +561,7 @@ def build_fcs_group_optimize_v2_preview(
                         reason = (
                             f"換款工時 {blocked:.2f}h 無法在連續可用工作日內完成"
                             if blocked is not None else
-                            "日期條件符合，但當日優化器選擇其他款式／單款日規則"
+                            "日期條件符合，但當日沒有可用排程產能"
                         )
                     idle_gap_audit.append({
                         "date": day.isoformat(),
@@ -709,5 +737,5 @@ def build_fcs_group_optimize_v2_preview(
             for item in audit_mismatches
         ],
         "write_back": False,
-        "note": "V2 idle/changeover improvement：維持每日單一 Similar_text 生產批次；優先延續現有款式、其次 CO，再按 CRD 與同款可排工時選擇；若首選換款工時超出當日剩餘產能，改選其他可行款式，避免不必要空檔。材料日期、APS 上線前置天數、可生產日期、CRD、每日產能及 LOCK 規則不變；NEW／CO 換款可跨連續工作日分段累計，換款完成前不安排目標款生產；仍為確定性貪婪策略，非全域最佳化；不會寫入資料庫。",
+        "note": "V2 idle/changeover improvement：每日可安排多個 Similar_text；優先延續現有款式，再按 NEW／CO 換款工時、CRD 與同款待排工時選擇；每次換款先扣除工時，完成後再安排目標款，盡量利用當日剩餘產能。材料日期、APS 上線前置天數、可生產日期、CRD、每日產能及 LOCK 規則不變；NEW／CO 換款可跨連續工作日分段累計，換款完成前不安排目標款生產；仍為確定性貪婪策略，非全域最佳化；不會寫入資料庫。",
     }

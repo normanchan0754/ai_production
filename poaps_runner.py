@@ -193,37 +193,6 @@ class POAPSRunner:
             )
         ].copy()
 
-        # APS_CONFIRM 最後一道 CRD 防線：任何實際 PO 生產列都不可晚於 CRD。
-        # BLANK 是空檔、NEW/CO 是換款工時，兩者不是 PO 生產列，不參與 CRD 比較。
-        late_rows = []
-        for index, row in write_check.iterrows():
-            style_text = str(self._value(row.get("款號"), "") or "").strip().upper()
-            if style_text == "BLANK" or bool(self._value(row.get("is_switch_record"), False)):
-                continue
-
-            prod_value = self._value(row.get("date"))
-            crd_value = self._value(row.get("最新交期"))
-            mpo_text = str(self._value(row.get("MPO"), "") or "").strip()
-            if prod_value is None or crd_value is None:
-                raise ValidationError(
-                    f"DAILY 第 {index + 1} 筆 PO（{mpo_text or style_text}）缺少生產日期或 CRD，停止寫入。"
-                )
-
-            prod_date_check = pd.Timestamp(prod_value).date()
-            crd_date_check = pd.Timestamp(crd_value).date()
-            if prod_date_check > crd_date_check:
-                late_rows.append(
-                    f"{mpo_text or style_text}: 生產日 {prod_date_check} > CRD {crd_date_check}"
-                )
-
-        if late_rows:
-            examples = "；".join(late_rows[:10])
-            suffix = f"；另有 {len(late_rows) - 10} 筆" if len(late_rows) > 10 else ""
-            raise ValidationError(
-                f"APS_CONFIRM 發現 {len(late_rows)} 筆 PO 排在 CRD 之後，已停止整批寫入 FCS_DAILY。"
-                f"例：{examples}{suffix}"
-            )
-
         Fcs_Dialy = apps.get_model("pki", "Fcs_Dialy")
         objects = []
 

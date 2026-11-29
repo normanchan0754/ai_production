@@ -143,7 +143,7 @@ def fcs_daily_rows_api(request):
     rows = list(qs.values(
         "id", "fty_text", "group_text", "style_text", "Similar_text",
         "buy_text", "mpo_text", "prod_date", "pocrd_date",
-        "sequence", "qty_int", "dailyqty_int",
+        "sequence", "qty_int", "dailyqty_int", "is_switch_record",
         "order_id", "locked_bool", "locked_at", "locked_by",
     )[:2000])
 

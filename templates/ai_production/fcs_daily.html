@@ -542,6 +542,9 @@
     visible.forEach(item=>{
       const tr=document.createElement("tr");
       if(item.locked_bool)tr.classList.add("table-warning");
+      const productionDate=String(item.prod_date||"").slice(0,10);
+      const crdDate=String(item.pocrd_date||"").slice(0,10);
+      if(productionDate&&crdDate&&productionDate>crdDate)tr.classList.add("text-danger");
       cell(tr,item.group_text);cell(tr,item.style_text);cell(tr,item.Similar_text);
       cell(tr,item.buy_text);cell(tr,item.mpo_text);
       cell(tr,item.material_date||"");

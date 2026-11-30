@@ -111,7 +111,7 @@ def fcs_daily_group_optimize_v2_confirm_api(request):
             if not protected_ids.issubset(fixed_ids):
                 raise ValidationError("固定排程保護檢查失敗，沒有修改任何資料。")
 
-            movable_ids = {
+            moved_ids = {
                 int(item["id"]) for item in result.get("moved_rows", [])
             }
             expected_movable_ids = {
@@ -120,23 +120,38 @@ def fcs_daily_group_optimize_v2_confirm_api(request):
                 and not row.is_switch_record
                 and row.pk not in fixed_ids
             }
-            if movable_ids != expected_movable_ids:
-                raise ValidationError(
-                    "優化結果與原始可移動 PO 不一致，停止寫入，請重新計算預覽。"
-                )
-            if movable_ids.intersection(protected_ids):
-                raise ValidationError("優化結果包含 LOCK 記錄，停止寫入。")
 
             batches = result.get("batches", [])
             allocated_by_id = {}
             for batch in batches:
-                allocated_by_id.setdefault(int(batch["id"]), 0.0)
-                allocated_by_id[int(batch["id"])] += float(batch.get("qty") or 0)
+                batch_id = int(batch["id"])
+                allocated_by_id.setdefault(batch_id, 0.0)
+                allocated_by_id[batch_id] += float(batch.get("qty") or 0)
             unallocated_ids = {
                 int(item["id"])
                 for item in result.get("unallocated", [])
                 if item.get("id") not in (None, "")
             }
+
+            # moved_rows 只包含至少安排了一個批次的 PO；
+            # 完全未安排的 PO 只會出現在 unallocated。
+            # 兩者合併後才是完整的可移動 PO 清單。
+            represented_ids = moved_ids | unallocated_ids
+            if represented_ids != expected_movable_ids:
+                missing_ids = sorted(expected_movable_ids - represented_ids)
+                extra_ids = sorted(represented_ids - expected_movable_ids)
+                raise ValidationError(
+                    "優化結果 PO 清單不一致，停止寫入。"
+                    f"缺少 ID：{missing_ids[:10]}；多出 ID：{extra_ids[:10]}"
+                )
+            if not set(allocated_by_id).issubset(expected_movable_ids):
+                raise ValidationError("排產批次包含非可移動 PO，停止寫入。")
+
+            # 所有可移動原始 PO 都要先刪除，再只寫回實際已安排的批次；
+            # 完全未安排 PO 不會被寫回 FCS_DAILY。
+            movable_ids = expected_movable_ids
+            if movable_ids.intersection(protected_ids):
+                raise ValidationError("優化結果包含 LOCK 記錄，停止寫入。")
             for row_id in movable_ids:
                 original_qty = float(source_by_id[row_id].qty_int or 0)
                 allocated_qty = allocated_by_id.get(row_id, 0.0)

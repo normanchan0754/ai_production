@@ -5,6 +5,8 @@ from datetime import date, datetime, timedelta
 from django.apps import apps
 from django.core.exceptions import ValidationError
 
+from .poaps_common import load_line_history_state
+
 
 def _parse_date(value, label):
     try:
@@ -69,23 +71,14 @@ def build_fcs_group_optimize_preview(*, factory, group, style, date_from, date_t
     ))
 
 
-    # 讀取 FILTER 起日前的產線狀態，與 ASP_CONFIRM 一樣建立歷史款式及目前款式。
-    history_rows = list(FcsDaily.objects.filter(
-        fty_text=factory, group_text=group, prod_date__lt=start
-    ).order_by("prod_date", "sequence", "id").values(
-        "Similar_text", "style_text", "prod_date", "sequence",
-        "qty_int", "is_switch_record",
-    ))
-    historical_styles = set()
-    initial_current_style = None
-    for history_row in history_rows:
-        history_similar = str(history_row.get("Similar_text") or "").strip()
-        history_style = str(history_row.get("style_text") or "").strip().upper()
-        if (history_similar and history_style not in {"", "BLANK", "UNPLAN"}
-                and not history_row.get("is_switch_record")
-                and float(history_row.get("qty_int") or 0) > 0):
-            historical_styles.add(history_similar)
-            initial_current_style = history_similar
+    # 與 APS_CONFIRM / V2 / V3 共用 PLAN_ERP + FCS_DAILY 歷史分界。
+    history_state = load_line_history_state(
+        factory=factory,
+        group=group,
+        before_date=start,
+    )
+    historical_styles = set(history_state["history_styles"])
+    initial_current_style = history_state["current_style"]
 
     # FCS row 若未保存標準到廠期，依既有 POAPS order_id KEY 回查 POUNPLAN。
     POUNPLAN = apps.get_model("ai_production", "POUNPLAN")

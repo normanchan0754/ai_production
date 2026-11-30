@@ -473,3 +473,243 @@ def get_cross_line_release_candidates(*, factory, target_group, date_from=None, 
         key=lambda item: (-item["style_importance"], item["similar"])
     )
     return candidates
+
+
+def preview_cross_line_replenishment(
+    *,
+    aps_file,
+    target_group,
+    date_from=None,
+    date_to=None,
+):
+    """
+    唯讀模擬：按 STYLE_IMPORTANCE 由低優先級款開始釋放目標 GROUP 的
+    跨線 Similar，再用釋放出的產能補排其他 POUNPLAN 未排 PO。
+    每一步重新執行 APS；不寫入 FCS_DAILY / POUNPLAN。
+    """
+    factory = str(aps_file.fty_text or "").strip()
+    target_group = str(target_group or "").strip()
+    if not factory or not target_group:
+        raise ValidationError("缺少 APS FILE 工廠或目標 LINE GROUP。")
+
+    FcsDaily = apps.get_model("pki", "Fcs_Dialy")
+    candidates = get_cross_line_release_candidates(
+        factory=factory,
+        target_group=target_group,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    candidates = [item for item in candidates if item["releasable_rows"] > 0]
+    if not candidates:
+        return {
+            "ok": True,
+            "factory": factory,
+            "target_group": target_group,
+            "candidate_count": 0,
+            "steps": [],
+            "message": "沒有可釋放的跨線 Similar。",
+        }
+
+    adapter = POAPSAdapter(aps_file)
+    engine_kwargs = adapter.build_engine_kwargs()
+
+    # 只允許目標 GROUP 接收新 PO；不可把 PO 排到其他班線。
+    all_lines = engine_kwargs["LINES"].copy()
+    target_lines = all_lines.loc[
+        all_lines["line_name"].fillna("").astype(str).str.strip().eq(target_group)
+        & ~all_lines["LINE_STYLE_LOCK"].fillna(False).astype(bool)
+    ].copy()
+    if target_lines.empty:
+        raise ValidationError(f"找不到 {target_group} 可用的 LINE_STYLE 產能設定。")
+
+    # LINE_STYLE LOCK 由原始設定保護；同時排除 DAILY LOCK 和被釋放款的歷史列。
+    engine_kwargs["LINES"] = target_lines
+    engine_kwargs["HISTORY_STYLES"] = {
+        target_group: engine_kwargs.get("HISTORY_STYLES", {}).get(target_group, set())
+    }
+    engine_kwargs["INITIAL_CURRENT_STYLES"] = {
+        target_group: engine_kwargs.get("INITIAL_CURRENT_STYLES", {}).get(target_group, "")
+    }
+
+    # 候選款本身不可以再被補排回目標 GROUP；只補其他 Similar 的未排 PO。
+    orders = engine_kwargs["ORDERS"].copy()
+    released_similars = [item["similar"] for item in candidates]
+    orders = orders.loc[
+        ~orders["同款"].fillna("").astype(str).str.strip().isin(released_similars)
+    ].copy()
+    if orders.empty:
+        raise ValidationError("排除待釋放 Similar 後，POUNPLAN 沒有其他未排 PO。")
+    engine_kwargs["ORDERS"] = orders
+
+    # 載入目標 GROUP 全部有效排程；逐步從歷史中移除本次釋放的款及其換款記錄。
+    history = list(
+        FcsDaily.objects.filter(
+            fty_text=factory,
+            group_text=target_group,
+            prod_date__isnull=False,
+        ).order_by("prod_date", "sequence", "id").values(
+            "id", "prod_date", "sequence", "style_text", "Similar_text",
+            "order_id", "qty_int", "hours_used", "switch_time",
+            "locked_bool", "is_switch_record",
+        )
+    )
+    history_df = pd.DataFrame.from_records(history)
+    if not history_df.empty:
+        history_df["Similar_text"] = history_df["Similar_text"].fillna("").astype(str).str.strip()
+        history_df["style_text"] = history_df["style_text"].fillna("").astype(str).str.strip()
+        history_df = history_df.loc[
+            history_df["style_text"].str.upper().ne("BLANK")
+        ].copy()
+
+    base_history = history_df.copy()
+    released_names = set()
+    released_row_ids = set()
+    steps = []
+
+    def run_preview(current_history, excluded_names):
+        current_orders = engine_kwargs["ORDERS"].copy()
+        current_orders = current_orders.loc[
+            ~current_orders["同款"].fillna("").astype(str).str.strip().isin(excluded_names)
+        ].copy()
+        kwargs = dict(engine_kwargs)
+        kwargs["ORDERS"] = current_orders
+        if current_history.empty:
+            kwargs["FCSAPS"] = pd.DataFrame()
+        else:
+            h = current_history.copy()
+            for column in ("qty_int", "hours_used", "switch_time"):
+                h[column] = pd.to_numeric(h[column], errors="coerce").fillna(0)
+            kwargs["FCSAPS"] = pd.DataFrame({
+                "season_text": "",
+                "line_name": target_group,
+                "prod_date": h["prod_date"],
+                "sequence": h["sequence"],
+                "style_text": h["style_text"],
+                "order_id": h["order_id"],
+                "qty_int": h["qty_int"],
+                "hours_used": h["hours_used"],
+                "switch_time": h["switch_time"],
+                "latest_crd_date": pd.NaT,
+                "standard_arrival_date": pd.NaT,
+            })
+        kwargs["RETURN_DATAFRAME"] = True
+        result = poplanaps.APS(**kwargs)
+        if not isinstance(result, pd.DataFrame):
+            raise ValidationError("APS 沒有回傳 DAILY DataFrame，PREVIEW 已停止。")
+        if result.empty:
+            return result
+        if "_allocation_seq" in result.columns:
+            seq = pd.to_numeric(result["_allocation_seq"], errors="coerce")
+            result = result.loc[seq.gt(0)].copy()
+        return result
+
+    # baseline：不釋放任何款，確認目標 GROUP 原本可補排多少。
+    baseline_df = run_preview(base_history, set())
+    baseline_qty = 0.0
+    if not baseline_df.empty and {"班組", "quantity"}.issubset(baseline_df.columns):
+        baseline_rows = baseline_df.loc[
+            baseline_df["班組"].fillna("").astype(str).str.strip().eq(target_group)
+            & ~baseline_df["款號"].fillna("").astype(str).str.strip().str.upper().isin({"BLANK", "UNPLAN"})
+            & ~baseline_df["is_switch_record"].fillna(False).astype(bool)
+        ]
+        baseline_qty = float(pd.to_numeric(
+            baseline_rows["quantity"], errors="coerce"
+        ).fillna(0).sum())
+
+    for candidate in candidates:
+        similar = candidate["similar"]
+        released_names.add(similar)
+
+        # 連同該 Similar 在目標 GROUP 的換款記錄一起移除，避免殘留 switch 工時。
+        release_rows = base_history.loc[
+            base_history["Similar_text"].eq(similar)
+        ].copy()
+        release_ids = set(int(value) for value in candidate["release_row_ids"])
+        # 若該 Similar 的生產列可釋放，相關 switch rows 亦隨款釋放；
+        # 任何 DAILY LOCK 列都不可移除。
+        switch_rows = release_rows.loc[
+            release_rows["is_switch_record"].fillna(False).astype(bool)
+            & ~release_rows["locked_bool"].fillna(False).astype(bool)
+        ]
+        release_ids.update(int(value) for value in switch_rows["id"])
+        locked_ids = set(
+            int(value) for value in release_rows.loc[
+                release_rows["locked_bool"].fillna(False).astype(bool), "id"
+            ]
+        )
+        release_ids.difference_update(locked_ids)
+        released_row_ids.update(release_ids)
+
+        current_history = base_history.loc[
+            ~base_history["id"].isin(released_row_ids)
+        ].copy()
+        preview_df = run_preview(current_history, released_names)
+
+        if preview_df.empty:
+            allocated = preview_df
+        else:
+            allocated = preview_df.loc[
+                preview_df["班組"].fillna("").astype(str).str.strip().eq(target_group)
+                & ~preview_df["款號"].fillna("").astype(str).str.strip().str.upper().isin({"BLANK", "UNPLAN"})
+                & ~preview_df["is_switch_record"].fillna(False).astype(bool)
+            ].copy()
+
+        allocated_qty = float(pd.to_numeric(
+            allocated["quantity"], errors="coerce"
+        ).fillna(0).sum()) if not allocated.empty else 0.0
+        allocated_by_similar = {}
+        if not allocated.empty and "同款" in allocated.columns:
+            allocated_by_similar = {
+                str(name): round(float(qty), 2)
+                for name, qty in allocated.groupby("同款")["quantity"].sum().items()
+            }
+
+        steps.append({
+            "released_similar": similar,
+            "style_importance": candidate["style_importance"],
+            "released_rows": len(release_ids),
+            "released_qty": candidate["releasable_qty"],
+            "released_hours": candidate["releasable_hours"],
+            "baseline_scheduled_qty": round(baseline_qty, 2),
+            "scheduled_qty_after_release": round(allocated_qty, 2),
+            "additional_qty_vs_baseline": round(max(0.0, allocated_qty - baseline_qty), 2),
+            "allocated_by_similar": allocated_by_similar,
+        })
+
+    final_df = preview_df if steps else baseline_df
+    output_rows = []
+    if not final_df.empty:
+        visible = final_df.loc[
+            final_df["班組"].fillna("").astype(str).str.strip().eq(target_group)
+            & ~final_df["款號"].fillna("").astype(str).str.strip().str.upper().eq("BLANK")
+        ]
+        for _, row in visible.iterrows():
+            output_rows.append({
+                "date": pd.Timestamp(row["date"]).date().isoformat()
+                    if pd.notna(row.get("date")) else "",
+                "group": str(row.get("班組") or ""),
+                "style": str(row.get("款號") or ""),
+                "similar": str(row.get("同款") or ""),
+                "order_id": str(row.get("order_id") or ""),
+                "quantity": float(row.get("quantity") or 0),
+                "hours_used": float(row.get("hours_used") or 0),
+                "is_switch_record": bool(row.get("is_switch_record", False)),
+                "switch_type": str(row.get("switch_type") or ""),
+                "crd": pd.Timestamp(row["最新交期"]).date().isoformat()
+                    if pd.notna(row.get("最新交期")) else "",
+                "material_date": pd.Timestamp(row["標准到廠期"]).date().isoformat()
+                    if pd.notna(row.get("標准到廠期")) else "",
+            })
+
+    return {
+        "ok": True,
+        "factory": factory,
+        "target_group": target_group,
+        "candidate_count": len(candidates),
+        "baseline_scheduled_qty": round(baseline_qty, 2),
+        "steps": steps,
+        "final_preview_rows": len(output_rows),
+        "final_preview": output_rows,
+        "read_only": True,
+        "message": "PREVIEW 完成；沒有修改 FCS_DAILY 或 POUNPLAN。",
+    }

@@ -488,12 +488,37 @@ def preview_cross_line_replenishment(
     跨線 Similar，再用釋放出的產能補排其他 POUNPLAN 未排 PO。
     每一步重新執行 APS；不寫入 FCS_DAILY / POUNPLAN。
     """
-    factory = str(aps_file.fty_text or "").strip()
+    aps_file_factory = str(aps_file.fty_text or "").strip()
     target_group = str(target_group or "").strip()
-    if not factory or not target_group:
-        raise ValidationError("缺少 APS FILE 工廠或目標 LINE GROUP。")
+    if not target_group:
+        raise ValidationError("缺少目標 LINE GROUP。")
 
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
+
+    # APS FILE 的 fty_text 可能與實際目標 GROUP 不一致。
+    # 以 FCS_DAILY 中該 GROUP 的工廠歸屬作為本次預覽工廠來源。
+    group_factories = sorted({
+        str(value or "").strip()
+        for value in FcsDaily.objects.filter(
+            group_text__iexact=target_group
+        ).exclude(
+            fty_text__isnull=True
+        ).exclude(
+            fty_text__exact=""
+        ).values_list("fty_text", flat=True).distinct()
+        if str(value or "").strip()
+    })
+    if not group_factories:
+        raise ValidationError(
+            f"FCS_DAILY 找不到 LINE GROUP {target_group} 的工廠資料，無法確認工廠。"
+        )
+    if len(group_factories) != 1:
+        raise ValidationError(
+            f"LINE GROUP {target_group} 對應多個工廠：{', '.join(group_factories)}；"
+            "請先確認 GROUP 工廠歸屬，停止 PREVIEW。"
+        )
+    factory = group_factories[0]
+
     candidates = get_cross_line_release_candidates(
         factory=factory,
         target_group=target_group,
@@ -505,6 +530,8 @@ def preview_cross_line_replenishment(
         return {
             "ok": True,
             "factory": factory,
+            "aps_file_factory": aps_file_factory,
+            "factory_source": "FCS_DAILY target_group mapping",
             "target_group": target_group,
             "candidate_count": 0,
             "steps": [],
@@ -512,6 +539,8 @@ def preview_cross_line_replenishment(
         }
 
     adapter = POAPSAdapter(aps_file)
+    # 強制使用已由 FCS_DAILY GROUP 歸屬確認的工廠，而非 APS FILE 的錯誤 fty_text。
+    adapter.factory = factory
     engine_kwargs = adapter.build_engine_kwargs()
 
     # 只允許目標 GROUP 接收新 PO；不可把 PO 排到其他班線。
@@ -710,6 +739,8 @@ def preview_cross_line_replenishment(
     return {
         "ok": True,
         "factory": factory,
+        "aps_file_factory": aps_file_factory,
+        "factory_source": "FCS_DAILY target_group mapping",
         "target_group": target_group,
         "candidate_count": len(candidates),
         "baseline_scheduled_qty": round(baseline_qty, 2),

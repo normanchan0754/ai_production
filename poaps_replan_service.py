@@ -591,6 +591,12 @@ def preview_cross_line_replenishment(
         current_orders = current_orders.loc[
             ~current_orders["同款"].fillna("").astype(str).str.strip().isin(excluded_names)
         ].copy()
+        # POAPSAdapter 的輸出欄名為「季節」；poplanaps 在 FCSAPS
+        # 非空時以「季別」比對 season + style，故在 APS 入口轉成引擎欄名。
+        if "季節" in current_orders.columns and "季別" not in current_orders.columns:
+            current_orders = current_orders.rename(columns={"季節": "季別"})
+        if "季別" not in current_orders.columns:
+            raise ValidationError("APS 訂單資料缺少「季別／季節」欄位，PREVIEW 停止。")
         kwargs = dict(engine_kwargs)
         kwargs["ORDERS"] = current_orders
         if current_history.empty:

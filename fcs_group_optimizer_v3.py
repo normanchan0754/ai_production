@@ -11,6 +11,7 @@ from .poaps_common import (
     calculate_switch_hours,
     get_order_schedule_window,
     get_working_calendar,
+    load_line_history_state,
     load_line_settings,
     validate_daily_capacity,
 )
@@ -82,26 +83,13 @@ def build_fcs_group_optimize_v3_preview(
     if not rows:
         raise ValidationError("目前 FILTER 範圍沒有 FCS DAILY 記錄。")
 
-    history = list(FcsDaily.objects.filter(
-        fty_text=factory, group_text=group, prod_date__lt=start
-    ).order_by("prod_date", "sequence", "id").values(
-        "Similar_text", "style_text", "qty_int", "is_switch_record", "prod_date"
-    ))
-    seen_styles = set()
-    current_style = None
-    history_run_style = None
-    history_run_dates = set()
-    for item in history:
-        key = str(item.get("Similar_text") or "").strip()
-        name = str(item.get("style_text") or "").strip().upper()
-        if key and name not in {"", "BLANK", "UNPLAN"} and not item.get("is_switch_record") and float(item.get("qty_int") or 0) > 0:
-            seen_styles.add(key)
-            if key != history_run_style:
-                history_run_style = key
-                history_run_dates = set()
-            if item.get("prod_date"):
-                history_run_dates.add(item["prod_date"])
-            current_style = key
+    history_state = load_line_history_state(
+        factory=factory,
+        group=group,
+        before_date=start,
+    )
+    seen_styles = set(history_state["history_styles"])
+    current_style = history_state["current_style"]
 
     line_settings = load_line_settings(factory=factory, line_name=group)
     available_dates = {

@@ -185,26 +185,13 @@ class POAPSRunner:
                     "LOCK 數量合併規則尚未完成，為避免重複排程，本次沒有寫入任何資料。"
                 )
 
-        # UNPLAN / 待排 PO 及其關聯的 NEW / CO 只保留在 APS Preview，
-        # 不寫入 FCS_DAILY。換款記錄透過 order_id 配對，不能只按款號排除，
-        # 以免誤刪同款其他已安排 PO 的 NEW / CO。
-        unplan_mask = (
-            check["班組"].fillna("").astype(str).str.strip().str.lower()
-            .isin({"unplan", "待排"})
-        )
-        unplan_order_ids = set(
-            check.loc[unplan_mask, "order_id"]
-            .fillna("").astype(str).str.strip()
-        )
-        unplan_order_ids.discard("")
-
-        switch_mask = (
-            check["is_switch_record"].fillna(False).astype(bool)
-            & check["order_id"].fillna("").astype(str).str.strip().isin(
-                unplan_order_ids
+        # UNPLAN / 待排 只保留在 APS Preview，不寫入 FCS_DAILY。
+        # BLANK 及其他正常排產／換款記錄仍按原流程寫入。
+        write_check = check.loc[
+            ~check["班組"].fillna("").astype(str).str.strip().str.lower().isin(
+                {"unplan", "待排"}
             )
-        )
-        write_check = check.loc[~unplan_mask & ~switch_mask].copy()
+        ].copy()
 
         Fcs_Dialy = apps.get_model("pki", "Fcs_Dialy")
         objects = []

@@ -691,14 +691,70 @@ def build_fcs_group_optimize_v2_preview(
 
     before_over = sum(1 for day, value in original_loads.items() if value > capacity + 1e-6)
     after_over = sum(1 for item in daily_rows if item["over_capacity"])
-    before_switch_count = 0
-    prior = None
-    for item in sorted(rows, key=lambda r: (r["prod_date"], int(r.get("sequence") or 0), int(r["id"]))):
+    # 統計優化前的實際款式切換：沿用歷史線上款式及相同 NEW／CO 工時計算規則。
+    before_switch_totals = defaultdict(lambda: {
+        "new_hours": 0.0, "co_hours": 0.0,
+        "new_count": 0, "co_count": 0,
+    })
+    before_switch_events = []
+    before_current_style = current_style
+    before_seen_styles = set(seen_styles)
+    for item in sorted(rows, key=lambda r: (
+        r["prod_date"], int(r.get("sequence") or 0), int(r["id"])
+    )):
         similar = str(item.get("Similar_text") or "").strip()
-        if not item.get("is_switch_record") and similar and not is_blank(item):
-            if prior is not None and prior != similar:
-                before_switch_count += 1
-            prior = similar
+        if not similar or is_blank(item):
+            continue
+
+        # 已存在的 NEW／CO 記錄直接沿用原工時，避免重複推算。
+        if item.get("is_switch_record"):
+            switch_type = str(item.get("switch_type") or "").strip().upper()
+            if switch_type not in {"NEW", "CO"}:
+                continue
+            hours = _hours(item)
+            bucket = before_switch_totals[similar]
+            bucket["new_hours" if switch_type == "NEW" else "co_hours"] += hours
+            bucket["new_count" if switch_type == "NEW" else "co_count"] += 1
+            before_switch_events.append({
+                "date": item["prod_date"].isoformat(),
+                "similar": similar, "switch_type": switch_type,
+                "hours": round(hours, 4), "source": "EXISTING_SWITCH_RECORD",
+            })
+            before_seen_styles.add(similar)
+            before_current_style = similar
+            continue
+
+        if float(item.get("qty_int") or 0) <= 0:
+            continue
+        if before_current_style != similar:
+            is_new = similar not in before_seen_styles
+            switch_type = "NEW" if is_new else "CO"
+            hours = calculate_switch_hours(
+                similar=similar, is_new=is_new, line_settings=line_settings
+            )
+            bucket = before_switch_totals[similar]
+            bucket["new_hours" if is_new else "co_hours"] += hours
+            bucket["new_count" if is_new else "co_count"] += 1
+            before_switch_events.append({
+                "date": item["prod_date"].isoformat(),
+                "similar": similar, "switch_type": switch_type,
+                "hours": round(hours, 4), "source": "INFERRED_FROM_SEQUENCE",
+            })
+        before_seen_styles.add(similar)
+        before_current_style = similar
+
+    before_switch_by_similar = [
+        {
+            "similar": similar,
+            "new_hours": round(values["new_hours"], 2),
+            "co_hours": round(values["co_hours"], 2),
+            "total_hours": round(values["new_hours"] + values["co_hours"], 2),
+            "new_count": values["new_count"],
+            "co_count": values["co_count"],
+        }
+        for similar, values in sorted(before_switch_totals.items())
+    ]
+    before_switch_count = len(before_switch_events)
 
     return {
         "optimizer_version": "V2_IDLE_CHANGEOVER",
@@ -713,6 +769,11 @@ def build_fcs_group_optimize_v2_preview(
         "allocated_hours": round(sum(item["hours"] for item in batches), 2),
         "unallocated_count": len(unallocated), "unallocated": unallocated,
         "before_switch_count": before_switch_count,
+        "before_switch_by_similar": before_switch_by_similar,
+        "before_switch_events": before_switch_events,
+        "before_switch_hours": round(sum(
+            item["total_hours"] for item in before_switch_by_similar
+        ), 2),
         "after_switch_count": transitions,
         "switch_hours": round(total_switch_hours, 2),
         "switch_events": switch_events,

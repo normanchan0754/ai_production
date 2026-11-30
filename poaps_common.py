@@ -109,7 +109,6 @@ def load_line_history_state(*, factory, group, before_date):
         fty_text=factory,
         group_text=group,
         prod_date__lt=cutoff,
-        is_switch_record=False,
     ).order_by("prod_date", "sequence", "id").values(
         "Similar_text", "style_text", "qty_int", "is_switch_record"
     )

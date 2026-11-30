@@ -91,6 +91,55 @@ def load_line_settings(*, factory, line_name, similar=None):
     return settings
 
 
+
+def load_line_history_state(*, factory, group, before_date):
+    """
+    統一讀取 APS_CONFIRM / FCS Daily V2 的產線歷史狀態。
+    只計入指定日期前真正有生產數量的資料，不計 NEW/CO、BLANK、UNPLAN。
+    回傳 {"history_styles": set[str], "current_style": str | None}。
+    """
+    factory = str(factory or "").strip()
+    group = str(group or "").strip()
+    cutoff = _as_date(before_date, "歷史截止日期", required=True)
+    if not factory or not group:
+        raise ValidationError("讀取產線歷史時，工廠及 GROUP 不可空白。")
+
+    FcsDaily = apps.get_model("pki", "Fcs_Dialy")
+    rows = FcsDaily.objects.filter(
+        fty_text=factory,
+        group_text=group,
+        prod_date__lt=cutoff,
+        is_switch_record=False,
+    ).order_by("prod_date", "sequence", "id").values(
+        "Similar_text", "style_text", "qty_int", "is_switch_record"
+    )
+
+    history_styles = set()
+    current_style = None
+    for row in rows.iterator():
+        similar = str(row.get("Similar_text") or "").strip()
+        style_name = str(row.get("style_text") or "").strip().upper()
+        try:
+            qty = float(row.get("qty_int") or 0)
+        except (TypeError, ValueError):
+            qty = 0.0
+
+        if (
+            not similar
+            or style_name in {"", "BLANK", "UNPLAN"}
+            or bool(row.get("is_switch_record"))
+            or qty <= 0
+        ):
+            continue
+
+        history_styles.add(similar)
+        current_style = similar
+
+    return {
+        "history_styles": history_styles,
+        "current_style": current_style,
+    }
+
 def get_working_calendar(*, start_date, end_date, aps_file):
     """
     統一工作日、假期及每日工時。

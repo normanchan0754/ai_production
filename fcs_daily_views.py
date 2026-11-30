@@ -598,7 +598,6 @@ def fcs_cross_line_unplan_preview_api(request):
         candidates.append({
             "similar": similar,
             "style_importance": importance,
-            "aps_priority_rank": "後順位" if importance else "需核對（0）",
             "producing_groups": sorted(groups),
             "other_groups": sorted(groups - {target_group}),
             "target_group": target_group,

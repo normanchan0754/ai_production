@@ -47,6 +47,7 @@ class AppConfig:
     OPTIMIZE: int = 0
     FCSAPS: pd.DataFrame = field(default_factory=pd.DataFrame)
     HISTORY_STYLES: Dict[str, set] = field(default_factory=dict)
+    INITIAL_CURRENT_STYLES: Dict[str, str] = field(default_factory=dict)
     TODAY: datetime = datetime.today().replace(hour=0, minute=0, second=0, microsecond=0)
 
 
@@ -506,6 +507,23 @@ def _normalize_history_styles(history_styles):
 
     return normalized
 
+
+
+def _normalize_current_styles(current_styles):
+    """正規化 APS 外部傳入的每條產線目前款式。"""
+    if current_styles is None:
+        return {}
+    if not isinstance(current_styles, dict):
+        raise TypeError("INITIAL_CURRENT_STYLES 必須是 dict，格式為 {班組: STYLE}")
+
+    normalized = {}
+    for raw_line, raw_style in current_styles.items():
+        line_name = str(raw_line or "").strip()
+        if not line_name or line_name.lower() == "nan":
+            continue
+        style = _normalize_style_code(raw_style, line_name)
+        normalized[line_name] = style or None
+    return normalized
 
 def _get_switch_hours(style, capacity_per_hour, history_styles, switch_time):
     """透過共用函數計算 NEW／CO 換款工時，保留 APS 原有回傳格式。"""
@@ -2638,9 +2656,15 @@ def allocate_orders(orders, lines):
 
     line_schedules = {line_name: {} for line_name in all_line_names}
 
-    line_current_style = {line_name: None for line_name in all_line_names}
+    line_current_style = {
+        line_name: cfg.INITIAL_CURRENT_STYLES.get(line_name)
+        for line_name in all_line_names
+    }
 
-    line_switched_styles = {line_name: set() for line_name in all_line_names}
+    line_switched_styles = {
+        line_name: set(cfg.HISTORY_STYLES.get(line_name, set()))
+        for line_name in all_line_names
+    }
 
     # ============================================================
     # 載入之前 APS 已經排好的資料
@@ -4340,6 +4364,10 @@ def _APS_impl(**kwargs):
     # HISTORY_STYLES 是本次 APS 執行的唯讀輸入副本。
     cfg.HISTORY_STYLES = _normalize_history_styles(
         cfg.HISTORY_STYLES
+    )
+
+    cfg.INITIAL_CURRENT_STYLES = _normalize_current_styles(
+        kwargs.get("INITIAL_CURRENT_STYLES", cfg.INITIAL_CURRENT_STYLES)
     )
 
     FILENAME = kwargs.get("FILENAME", "APS.xlsx")

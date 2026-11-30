@@ -627,10 +627,15 @@ def preview_cross_line_replenishment(
         release_ids = set(int(value) for value in candidate["release_row_ids"])
         # 若該 Similar 的生產列可釋放，相關 switch rows 亦隨款釋放；
         # 任何 DAILY LOCK 列都不可移除。
-        switch_rows = release_rows.loc[
+        switch_mask = (
             release_rows["is_switch_record"].fillna(False).astype(bool)
             & ~release_rows["locked_bool"].fillna(False).astype(bool)
-        ]
+        )
+        if date_from:
+            switch_mask &= pd.to_datetime(release_rows["prod_date"]).dt.date.ge(date_from)
+        if date_to:
+            switch_mask &= pd.to_datetime(release_rows["prod_date"]).dt.date.le(date_to)
+        switch_rows = release_rows.loc[switch_mask]
         release_ids.update(int(value) for value in switch_rows["id"])
         locked_ids = set(
             int(value) for value in release_rows.loc[

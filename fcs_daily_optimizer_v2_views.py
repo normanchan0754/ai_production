@@ -89,11 +89,7 @@ def fcs_daily_group_optimize_v2_confirm_api(request):
                 raise ValidationError("優化結果仍有超產能日期，停止寫入。")
             if not result.get("capacity_audit_ok", False):
                 raise ValidationError("每日容量稽核不一致，停止寫入。")
-            if result.get("unallocated_count", 0):
-                raise ValidationError(
-                    f"仍有 {result.get('unallocated_count')} 筆 PO 未能安排；"
-                    "為避免遺失未排數量，本次不寫入。"
-                )
+            # 未安排 PO 不阻止整體確認；後續只寫入已安排的批次。
 
             # Fixed PO / fixed switch rows are kept exactly as they are.
             fixed_ids = {
@@ -136,11 +132,21 @@ def fcs_daily_group_optimize_v2_confirm_api(request):
             for batch in batches:
                 allocated_by_id.setdefault(int(batch["id"]), 0.0)
                 allocated_by_id[int(batch["id"])] += float(batch.get("qty") or 0)
+            unallocated_ids = {
+                int(item["id"])
+                for item in result.get("unallocated", [])
+                if item.get("id") not in (None, "")
+            }
             for row_id in movable_ids:
                 original_qty = float(source_by_id[row_id].qty_int or 0)
-                if abs(allocated_by_id.get(row_id, 0.0) - original_qty) > 0.02:
+                allocated_qty = allocated_by_id.get(row_id, 0.0)
+                if allocated_qty < -0.02 or allocated_qty > original_qty + 0.02:
                     raise ValidationError(
-                        f"PO 記錄 {row_id} 的拆分數量未能與原數量核對，停止寫入。"
+                        f"PO 記錄 {row_id} 的已安排數量超出原數量，停止寫入。"
+                    )
+                if row_id in unallocated_ids and allocated_qty >= original_qty - 0.02:
+                    raise ValidationError(
+                        f"PO 記錄 {row_id} 的未安排清單與批次數量不一致，停止寫入。"
                     )
 
             # =====================================================
@@ -227,6 +233,10 @@ def fcs_daily_group_optimize_v2_confirm_api(request):
                     raise ValidationError(
                         f"{event['date']} 的換款記錄找不到對應生產 PO，停止寫入。"
                     )
+                # 換款事件以第一筆實際生產 PO 的 order_id 為歸屬。
+                # 若該 PO 仍有未安排數量，該 PO 的 NEW / CO 一併不寫入。
+                if int(matching["id"]) in unallocated_ids:
+                    continue
                 source = source_by_id[int(matching["id"])]
                 values = clone_values(source)
                 switch_row = FcsDaily(**values)

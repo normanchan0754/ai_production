@@ -512,3 +512,123 @@ def fcs_capacity_heatmap_api(request):
         "rows": rows,
         "detail_rows": detail_rows,
     }, json_dumps_params={"ensure_ascii": False})
+
+
+
+@require_GET
+def fcs_cross_line_unplan_preview_api(request):
+    """
+    Read-only preview: rank C08 (or selected GROUP) schedules that are also
+    being produced on other lines. Lower STYLE_IMPORTANCE means higher APS
+    priority, so larger values are considered later and listed first.
+    No FCS_DAILY or POUNPLAN rows are changed.
+    """
+    from django.core.exceptions import ValidationError
+
+    FcsDaily = _fcs_model()
+    StyleSetting = apps.get_model("ai_production", "StyleSchedulingSetting")
+
+    factory = request.GET.get("fty_text", "").strip()
+    target_group = request.GET.get("group_text", "").strip()
+    date_from = request.GET.get("date_from", "").strip()
+    date_to = request.GET.get("date_to", "").strip()
+    if not factory or not target_group:
+        return JsonResponse(
+            {"ok": False, "error": "請提供 fty_text 及 group_text。"},
+            status=400, json_dumps_params={"ensure_ascii": False},
+        )
+    if date_from and date_to and date_from > date_to:
+        return JsonResponse(
+            {"ok": False, "error": "date_to 不可早於 date_from。"},
+            status=400, json_dumps_params={"ensure_ascii": False},
+        )
+
+    qs = FcsDaily.objects.filter(fty_text=factory).exclude(
+        group_text__iexact="unplan"
+    ).exclude(style_text__iexact="BLANK")
+    if date_from:
+        qs = qs.filter(prod_date__gte=date_from)
+    if date_to:
+        qs = qs.filter(prod_date__lte=date_to)
+
+    source = list(qs.values(
+        "id", "group_text", "style_text", "Similar_text", "prod_date",
+        "qty_int", "hours_used", "locked_bool", "is_switch_record",
+    ))
+    production = [
+        row for row in source
+        if not row["is_switch_record"]
+        and str(row["Similar_text"] or "").strip()
+        and float(row["qty_int"] or 0) > 0
+    ]
+
+    line_groups = {}
+    target_rows = {}
+    for row in production:
+        similar = str(row["Similar_text"] or "").strip()
+        line_name = str(row["group_text"] or "").strip()
+        if not similar or not line_name:
+            continue
+        line_groups.setdefault(similar, set()).add(line_name)
+        if line_name == target_group:
+            target_rows.setdefault(similar, []).append(row)
+
+    settings = {
+        str(row["Similar_text"] or "").strip(): row
+        for row in StyleSetting.objects.filter(fty_text=factory).values(
+            "Similar_text", "STYLE_IMPORTANCE", "locked_bool"
+        )
+    }
+
+    candidates = []
+    for similar, groups in line_groups.items():
+        if target_group not in groups or len(groups) < 2:
+            continue
+        rows = target_rows.get(similar, [])
+        if not rows:
+            continue
+        setting = settings.get(similar, {})
+        style_locked = bool(setting.get("locked_bool", False))
+        movable = [
+            row for row in rows
+            if not bool(row.get("locked_bool")) and not style_locked
+        ]
+        locked = [row for row in rows if bool(row.get("locked_bool"))]
+        importance = int(setting.get("STYLE_IMPORTANCE") or 0)
+        candidates.append({
+            "similar": similar,
+            "style_importance": importance,
+            "aps_priority_rank": "後順位" if importance else "需核對（0）",
+            "producing_groups": sorted(groups),
+            "other_groups": sorted(groups - {target_group}),
+            "target_group": target_group,
+            "target_rows": len(rows),
+            "target_qty": round(sum(float(x.get("qty_int") or 0) for x in rows), 2),
+            "target_hours": round(sum(float(x.get("hours_used") or 0) for x in rows), 2),
+            "locked_rows": len(locked),
+            "locked_qty": round(sum(float(x.get("qty_int") or 0) for x in locked), 2),
+            "releasable_rows": len(movable),
+            "releasable_qty": round(sum(float(x.get("qty_int") or 0) for x in movable), 2),
+            "releasable_hours": round(sum(float(x.get("hours_used") or 0) for x in movable), 2),
+            "line_style_locked": style_locked,
+            "release_row_ids": [int(x["id"]) for x in movable],
+            "first_prod_date": min(x["prod_date"] for x in rows if x["prod_date"]).isoformat()
+                if any(x["prod_date"] for x in rows) else "",
+            "last_prod_date": max(x["prod_date"] for x in rows if x["prod_date"]).isoformat()
+                if any(x["prod_date"] for x in rows) else "",
+        })
+
+    # APS: STYLE_IMPORTANCE 數值越小越優先；越大的數值越靠後。
+    candidates.sort(key=lambda item: (-item["style_importance"], item["similar"]))
+    return JsonResponse({
+        "ok": True,
+        "factory": factory,
+        "target_group": target_group,
+        "date_from": date_from,
+        "date_to": date_to,
+        "rule": "只列出同一 Similar 在至少兩條產線有實際生產的款式；STYLE_IMPORTANCE 越大越靠後；只計算目標 GROUP 非 LOCK 且非 LINE_STYLE LOCK 的可釋放列。",
+        "candidate_count": len(candidates),
+        "releasable_qty_total": round(sum(x["releasable_qty"] for x in candidates), 2),
+        "releasable_hours_total": round(sum(x["releasable_hours"] for x in candidates), 2),
+        "candidates": candidates,
+    }, json_dumps_params={"ensure_ascii": False})

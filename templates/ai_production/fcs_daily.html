@@ -162,6 +162,14 @@
           <div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="small text-secondary">固定筆數</div><div class="fw-bold">-</div></div></div>
           <div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="small text-secondary">無法移動</div><div class="fw-bold">-</div></div></div>
         </div>
+        <button class="btn btn-outline-secondary btn-sm w-100 text-start mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#fcsOptimizeSwitchCompareGrid" aria-expanded="false" aria-controls="fcsOptimizeSwitchCompareGrid">＋ 各 SIMILAR 優化前 NEW／CO 工時統計</button>
+        <div class="collapse mb-3" id="fcsOptimizeSwitchCompareGrid">
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered table-hover align-middle mb-0">
+            <thead class="table-light"><tr><th>SIMILAR</th><th class="text-end">原 NEW 次數</th><th class="text-end">原 NEW 工時</th><th class="text-end">原 CO 次數</th><th class="text-end">原 CO 工時</th><th class="text-end">原換款總工時</th><th class="text-end">優化 NEW 工時</th><th class="text-end">優化 CO 工時</th></tr></thead>
+            <tbody id="fcsOptimizeSwitchCompareRows"><tr><td colspan="8" class="text-center text-secondary">尚未計算</td></tr></tbody>
+          </table>
+        </div></div>
         <button class="btn btn-outline-secondary btn-sm w-100 text-start mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#fcsOptimizeCapacityGrid" aria-expanded="false" aria-controls="fcsOptimizeCapacityGrid">＋ 每日產能對照（工時 / 剩餘工時 / 使用率）</button>
         <div class="collapse mb-3" id="fcsOptimizeCapacityGrid">
         <div class="table-responsive" style="max-height:30vh;overflow:auto;">
@@ -785,6 +793,10 @@
       "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
     }[char]));
     const headers=["STYLE","同款","MPO","數量","原生產日期","優化日期","生產工時","拆分","ORDER ID"];
+    const switchCompareHeaders=["SIMILAR","原 NEW 次數","原 NEW 工時","原 CO 次數","原 CO 工時","原換款總工時","優化 NEW 工時","優化 CO 工時"];
+    const switchCompareRows=[...document.getElementById("fcsOptimizeSwitchCompareRows").querySelectorAll("tr")].filter(row=>row.cells.length===8);
+    const switchCompareHtml='<h3>各 SIMILAR 優化前 NEW／CO 工時統計</h3><table border="1"><tr>'+switchCompareHeaders.map(label=>"<th>"+escapeHtml(label)+"</th>").join("")+"</tr>"+
+      switchCompareRows.map(row=>"<tr>"+[...row.cells].map(cell=>"<td>"+escapeHtml(cell.textContent.trim())+"</td>").join("")+"</tr>").join("")+"</table><br>";
     const capacityHeaders=["日期","固定工時","NEW","CO","PO 生產工時","總工時","每日產能","狀態"];
     const capacityRows=[...optimizeCapacityRowsEl.querySelectorAll("tr")].filter(row=>row.cells.length===8);
     const idleGapHeaders=["空檔日期","STYLE","同款","MPO","剩餘數量","材料到廠日","最早可上線日","STYLE 可生產日","CRD","未安排原因"];
@@ -803,7 +815,7 @@
       ? rows.map(row=>"<tr>"+[...row.cells].map(cell=>"<td>"+escapeHtml(cell.textContent.trim())+"</td>").join("")+"</tr>").join("")
       : "<tr><td colspan=\"9\">目前 FILTER 範圍內沒有可提前移動的 PO。</td></tr>";
     const workbook='<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>'+
-      '<h3>FCS DAILY GROUP OPTIMIZE 預覽</h3><table border="1">'+summaryHtml+'</table><br>'+capacityHtml+idleGapHtml+
+      '<h3>FCS DAILY GROUP OPTIMIZE 預覽</h3><table border="1">'+summaryHtml+'</table><br>'+switchCompareHtml+capacityHtml+idleGapHtml+
       '<h3>提前移動 PO 明細</h3><table border="1"><tr>'+headers.map(label=>"<th>"+escapeHtml(label)+"</th>").join("")+"</tr>"+
       detailHtml+'</table></body></html>';
     const blob=new Blob(["\\uFEFF",workbook],{type:"application/vnd.ms-excel;charset=utf-8;"});
@@ -892,6 +904,37 @@
         if(label==="預覽狀態"&&data.preview_status!=="READY_FOR_REVIEW")number.classList.add("text-danger");
         box.append(caption,number);col.appendChild(box);summary.appendChild(col);
       });
+      const switchCompareBody=document.getElementById("fcsOptimizeSwitchCompareRows");
+      switchCompareBody.replaceChildren();
+      const beforeSwitchMap=new Map((data.before_switch_by_similar||[]).map(item=>[item.similar,item]));
+      const afterSwitchMap=new Map();
+      (data.switch_events||[]).forEach(item=>{
+        const key=String(item.to_style||"");
+        const value=afterSwitchMap.get(key)||{new_hours:0,co_hours:0};
+        if(item.switch_type==="NEW")value.new_hours+=Number(item.hours||0);
+        if(item.switch_type==="CO")value.co_hours+=Number(item.hours||0);
+        afterSwitchMap.set(key,value);
+      });
+      const similarKeys=[...new Set([...beforeSwitchMap.keys(),...afterSwitchMap.keys()])].sort();
+      similarKeys.forEach(key=>{
+        const before=beforeSwitchMap.get(key)||{new_count:0,new_hours:0,co_count:0,co_hours:0,total_hours:0};
+        const after=afterSwitchMap.get(key)||{new_hours:0,co_hours:0};
+        const tr=document.createElement("tr");
+        optimizeCell(tr,key);
+        optimizeCell(tr,before.new_count,"text-end");
+        optimizeCell(tr,Number(before.new_hours||0).toFixed(2),"text-end");
+        optimizeCell(tr,before.co_count,"text-end");
+        optimizeCell(tr,Number(before.co_hours||0).toFixed(2),"text-end");
+        optimizeCell(tr,Number(before.total_hours||0).toFixed(2),"text-end");
+        optimizeCell(tr,Number(after.new_hours||0).toFixed(2),"text-end");
+        optimizeCell(tr,Number(after.co_hours||0).toFixed(2),"text-end");
+        switchCompareBody.appendChild(tr);
+      });
+      if(!switchCompareBody.children.length){
+        const tr=document.createElement("tr"),td=document.createElement("td");
+        td.colSpan=8;td.className="text-center text-secondary";td.textContent="沒有款式換款記錄";
+        tr.appendChild(td);switchCompareBody.appendChild(tr);
+      }
       optimizeCapacityRowsEl.replaceChildren();
       (data.daily_capacity||[]).forEach(item=>{
         const tr=document.createElement("tr"),a=item.audit_breakdown||{};

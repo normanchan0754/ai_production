@@ -2687,7 +2687,7 @@ def allocate_orders(orders, lines):
             if line_name not in line_schedules:
                 continue
 
-            workday = pd.Timestamp(row["prod_date"])
+            workday = pd.Timestamp(row["prod_date"]).normalize()
             hours = float(row["hours_used"] or 0)
             raw_style = row["style_text"]
             # 歷史換款記錄可能是原款號_CO 或原款號_CO_產線，統一還原原款號。

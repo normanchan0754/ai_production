@@ -577,7 +577,9 @@ def build_fcs_group_optimize_v2_preview(
                     })
 
     # 未安排 PO 診斷：以實際排程後每日剩餘工時為基礎，不改變 V2 分配結果。
-    daily_by_date = {item["date"]: item for item in daily_rows}
+    used_by_date = defaultdict(float)
+    for audit_item in capacity_audit:
+        used_by_date[audit_item["date"]] += float(audit_item.get("hours") or 0)
     timeline = []
     for event in switch_events:
         timeline.append((event["date"], 0, event.get("to_style") or ""))
@@ -598,8 +600,7 @@ def build_fcs_group_optimize_v2_preview(
         ]
         window_free_hours = 0.0
         for day in window_days:
-            day_row = daily_by_date.get(day.isoformat(), {})
-            used_hours = float(day_row.get("total_hours") or 0)
+            used_hours = used_by_date.get(day.isoformat(), 0.0)
             window_free_hours += max(0.0, capacity - used_hours)
 
         # 以 PO 最早可排日之前的排程事件還原當時線上款式，估算一次 NEW／CO。

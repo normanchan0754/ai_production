@@ -490,6 +490,7 @@ def preview_cross_line_replenishment(
     """
     # APS_FILE 是本次 APS 執行的工廠權威來源；不可反查 FCS_DAILY 推斷工廠。
     factory = str(aps_file.fty_text or "").strip()
+    aps_file_factory = factory  # 保留 API 回傳欄位，與實際 APS 工廠一致。
     target_group = str(target_group or "").strip()
     if not factory:
         raise ValidationError("APS_FILE 缺少工廠 fty_text，無法執行 PREVIEW。")

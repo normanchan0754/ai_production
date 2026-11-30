@@ -1061,7 +1061,7 @@
       optimizePreviewReady=true;
       optimizeExportButton.disabled=false;
       const lockAuditOk=optimizeMode!=="V3" || data.lock_audit?.ok===true;
-      optimizeConfirmButton.disabled=!(data.after_over_capacity_days===0 && data.capacity_audit_ok && data.unallocated_count===0 && !lockedOnly.checked && lockAuditOk);
+      optimizeConfirmButton.disabled=!(data.after_over_capacity_days===0 && data.capacity_audit_ok && !lockedOnly.checked && lockAuditOk);
     }catch(error){
       if(thisRunId!==optimizeRunId)return;
       optimizeConfirmButton.disabled=true;

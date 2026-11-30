@@ -94,9 +94,12 @@ def load_line_settings(*, factory, line_name, similar=None):
 
 def load_line_history_state(*, factory, group, before_date):
     """
-    統一讀取 APS_CONFIRM / FCS Daily V2 的產線歷史狀態。
-    只計入指定日期前真正有生產數量的資料，不計 NEW/CO、BLANK、UNPLAN。
-    回傳 {"history_styles": set[str], "current_style": str | None}。
+    統一讀取 APS_CONFIRM / REPLAN / FCS Daily V2 / V3 的產線歷史狀態。
+
+    以該工廠、GROUP 的 FCS_DAILY 最早 prod_date 作為來源分界：
+    - 分界日前：PLAN_ERP（planqty_int > 0）
+    - 分界日當天及之後：FCS_DAILY（只計真正生產記錄）
+    兩個來源都只讀取 before_date 之前的資料。
     """
     factory = str(factory or "").strip()
     group = str(group or "").strip()
@@ -105,17 +108,64 @@ def load_line_history_state(*, factory, group, before_date):
         raise ValidationError("讀取產線歷史時，工廠及 GROUP 不可空白。")
 
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
-    rows = FcsDaily.objects.filter(
-        fty_text=factory,
-        group_text=group,
-        prod_date__lt=cutoff,
-    ).order_by("prod_date", "sequence", "id").values(
-        "Similar_text", "style_text", "qty_int", "is_switch_record"
+    PlanErp = apps.get_model("pki", "Plan_erp")
+
+    # 分界日期是該產線 FCS_DAILY 最早的排產日期；
+    # 即使最早當天是 BLANK / 換款記錄，也不能把當天重複納入 PLAN_ERP。
+    first_fcs_date = (
+        FcsDaily.objects.filter(
+            fty_text=factory,
+            group_text=group,
+            prod_date__isnull=False,
+        )
+        .order_by("prod_date")
+        .values_list("prod_date", flat=True)
+        .first()
     )
 
     history_styles = set()
     current_style = None
-    for row in rows.iterator():
+
+    # 第一段：PLAN_ERP 僅負責 FCS_DAILY 最早排產日期之前。
+    erp_qs = PlanErp.objects.filter(
+        ftytext_text=factory,
+        group_text=group,
+        plandate_date__lt=cutoff,
+        planqty_int__gt=0,
+    )
+    if first_fcs_date is not None:
+        erp_qs = erp_qs.filter(plandate_date__lt=first_fcs_date)
+
+    erp_rows = erp_qs.order_by(
+        "plandate_date", "plangroupno_text", "plancolno_text", "id"
+    ).values("Similar_text", "planqty_int")
+
+    for row in erp_rows.iterator():
+        similar = str(row.get("Similar_text") or "").strip()
+        if not similar:
+            continue
+        history_styles.add(similar)
+        current_style = similar
+
+    # 第二段：分界日期當天及之後，完全由 FCS_DAILY 負責。
+    fcs_qs = FcsDaily.objects.filter(
+        fty_text=factory,
+        group_text=group,
+        prod_date__lt=cutoff,
+    )
+    if first_fcs_date is not None:
+        fcs_qs = fcs_qs.filter(prod_date__gte=first_fcs_date)
+    else:
+        # 尚無 FCS_DAILY 排程時，歷史只由 PLAN_ERP 提供。
+        fcs_qs = fcs_qs.none()
+
+    fcs_rows = fcs_qs.order_by(
+        "prod_date", "sequence", "id"
+    ).values(
+        "Similar_text", "style_text", "qty_int", "is_switch_record"
+    )
+
+    for row in fcs_rows.iterator():
         similar = str(row.get("Similar_text") or "").strip()
         style_name = str(row.get("style_text") or "").strip().upper()
         try:
@@ -137,6 +187,7 @@ def load_line_history_state(*, factory, group, before_date):
     return {
         "history_styles": history_styles,
         "current_style": current_style,
+        "first_fcs_date": first_fcs_date,
     }
 
 def get_working_calendar(*, start_date, end_date, aps_file):

@@ -365,3 +365,111 @@ def replan_style(*, aps_file, similar, groups, settings):
                 f"本次排入 {written_qty:,.2f}，未排 {unallocated_qty:,.2f}"
             ),
         }
+
+
+def get_cross_line_release_candidates(*, factory, target_group, date_from=None, date_to=None):
+    """
+    動態找出目標 GROUP 與其他 GROUP 都有實際生產的 Similar，
+    按 STYLE_IMPORTANCE 由大到小排序（數值越大越後順位）。
+    只回傳目標 GROUP 非 DAILY LOCK、非 LINE_STYLE LOCK 的可釋放列。
+    此函數只讀資料庫，不會修改 FCS_DAILY / POUNPLAN。
+    """
+    FcsDaily = apps.get_model("pki", "Fcs_Dialy")
+    StyleSetting = apps.get_model("ai_production", "StyleSchedulingSetting")
+
+    factory = str(factory or "").strip()
+    target_group = str(target_group or "").strip()
+    if not factory or not target_group:
+        raise ValidationError("缺少工廠或目標 LINE GROUP。")
+
+    qs = FcsDaily.objects.filter(
+        fty_text=factory,
+        prod_date__isnull=False,
+    ).exclude(
+        group_text__iexact="unplan",
+    ).exclude(
+        style_text__iexact="blank",
+    )
+    if date_from:
+        qs = qs.filter(prod_date__gte=date_from)
+    if date_to:
+        qs = qs.filter(prod_date__lte=date_to)
+
+    source = list(qs.values(
+        "id", "group_text", "style_text", "Similar_text", "prod_date",
+        "qty_int", "hours_used", "locked_bool", "is_switch_record",
+    ))
+
+    groups_by_similar = {}
+    target_rows_by_similar = {}
+    for row in source:
+        similar = str(row.get("Similar_text") or "").strip()
+        group = str(row.get("group_text") or "").strip()
+        if (
+            not similar or not group
+            or bool(row.get("is_switch_record"))
+            or float(row.get("qty_int") or 0) <= 0
+        ):
+            continue
+        groups_by_similar.setdefault(similar, set()).add(group)
+        if group == target_group:
+            target_rows_by_similar.setdefault(similar, []).append(row)
+
+    shared_similars = {
+        similar for similar, groups in groups_by_similar.items()
+        if target_group in groups and len(groups) > 1
+    }
+    if not shared_similars:
+        return []
+
+    setting_rows = StyleSetting.objects.filter(
+        fty_text=factory,
+        Similar_text__in=shared_similars,
+    ).values("Similar_text", "STYLE_IMPORTANCE", "locked_bool")
+    settings = {
+        str(row["Similar_text"] or "").strip(): row
+        for row in setting_rows
+    }
+
+    candidates = []
+    for similar in shared_similars:
+        rows = target_rows_by_similar.get(similar, [])
+        setting = settings.get(similar, {})
+        line_style_locked = bool(setting.get("locked_bool", False))
+        releasable = [
+            row for row in rows
+            if not bool(row.get("locked_bool")) and not line_style_locked
+        ]
+        locked = [row for row in rows if bool(row.get("locked_bool"))]
+        importance = int(setting.get("STYLE_IMPORTANCE") or 0)
+        groups = groups_by_similar[similar]
+        candidates.append({
+            "similar": similar,
+            "style_importance": importance,
+            "producing_groups": sorted(groups),
+            "other_groups": sorted(groups - {target_group}),
+            "target_rows": len(rows),
+            "target_qty": round(sum(float(x.get("qty_int") or 0) for x in rows), 2),
+            "target_hours": round(sum(float(x.get("hours_used") or 0) for x in rows), 2),
+            "locked_rows": len(locked),
+            "locked_qty": round(sum(float(x.get("qty_int") or 0) for x in locked), 2),
+            "releasable_rows": len(releasable),
+            "releasable_qty": round(sum(float(x.get("qty_int") or 0) for x in releasable), 2),
+            "releasable_hours": round(sum(float(x.get("hours_used") or 0) for x in releasable), 2),
+            "line_style_locked": line_style_locked,
+            "release_row_ids": [int(x["id"]) for x in releasable],
+            "first_prod_date": min(
+                (x["prod_date"] for x in rows if x.get("prod_date")),
+                default=None,
+            ),
+            "last_prod_date": max(
+                (x["prod_date"] for x in rows if x.get("prod_date")),
+                default=None,
+            ),
+        })
+
+    # STYLE_IMPORTANCE 數值越大，排程優先級越後，優先釋放。
+    candidates.sort(
+        key=lambda item: (-item["style_importance"], item["similar"])
+    )
+    return candidates

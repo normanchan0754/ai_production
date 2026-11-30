@@ -2698,19 +2698,10 @@ def allocate_orders(orders, lines):
                 line_schedules[line_name].get(workday, 0) + hours
             )
 
-            # FCSAPS 已按 line/date/sequence 排序，逐筆覆蓋即為最後實際款號。
-            # BLANK / UNPLAN 不代表實際款式，不可改變產線款號狀態。
-            if style and style.upper() not in {"BLANK", "UNPLAN"}:
-                # 換款記錄本身不代表已生產；只有實際產量記錄才更新目前款號及歷史。
-                switch_hours = pd.to_numeric(row.get("switch_time", 0), errors="coerce")
-                actual_qty = pd.to_numeric(row.get("qty_int", 0), errors="coerce")
-                if pd.isna(switch_hours):
-                    switch_hours = 0.0
-                if pd.isna(actual_qty):
-                    actual_qty = 0.0
-                if switch_hours <= 1e-9 and actual_qty > 1e-9:
-                    line_switched_styles[line_name].add(style)
-                    line_current_style[line_name] = style
+            # FCSAPS 在此只負責既有排程的每日工時占用。
+            # 初始 current_style / history_styles 已由 load_line_history_state()
+            # 按 PLAN_ERP + FCS_DAILY 分界統一建立；不可再用規劃窗口內的 FCSAPS
+            # 未來排程覆蓋歷史起始款式狀態。
 
 
 

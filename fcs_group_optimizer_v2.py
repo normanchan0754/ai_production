@@ -576,18 +576,86 @@ def build_fcs_group_optimize_v2_preview(
                         "reason": reason,
                     })
 
+    # 未安排 PO 診斷：以實際排程後每日剩餘工時為基礎，不改變 V2 分配結果。
+    daily_by_date = {item["date"]: item for item in daily_rows}
+    timeline = []
+    for event in switch_events:
+        timeline.append((event["date"], 0, event.get("to_style") or ""))
+    for batch in batches:
+        timeline.append((batch["date"], 1, batch.get("similar") or ""))
+    timeline.sort(key=lambda item: (item[0], item[1]))
+
     unallocated = []
     for item in remaining:
-        if item["hours_left"] > 1e-5:
-            unallocated.append({
-                "id": item["row"]["id"], "similar": item["similar"],
-                "mpo": item["row"].get("mpo_text") or "",
-                "qty_remaining": round(item["qty_left"], 4),
-                "hours_remaining": round(item["hours_left"], 4),
-                "release": item["release"].isoformat(),
-                "deadline": item["deadline"].isoformat(),
-                "reason": "日期範圍內沒有足夠可用產能或未能在 CRD 前完成",
-            })
+        if item["hours_left"] <= 1e-5:
+            continue
+
+        release = item["release"]
+        deadline = item["deadline"]
+        window_days = [
+            day for day in days
+            if release <= day <= deadline
+        ]
+        window_free_hours = 0.0
+        for day in window_days:
+            day_row = daily_by_date.get(day.isoformat(), {})
+            used_hours = float(day_row.get("total_hours") or 0)
+            window_free_hours += max(0.0, capacity - used_hours)
+
+        # 以 PO 最早可排日之前的排程事件還原當時線上款式，估算一次 NEW／CO。
+        state_style = original_current_style
+        state_seen = set(original_seen_styles)
+        for event_date, _priority, event_style in timeline:
+            if event_date >= release.isoformat():
+                break
+            if event_style:
+                state_style = event_style
+                state_seen.add(event_style)
+
+        switch_needed = state_style != item["similar"]
+        is_new_switch = item["similar"] not in state_seen
+        estimated_switch_hours = (
+            switch_hours(item["similar"], is_new_switch)
+            if switch_needed else 0.0
+        )
+        estimated_switch_type = (
+            ("NEW" if is_new_switch else "CO")
+            if switch_needed else "無"
+        )
+        net_free_hours = max(0.0, window_free_hours - estimated_switch_hours)
+        hours_gap = net_free_hours - item["hours_left"]
+
+        if not window_days:
+            diagnosis = "可排日期範圍內沒有工作日"
+        elif window_free_hours + 1e-6 < item["hours_left"]:
+            diagnosis = "日期範圍內剩餘產能不足"
+        elif (
+            estimated_switch_hours > 1e-6
+            and window_free_hours + 1e-6
+                < item["hours_left"] + estimated_switch_hours
+        ):
+            diagnosis = "扣除 NEW／CO 換款工時後產能不足"
+        else:
+            diagnosis = "理論工時足夠，可能受多款競爭或排程順序限制"
+
+        unallocated.append({
+            "id": item["row"]["id"],
+            "style": item["row"].get("style_text") or "",
+            "similar": item["similar"],
+            "mpo": item["row"].get("mpo_text") or "",
+            "qty_remaining": round(item["qty_left"], 4),
+            "hours_remaining": round(item["hours_left"], 4),
+            "release": release.isoformat(),
+            "deadline": deadline.isoformat(),
+            "workday_count": len(window_days),
+            "window_free_hours": round(window_free_hours, 4),
+            "estimated_switch_type": estimated_switch_type,
+            "estimated_switch_hours": round(estimated_switch_hours, 4),
+            "net_free_hours": round(net_free_hours, 4),
+            "hours_gap": round(hours_gap, 4),
+            "diagnosis": diagnosis,
+            "reason": diagnosis,
+        })
 
     allocated_by_id = defaultdict(lambda: {"qty": 0.0, "hours": 0.0, "dates": set()})
     for batch in batches:

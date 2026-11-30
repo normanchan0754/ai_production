@@ -631,3 +631,59 @@ def fcs_cross_line_unplan_preview_api(request):
         "releasable_hours_total": round(sum(x["releasable_hours"] for x in candidates), 2),
         "candidates": candidates,
     }, json_dumps_params={"ensure_ascii": False})
+
+@require_GET
+def fcs_cross_line_replenishment_preview_api(request):
+    """
+    Read-only APS simulation: release cross-line Similar schedules dynamically
+    and preview replenishment of other unplanned POs into one target GROUP.
+    """
+    from django.core.exceptions import ValidationError
+    from django.utils.dateparse import parse_date
+
+    APSFile = apps.get_model("pki", "APS_File")
+    aps_file_id = request.GET.get("aps_file_id", "").strip()
+    target_group = request.GET.get("group_text", "").strip()
+    date_from_text = request.GET.get("date_from", "").strip()
+    date_to_text = request.GET.get("date_to", "").strip()
+
+    if not aps_file_id or not target_group:
+        return JsonResponse(
+            {"ok": False, "error": "請提供 aps_file_id 及 group_text。"},
+            status=400, json_dumps_params={"ensure_ascii": False},
+        )
+
+    date_from = parse_date(date_from_text) if date_from_text else None
+    date_to = parse_date(date_to_text) if date_to_text else None
+    if (date_from_text and date_from is None) or (date_to_text and date_to is None):
+        return JsonResponse(
+            {"ok": False, "error": "date_from / date_to 必須使用 YYYY-MM-DD。"},
+            status=400, json_dumps_params={"ensure_ascii": False},
+        )
+    if date_from and date_to and date_from > date_to:
+        return JsonResponse(
+            {"ok": False, "error": "date_to 不可早於 date_from。"},
+            status=400, json_dumps_params={"ensure_ascii": False},
+        )
+
+    try:
+        aps_file = get_object_or_404(APSFile, pk=aps_file_id)
+        from .poaps_replan_service import preview_cross_line_replenishment
+
+        result = preview_cross_line_replenishment(
+            aps_file=aps_file,
+            target_group=target_group,
+            date_from=date_from,
+            date_to=date_to,
+        )
+        return JsonResponse(result, json_dumps_params={"ensure_ascii": False})
+    except ValidationError as exc:
+        return JsonResponse(
+            {"ok": False, "error": str(exc)},
+            status=400, json_dumps_params={"ensure_ascii": False},
+        )
+    except Exception as exc:
+        return JsonResponse(
+            {"ok": False, "error": f"APS PREVIEW 執行失敗：{exc}"},
+            status=500, json_dumps_params={"ensure_ascii": False},
+        )

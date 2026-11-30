@@ -5233,9 +5233,11 @@ def _APS_impl(**kwargs):
             switch_mask = day_rows['_audit_is_switch']
             blank_mask = day_rows['_audit_is_blank'] & ~switch_mask
 
+            # BLANK 是尚未使用的剩餘產能填充列，不是固定占用工時。
+            # 只核算正式生產及 NEW / CO 換款工時，避免把剩餘時數重複加回。
             audit = validate_daily_capacity(
                 daily_capacity=cfg.HOURS_PER_DAY,
-                fixed_hours=float(hours.loc[blank_mask].sum()),
+                fixed_hours=0.0,
                 switch_hours=float(hours.loc[switch_mask].sum()),
                 production_hours=float(hours.loc[~switch_mask & ~blank_mask].sum()),
             )

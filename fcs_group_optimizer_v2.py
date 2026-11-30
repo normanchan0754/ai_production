@@ -95,6 +95,10 @@ def build_fcs_group_optimize_v2_preview(
             seen_styles.add(key)
             current_style = key
 
+    # 保留優化前的線上歷史狀態，避免後續模擬排程改變統計起點。
+    original_seen_styles = set(seen_styles)
+    original_current_style = current_style
+
     line_settings = load_line_settings(factory=factory, line_name=group)
     available_dates = {
         similar: setting["style_available_date"]
@@ -697,8 +701,8 @@ def build_fcs_group_optimize_v2_preview(
         "new_count": 0, "co_count": 0,
     })
     before_switch_events = []
-    before_current_style = current_style
-    before_seen_styles = set(seen_styles)
+    before_current_style = original_current_style
+    before_seen_styles = set(original_seen_styles)
     for item in sorted(rows, key=lambda r: (
         r["prod_date"], int(r.get("sequence") or 0), int(r["id"])
     )):

@@ -16,6 +16,7 @@ urlpatterns = [
     path("fcs-daily/api/group-optimize-v3/confirm/", views.fcs_daily_group_optimize_v3_confirm_api, name="fcs_daily_group_optimize_v3_confirm_api"),
     path("fcs-daily/api/unplan-report/", views.fcs_unplan_report_api, name="fcs_unplan_report_api"),
     path("fcs-daily/api/capacity-heatmap/", views.fcs_capacity_heatmap_api, name="fcs_capacity_heatmap_api"),
+    path("fcs-daily/api/cross-line-unplan-preview/", views.fcs_cross_line_unplan_preview_api, name="fcs_cross_line_unplan_preview_api"),
     path("unplan-management/", views.unplan_management_page, name="unplan_management"),
     path("unplan-management/api/rows/", views.unplan_management_rows_api, name="unplan_management_rows_api"),
     path("line-style/api/styles/", views.line_style_styles_api, name="line_style_styles_api"),

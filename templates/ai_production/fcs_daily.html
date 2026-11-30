@@ -190,6 +190,16 @@
             <tbody id="fcsOptimizeIdleGapRows"><tr><td colspan="10" class="text-center text-secondary">尚未計算</td></tr></tbody>
           </table>
         </div></div>
+        <button class="btn btn-outline-secondary btn-sm w-100 text-start mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#fcsOptimizeUnallocatedGrid" aria-expanded="false" aria-controls="fcsOptimizeUnallocatedGrid">＋ 未安排 PO 診斷</button>
+        <div class="collapse mb-3" id="fcsOptimizeUnallocatedGrid">
+        <div class="table-responsive" style="max-height:35vh;overflow:auto;">
+          <table class="table table-sm table-bordered table-hover align-middle mb-0">
+            <thead class="table-light" style="position:sticky;top:0;z-index:1;">
+              <tr><th>STYLE</th><th>SIMILAR</th><th>MPO</th><th class="text-end">未排數量</th><th class="text-end">未排工時</th><th>最早可排日</th><th>CRD</th><th class="text-end">工作日</th><th class="text-end">日期範圍剩餘工時</th><th>估計換款</th><th class="text-end">換款工時</th><th class="text-end">工時差額</th><th>診斷結果</th></tr>
+            </thead>
+            <tbody id="fcsOptimizeUnallocatedRows"><tr><td colspan="13" class="text-center text-secondary">尚未計算</td></tr></tbody>
+          </table>
+        </div></div>
         <button class="btn btn-outline-secondary btn-sm w-100 text-start mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#fcsOptimizeCrdGrid" aria-expanded="false" aria-controls="fcsOptimizeCrdGrid">＋ V3 CRD 可行性稽核</button>
         <div class="collapse mb-3" id="fcsOptimizeCrdGrid">
         <div class="table-responsive" style="max-height:30vh;overflow:auto;">
@@ -803,6 +813,10 @@
     const idleGapRows=[...document.getElementById("fcsOptimizeIdleGapRows").querySelectorAll("tr")].filter(row=>row.cells.length===10);
     const idleGapHtml='<h3>IDLE GAP AUDIT（空檔原因）</h3><table border="1"><tr>'+idleGapHeaders.map(label=>"<th>"+escapeHtml(label)+"</th>").join("")+"</tr>"+
       idleGapRows.map(row=>"<tr>"+[...row.cells].map(cell=>"<td>"+escapeHtml(cell.textContent.trim())+"</td>").join("")+"</tr>").join("")+"</table><br>";
+    const diagnosticHeaders=["STYLE","SIMILAR","MPO","未排數量","未排工時","最早可排日","CRD","工作日","日期範圍剩餘工時","估計換款","換款工時","工時差額","診斷結果"];
+    const diagnosticRows=[...document.getElementById("fcsOptimizeUnallocatedRows").querySelectorAll("tr")].filter(row=>row.cells.length===13);
+    const diagnosticHtml='<h3>未安排 PO 診斷</h3><table border="1"><tr>'+diagnosticHeaders.map(label=>"<th>"+escapeHtml(label)+"</th>").join("")+"</tr>"+
+      diagnosticRows.map(row=>"<tr>"+[...row.cells].map(cell=>"<td>"+escapeHtml(cell.textContent.trim())+"</td>").join("")+"</tr>").join("")+"</table><br>";
     const capacityHtml='<h3>每日產能對照</h3><table border="1"><tr>'+capacityHeaders.map(label=>"<th>"+escapeHtml(label)+"</th>").join("")+"</tr>"+
       capacityRows.map(row=>"<tr>"+[...row.cells].map(cell=>"<td>"+escapeHtml(cell.textContent.trim())+"</td>").join("")+"</tr>").join("")+"</table><br>";
     const rows=[...optimizeRowsEl.querySelectorAll("tr")].filter(row=>row.cells.length===9);
@@ -815,7 +829,7 @@
       ? rows.map(row=>"<tr>"+[...row.cells].map(cell=>"<td>"+escapeHtml(cell.textContent.trim())+"</td>").join("")+"</tr>").join("")
       : "<tr><td colspan=\"9\">目前 FILTER 範圍內沒有可提前移動的 PO。</td></tr>";
     const workbook='<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body>'+
-      '<h3>FCS DAILY GROUP OPTIMIZE 預覽</h3><table border="1">'+summaryHtml+'</table><br>'+switchCompareHtml+capacityHtml+idleGapHtml+
+      '<h3>FCS DAILY GROUP OPTIMIZE 預覽</h3><table border="1">'+summaryHtml+'</table><br>'+switchCompareHtml+capacityHtml+idleGapHtml+diagnosticHtml+
       '<h3>提前移動 PO 明細</h3><table border="1"><tr>'+headers.map(label=>"<th>"+escapeHtml(label)+"</th>").join("")+"</tr>"+
       detailHtml+'</table></body></html>';
     const blob=new Blob(["\\uFEFF",workbook],{type:"application/vnd.ms-excel;charset=utf-8;"});
@@ -845,6 +859,7 @@
     optimizeRowsEl.innerHTML='<tr><td colspan="9" class="text-center text-secondary">尚未計算</td></tr>';
     optimizeCapacityRowsEl.innerHTML='<tr><td colspan="8" class="text-center text-secondary">尚未計算</td></tr>';
     document.getElementById("fcsOptimizeIdleGapRows").innerHTML='<tr><td colspan="10" class="text-center text-secondary">尚未計算</td></tr>';
+    document.getElementById("fcsOptimizeUnallocatedRows").innerHTML='<tr><td colspan="13" class="text-center text-secondary">尚未計算</td></tr>';
     document.getElementById("fcsOptimizeCrdAuditRows").innerHTML='<tr><td colspan="8" class="text-center text-secondary">V3 尚未計算</td></tr>';
     document.getElementById("fcsOptimizeSummary").innerHTML=
       '<div class="col-6 col-lg-3"><div class="border rounded p-2"><div class="small text-secondary">移動筆數</div><div class="fw-bold">-</div></div></div>'+
@@ -964,6 +979,33 @@
         const tr=document.createElement("tr"),td=document.createElement("td");
         td.colSpan=10;td.className="text-center text-secondary";td.textContent="沒有完全空檔工作日";
         tr.appendChild(td);idleGapBody.appendChild(tr);
+      }
+      const unallocatedBody=document.getElementById("fcsOptimizeUnallocatedRows");
+      unallocatedBody.replaceChildren();
+      (data.unallocated||[]).forEach(item=>{
+        const tr=document.createElement("tr");
+        const values=[
+          item.style,item.similar,item.mpo,integerDisplay(item.qty_remaining),
+          Number(item.hours_remaining||0).toFixed(2),item.release,item.deadline,
+          item.workday_count,Number(item.window_free_hours||0).toFixed(2),
+          item.estimated_switch_type,
+          Number(item.estimated_switch_hours||0).toFixed(2),
+          Number(item.hours_gap||0).toFixed(2),item.diagnosis||item.reason
+        ];
+        values.forEach((value,index)=>{
+          const td=document.createElement("td");
+          td.textContent=value??"";
+          if([3,4,7,8,10,11].includes(index))td.classList.add("text-end");
+          tr.appendChild(td);
+        });
+        if(String(item.diagnosis||"").includes("不足"))tr.classList.add("table-warning");
+        unallocatedBody.appendChild(tr);
+      });
+      if(!unallocatedBody.children.length){
+        const tr=document.createElement("tr"),td=document.createElement("td");
+        td.colSpan=13;td.className="text-center text-secondary";
+        td.textContent="沒有未安排 PO";
+        tr.appendChild(td);unallocatedBody.appendChild(tr);
       }
       const crdAuditBody=document.getElementById("fcsOptimizeCrdAuditRows");
       crdAuditBody.replaceChildren();

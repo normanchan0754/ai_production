@@ -9,6 +9,7 @@ from .poaps_common import (
     get_style_available_date,
     get_working_calendar,
     load_line_settings,
+    load_line_history_state,
 )
 
 
@@ -338,9 +339,23 @@ class POAPSAdapter:
             sep="\\n",
         )
 
+        lines = self.build_lines()
+        history_styles = {}
+        initial_current_styles = {}
+        for line_name in lines["line_name"].dropna().astype(str).str.strip().unique():
+            state = load_line_history_state(
+                factory=self.factory,
+                group=line_name,
+                before_date=self.aps_file.planstart_date,
+            )
+            history_styles[line_name] = state["history_styles"]
+            initial_current_styles[line_name] = state["current_style"]
+
         return {
             "ORDERS": self.build_orders(),
-            "LINES": self.build_lines(),
+            "LINES": lines,
+            "HISTORY_STYLES": history_styles,
+            "INITIAL_CURRENT_STYLES": initial_current_styles,
             "ONLY_STYLE": (self.aps_file.only_style_text or "").strip(),
             "RETURN_DATAFRAME": True,
             "START_DATE": pd.Timestamp(self.aps_file.planstart_date),

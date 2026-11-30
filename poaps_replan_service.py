@@ -488,36 +488,25 @@ def preview_cross_line_replenishment(
     跨線 Similar，再用釋放出的產能補排其他 POUNPLAN 未排 PO。
     每一步重新執行 APS；不寫入 FCS_DAILY / POUNPLAN。
     """
-    aps_file_factory = str(aps_file.fty_text or "").strip()
+    # APS_FILE 是本次 APS 執行的工廠權威來源；不可反查 FCS_DAILY 推斷工廠。
+    factory = str(aps_file.fty_text or "").strip()
     target_group = str(target_group or "").strip()
+    if not factory:
+        raise ValidationError("APS_FILE 缺少工廠 fty_text，無法執行 PREVIEW。")
     if not target_group:
         raise ValidationError("缺少目標 LINE GROUP。")
 
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
 
-    # APS FILE 的 fty_text 可能與實際目標 GROUP 不一致。
-    # 以 FCS_DAILY 中該 GROUP 的工廠歸屬作為本次預覽工廠來源。
-    group_factories = sorted({
-        str(value or "").strip()
-        for value in FcsDaily.objects.filter(
-            group_text__iexact=target_group
-        ).exclude(
-            fty_text__isnull=True
-        ).exclude(
-            fty_text__exact=""
-        ).values_list("fty_text", flat=True).distinct()
-        if str(value or "").strip()
-    })
-    if not group_factories:
+    # 驗證目標 GROUP 確實存在於 APS_FILE 所屬工廠，避免跨工廠讀取。
+    group_exists = FcsDaily.objects.filter(
+        fty_text=factory,
+        group_text__iexact=target_group,
+    ).exists()
+    if not group_exists:
         raise ValidationError(
-            f"FCS_DAILY 找不到 LINE GROUP {target_group} 的工廠資料，無法確認工廠。"
+            f"FCS_DAILY 找不到工廠 {factory} 的 LINE GROUP {target_group}。"
         )
-    if len(group_factories) != 1:
-        raise ValidationError(
-            f"LINE GROUP {target_group} 對應多個工廠：{', '.join(group_factories)}；"
-            "請先確認 GROUP 工廠歸屬，停止 PREVIEW。"
-        )
-    factory = group_factories[0]
 
     candidates = get_cross_line_release_candidates(
         factory=factory,
@@ -531,7 +520,7 @@ def preview_cross_line_replenishment(
             "ok": True,
             "factory": factory,
             "aps_file_factory": aps_file_factory,
-            "factory_source": "FCS_DAILY target_group mapping",
+            "factory_source": "APS_FILE.fty_text",
             "target_group": target_group,
             "candidate_count": 0,
             "steps": [],
@@ -740,7 +729,7 @@ def preview_cross_line_replenishment(
         "ok": True,
         "factory": factory,
         "aps_file_factory": aps_file_factory,
-        "factory_source": "FCS_DAILY target_group mapping",
+        "factory_source": "APS_FILE.fty_text",
         "target_group": target_group,
         "candidate_count": len(candidates),
         "baseline_scheduled_qty": round(baseline_qty, 2),

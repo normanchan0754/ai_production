@@ -382,9 +382,10 @@ def get_cross_line_release_candidates(*, factory, target_group, date_from=None, 
     if not factory or not target_group:
         raise ValidationError("缺少工廠或目標 LINE GROUP。")
 
+    # 與 fcs_cross_line_unplan_preview_api 使用相同候選資料範圍：
+    # 不可預先排除 prod_date=NULL，否則兩個 PREVIEW 的候選數會不一致。
     qs = FcsDaily.objects.filter(
         fty_text=factory,
-        prod_date__isnull=False,
     ).exclude(
         group_text__iexact="unplan",
     ).exclude(

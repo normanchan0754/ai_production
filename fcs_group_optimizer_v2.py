@@ -715,7 +715,13 @@ def build_fcs_group_optimize_v2_preview(
             switch_type = str(item.get("switch_type") or "").strip().upper()
             if switch_type not in {"NEW", "CO"}:
                 continue
+            is_new_record = switch_type == "NEW"
             hours = _hours(item)
+            if hours <= 0:
+                hours = calculate_switch_hours(
+                    similar=similar, is_new=is_new_record,
+                    line_settings=line_settings,
+                )
             bucket = before_switch_totals[similar]
             bucket["new_hours" if switch_type == "NEW" else "co_hours"] += hours
             bucket["new_count" if switch_type == "NEW" else "co_count"] += 1

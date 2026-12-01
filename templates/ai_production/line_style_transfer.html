@@ -1,0 +1,145 @@
+{% extends "ai_production/base.html" %}
+{% block title %}AI PRODUCTION | LINE_STYLE 資料傳送{% endblock %}
+{% block breadcrumb %}維護 / LINE_STYLE 資料傳送{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <div>
+    <div class="text-uppercase small text-primary fw-bold mb-1">Master Data Transfer</div>
+    <h3 class="fw-bold mb-1">LINE_STYLE 資料傳送</h3>
+    <div class="text-secondary">從來源伺服器匯出資料包，再到目標伺服器預覽並匯入。</div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-12 col-xl-5">
+    <div class="ap-card p-4 h-100">
+      <h5 class="fw-bold">來源伺服器：匯出</h5>
+      <p class="text-secondary small">下載目前伺服器的產線款式及同款排程設定。將 JSON 資料包安全地傳到目標伺服器。</p>
+      <a class="btn btn-primary" href="{% url 'ai_production:line_style_transfer_export' %}">下載 LINE_STYLE 資料包</a>
+    </div>
+  </div>
+  <div class="col-12 col-xl-7">
+    <div class="ap-card p-4">
+      <h5 class="fw-bold">目標伺服器：預覽與匯入</h5>
+      <p class="text-secondary small">選取來源伺服器匯出的 JSON 檔案。預覽只讀取及比較資料；確認後才新增或更新。</p>
+      {% csrf_token %}
+      <div class="mb-3">
+        <label for="lineStylePackage" class="form-label">LINE_STYLE 資料包（JSON）</label>
+        <input id="lineStylePackage" type="file" class="form-control" accept=".json,application/json">
+      </div>
+      <button id="lineStylePreview" type="button" class="btn btn-outline-primary">預覽差異</button>
+      <button id="lineStyleApply" type="button" class="btn btn-success ms-2" disabled>確認匯入</button>
+      <div class="small text-secondary mt-3">匯入只新增或更新資料，不會刪除目標端額外資料。款號依目標端的款號文字重新對應，找不到或不唯一時整批取消。</div>
+    </div>
+  </div>
+</div>
+
+<div id="lineStyleTransferMessage" class="alert d-none mt-3" role="status"></div>
+<div id="lineStyleTransferDiff" class="ap-card p-4 mt-3 d-none">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div><div class="fw-bold">差異預覽</div><div id="lineStyleSourceDate" class="small text-secondary"></div></div>
+    <span class="badge text-bg-info">目標端其他資料會保留</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-bordered mb-2">
+      <thead><tr><th>資料</th><th class="text-end">新增</th><th class="text-end">更新</th></tr></thead>
+      <tbody>
+        <tr><td>產線款式設定（ProductionLineStyle）</td><td class="text-end" id="transferLineCreate">0</td><td class="text-end" id="transferLineUpdate">0</td></tr>
+        <tr><td>同款排程設定（StyleSchedulingSetting）</td><td class="text-end" id="transferSettingCreate">0</td><td class="text-end" id="transferSettingUpdate">0</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="small text-secondary">識別方式：產線款式以工廠＋產線＋同款識別；排程設定以工廠＋同款識別。資料庫主鍵不跨伺服器複製。</div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(() => {
+  const previewUrl = "{% url 'ai_production:line_style_transfer_preview' %}";
+  const applyUrl = "{% url 'ai_production:line_style_transfer_apply' %}";
+  const fileInput = document.getElementById("lineStylePackage");
+  const previewButton = document.getElementById("lineStylePreview");
+  const applyButton = document.getElementById("lineStyleApply");
+  const message = document.getElementById("lineStyleTransferMessage");
+  const diffPanel = document.getElementById("lineStyleTransferDiff");
+  const csrfToken = document.querySelector("[name=csrfmiddlewaretoken]")?.value || "";
+  let fingerprint = "";
+  let previewFile = null;
+
+  function showMessage(text, kind="info") {
+    message.className = `alert alert-${kind} mt-3`;
+    message.textContent = text;
+  }
+  async function post(url, file) {
+    const form = new FormData();
+    form.append("package", file);
+    if (url === applyUrl) form.append("target_fingerprint", fingerprint);
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {"X-CSRFToken": csrfToken},
+      body: form
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "請求失敗");
+    return data;
+  }
+  function resetPreview() {
+    fingerprint = "";
+    previewFile = null;
+    applyButton.disabled = true;
+    diffPanel.classList.add("d-none");
+  }
+  fileInput.addEventListener("change", resetPreview);
+  previewButton.addEventListener("click", async () => {
+    const file = fileInput.files?.[0];
+    if (!file) {
+      showMessage("請先選擇來源端匯出的 JSON 資料包。", "warning");
+      return;
+    }
+    previewButton.disabled = true;
+    applyButton.disabled = true;
+    showMessage("正在驗證資料包並比較目標端資料…");
+    try {
+      const result = await post(previewUrl, file);
+      const counts = result.counts;
+      fingerprint = counts.target_fingerprint;
+      previewFile = file;
+      document.getElementById("transferLineCreate").textContent = counts.production_line_styles.create;
+      document.getElementById("transferLineUpdate").textContent = counts.production_line_styles.update;
+      document.getElementById("transferSettingCreate").textContent = counts.style_scheduling_settings.create;
+      document.getElementById("transferSettingUpdate").textContent = counts.style_scheduling_settings.update;
+      document.getElementById("lineStyleSourceDate").textContent = `來源資料包日期：${result.source_generated_at || "未知"}`;
+      diffPanel.classList.remove("d-none");
+      applyButton.disabled = false;
+      showMessage("預覽完成。確認匯入前不會寫入資料；目標端多出的資料會保留。", "success");
+    } catch (error) {
+      resetPreview();
+      showMessage(error.message, "danger");
+    } finally {
+      previewButton.disabled = false;
+    }
+  });
+  applyButton.addEventListener("click", async () => {
+    if (!previewFile || !fingerprint) return;
+    const prompt = "確認匯入此 LINE_STYLE 資料包？新增與更新資料將寫入目前伺服器，目標端其他資料會保留。";
+    if (!window.confirm(prompt)) return;
+    previewButton.disabled = true;
+    applyButton.disabled = true;
+    try {
+      const result = await post(applyUrl, previewFile);
+      const line = result.counts.production_line_styles;
+      const setting = result.counts.style_scheduling_settings;
+      showMessage(`匯入完成。產線款式新增 ${line.create}、更新 ${line.update} 筆；同款排程設定新增 ${setting.create}、更新 ${setting.update} 筆。`, "success");
+      resetPreview();
+      fileInput.value = "";
+    } catch (error) {
+      showMessage(error.message, "danger");
+      applyButton.disabled = false;
+    } finally {
+      previewButton.disabled = false;
+    }
+  });
+})();
+</script>
+{% endblock %}

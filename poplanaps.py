@@ -4334,13 +4334,33 @@ def generate_daily_schedule(
 from pki.progress import Progress
 
 
+class _APSNullProgress:
+    """Avoid creating TaskProgress for anonymous APS web requests."""
+
+    def log(self, *args, **kwargs):
+        pass
+
+    def info(self, *args, **kwargs):
+        pass
+
+    def warning(self, *args, **kwargs):
+        pass
+
+    def error(self, *args, **kwargs):
+        pass
+
+
 # 主程序
 def _APS_impl(**kwargs):
-    progress = Progress(
-        task="APS",
-        module="APS",
-        total=9,
-    )
+    if kwargs.get("_APS_DISABLE_TASK_PROGRESS"):
+        progress = _APSNullProgress()
+    else:
+        progress = Progress(
+            task="APS",
+            module="APS",
+            total=9,
+            user=kwargs.get("_APS_PROGRESS_USER"),
+        )
     now = datetime.now()
     print(f'####################################### 開始: {now}')
     progress.log(f'####################################### 開始: {now}')

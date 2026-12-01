@@ -44,6 +44,7 @@
     <nav class="ap-nav">
       <a href="{% url 'ai_production:aps_file_list' %}" title="APS FILE" class="{% if 'aps_file' in request.resolver_match.url_name %}active{% endif %}"><span class="ap-nav-icon">▣</span><span class="ap-nav-label">APS FILE</span></a>
       <a href="{% url 'ai_production:cmt_maintenance' %}" title="CMT/UPH維護" class="{% if request.resolver_match.url_name == 'cmt_maintenance' %}active{% endif %}"><span class="ap-nav-icon">＄</span><span class="ap-nav-label">CMT/UPH維護</span></a>
+      <a href="{% url 'ai_production:line_style_transfer' %}" title="LINE_STYLE資料傳送" class="{% if 'line_style_transfer' in request.resolver_match.url_name %}active{% endif %}"><span class="ap-nav-icon">⇄</span><span class="ap-nav-label">LINE_STYLE資料傳送</span></a>
     </nav>
     <div class="small text-uppercase text-white-50 fw-semibold mt-4 mb-2 ap-sidebar-section">Planned Modules</div>
     <nav class="ap-nav"><a href="#" title="Capability Prediction" class="opacity-50" onclick="return false"><span class="ap-nav-icon">▦</span><span class="ap-nav-label">Capability Prediction</span></a><a href="#" title="Forecast & Planning" class="opacity-50" onclick="return false"><span class="ap-nav-icon">◷</span><span class="ap-nav-label">Forecast & Planning</span></a></nav>

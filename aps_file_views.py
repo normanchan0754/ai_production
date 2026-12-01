@@ -483,7 +483,7 @@ def aps_file_preview(request, pk):
 
     record = get_object_or_404(APSFile, pk=pk)
     try:
-        result = POAPSRunner(record).preview()
+        result = POAPSRunner(record).preview(request.user)
         daily = result["daily"]
         switch_summary = []
         if "switch_type" in daily.columns:
@@ -548,7 +548,7 @@ def aps_file_confirm(request, pk):
     record = get_object_or_404(APSFile, pk=pk)
     try:
         runner = POAPSRunner(record)
-        preview_result = runner.preview()
+        preview_result = runner.preview(request.user)
         write_result = runner.confirm(preview_result)
         messages.success(
             request,

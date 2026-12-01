@@ -1,10 +1,15 @@
 from django.urls import path
 from . import views
+from . import line_style_transfer_views
 
 app_name = "ai_production"
 
 urlpatterns = [
     path("", views.index, name="index"),
+    path("line-style-transfer/", line_style_transfer_views.line_style_transfer_page, name="line_style_transfer"),
+    path("line-style-transfer/export/", line_style_transfer_views.line_style_transfer_export, name="line_style_transfer_export"),
+    path("line-style-transfer/preview/", line_style_transfer_views.line_style_transfer_preview, name="line_style_transfer_preview"),
+    path("line-style-transfer/apply/", line_style_transfer_views.line_style_transfer_apply, name="line_style_transfer_apply"),
     path("line-style/", views.line_style_page, name="line_style"),
     path("fcs-daily/", views.fcs_daily_page, name="fcs_daily"),
     path("fcs-daily/api/rows/", views.fcs_daily_rows_api, name="fcs_daily_rows_api"),

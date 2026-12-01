@@ -25,10 +25,17 @@ class POAPSRunner:
         self.aps_file = aps_file
         self.adapter = POAPSAdapter(aps_file)
 
-    def preview(self):
+    def preview(self, request_user=None):
         """執行一次 APS Preview，回傳結果及目前 FCS 資料。"""
         engine_kwargs = self.adapter.build_engine_kwargs()
         fcs_context = self.adapter.build_fcs_context()
+
+        if getattr(request_user, "is_authenticated", False):
+            engine_kwargs["_APS_PROGRESS_USER"] = request_user
+        else:
+            # pki.progress.Progress 會從 request context 取得使用者；匿名請求
+            # 會得到 AnonymousUser，不能指定給 TaskProgress.user 外鍵。
+            engine_kwargs["_APS_DISABLE_TASK_PROGRESS"] = True
 
         engine_kwargs["FCSAPS"] = pd.DataFrame()
         engine_kwargs["RETURN_DATAFRAME"] = True

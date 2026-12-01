@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100" role="img" aria-labelledby="title">
+  <title id="title">PKI</title>
+  <g fill="none" stroke="#000" stroke-width="0.71" stroke-linejoin="round" stroke-linecap="round">
+    <!-- P: wide outlined stem and squared rounded bowl with an open counter. -->
+    <path d="M3 97V3H49C71 3 83 15 83 37S71 71 49 71H27V97H3Z
+             M27 51H48C56 51 60 47 60 37S56 23 48 23H27V51Z"/>
+    <!-- K: hollow stem and broad diagonal strokes, drawn as outlined polygons. -->
+    <path d="M111 3H135V43L170 3H199L157 48L201 97H171L135 56V97H111V3Z"/>
+    <!-- I: block letter with outlined top and bottom bars and a hollow stem. -->
+    <path d="M224 3H297V23H272V77H297V97H224V77H248V23H224V3Z"/>
+  </g>
+</svg>

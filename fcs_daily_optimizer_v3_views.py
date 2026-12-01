@@ -78,6 +78,11 @@ def fcs_daily_group_optimize_v3_confirm_api(request):
                 locked_only=locked_only, aps_file_id=aps_file_id,
             )
 
+            if result.get("unallocated_count", 0) or result.get("unallocated"):
+                raise ValidationError(
+                    f"V3 尚有 {result.get('unallocated_count', len(result.get('unallocated', [])))} 筆 PO 未排，取消確認；沒有寫入任何資料。"
+                )
+
             if not result.get("lock_audit", {}).get("ok", False):
                 raise ValidationError("V3 LOCK 稽核未通過，停止寫入。")
 
@@ -99,8 +104,6 @@ def fcs_daily_group_optimize_v3_confirm_api(request):
                 raise ValidationError("優化結果仍有超產能日期，停止寫入。")
             if not result.get("capacity_audit_ok", False):
                 raise ValidationError("每日容量稽核不一致，停止寫入。")
-            # 未安排 PO 不阻止整體確認；後續只寫入已安排的批次。
-
             # Fixed PO / fixed switch rows are kept exactly as they are.
             fixed_ids = {
                 int(item["id"])

@@ -384,23 +384,36 @@ def build_fcs_group_optimize_v2_preview(
                             blocked_by_switch.append((similar, sh))
                             continue
 
-                    # 優先延續當前款式；其次已生產過的款式（CO），
-                    # 再按 CRD、同款待排工時及材料放行日排序。
+                    # 先排交期較早、剩餘可排工作日較少的需求，避免
+                    # 款式延續偏好先耗盡其他 PO 的交期窗口；緊迫度相同時，
+                    # 再優先延續當前款式及已生產過的款式以減少 NEW／CO。
+                    remaining_window_workdays = min(
+                        sum(
+                            1 for check_day in days
+                            if day <= check_day <= item["deadline"]
+                        )
+                        for item in eligible
+                    )
                     candidates.append((
+                        due,
+                        remaining_window_workdays,
                         0 if similar == current_style else 1,
                         0 if similar in seen_styles else 1,
-                        due, -backlog_hours, release, sh, similar,
+                        -backlog_hours,
+                        release,
+                        sh,
+                        similar,
                         eligible, switch_needed, is_new,
                     ))
 
                 candidates.sort(key=lambda x: (
-                    x[0], x[1], x[2], x[3], x[4], x[5], x[6]
+                    x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7]
                 ))
                 if not candidates:
                     break
 
                 (
-                    _, _, _, _, _, sh, selected_style,
+                    _, _, _, _, _, _, sh, selected_style,
                     eligible, switch_needed, is_new,
                 ) = candidates[0]
 
@@ -872,5 +885,5 @@ def build_fcs_group_optimize_v2_preview(
             for item in audit_mismatches
         ],
         "write_back": False,
-        "note": "V2 idle/changeover improvement：每日可安排多個 Similar_text；優先延續現有款式，再按 NEW／CO 換款工時、CRD 與同款待排工時選擇；每次換款先扣除工時，完成後再安排目標款，盡量利用當日剩餘產能。材料日期、APS 上線前置天數、可生產日期、CRD、每日產能及 LOCK 規則不變；NEW／CO 換款可跨連續工作日分段累計，換款完成前不安排目標款生產；仍為確定性貪婪策略，非全域最佳化；不會寫入資料庫。",
+        "note": "V2 idle/changeover improvement：每日可安排多個 Similar_text；先按 CRD 與剩餘可排工作日排序，避免款式延續偏好耗盡其他 PO 的交期窗口；緊迫度相同時優先延續現有款式及已生產款式以減少 NEW／CO。每次換款先扣除工時，完成後再安排目標款，盡量利用當日剩餘產能。材料日期、APS 上線前置天數、可生產日期、CRD、每日產能及 LOCK 規則不變；NEW／CO 換款可跨連續工作日分段累計，換款完成前不安排目標款生產；仍為確定性貪婪策略，非全域最佳化；不會寫入資料庫。",
     }

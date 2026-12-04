@@ -246,6 +246,10 @@
         <input class="form-check-input" type="checkbox" id="unplanOnly" checked>
         <label class="form-check-label text-nowrap" for="unplanOnly">ONLY UNPLAN</label>
       </div>
+      <div class="form-check form-switch pb-2">
+        <input class="form-check-input" type="checkbox" id="unplanOver10Only" checked>
+        <label class="form-check-label text-nowrap" for="unplanOver10Only">未排數 &gt; 10 PCS</label>
+      </div>
       <input type="text" class="form-control" id="unplanStyleSearch"
              placeholder="搜尋 STYLE" style="width:150px">
       <button class="btn btn-outline-primary" id="unplanRefresh" type="button">REFRESH</button>
@@ -1302,9 +1306,10 @@
       body.innerHTML='<tr><td class="text-center text-danger">'+error.message+'</td></tr>';
     }
   }
+  let unplanReportRows=[];
   let unplanRows=[];
-  let unplanSortKey="";
-  let unplanSortDirection=1;
+  let unplanSortKey="unplan_qty";
+  let unplanSortDirection=-1;
 
   function formatUnplanNumber(value){
     return Math.round(Number(value||0)).toLocaleString("en-US");
@@ -1379,9 +1384,11 @@
     });
   }
 
-  function sortUnplanRows(key){
-    if(unplanSortKey===key)unplanSortDirection*=-1;
-    else{unplanSortKey=key;unplanSortDirection=1;}
+  function applyUnplanSort(){
+    const key=unplanSortKey;
+    unplanRows=unplanReportRows.filter(item=>
+      !document.getElementById("unplanOver10Only").checked||Number(item.unplan_qty||0)>10
+    );
     const numericKeys=new Set(["po_qty","fcs_qty","unplan_qty","fob_unit","unplan_fob"]);
     unplanRows.sort((a,b)=>{
       const av=a[key],bv=b[key];
@@ -1401,6 +1408,13 @@
       button.closest("th").setAttribute("aria-sort",active?(unplanSortDirection===1?"ascending":"descending"):"none");
     });
     renderUnplanRows();
+    document.getElementById("unplanResultInfo").textContent="共 "+unplanRows.length.toLocaleString()+" 筆";
+  }
+
+  function sortUnplanRows(key){
+    if(unplanSortKey===key)unplanSortDirection*=-1;
+    else{unplanSortKey=key;unplanSortDirection=1;}
+    applyUnplanSort();
   }
 
   async function loadUnplanReport(){
@@ -1448,9 +1462,8 @@
       document.getElementById("unplanKpiQty").textContent=formatUnplanNumber(summary.unplan_qty);
       document.getElementById("unplanKpiFOB").textContent=formatUnplanNumber(summary.unplan_fob);
 
-      unplanRows=data.rows||[];
-      renderUnplanRows();
-      info.textContent="共 "+Number(data.total||0).toLocaleString()+" 筆";
+      unplanReportRows=data.rows||[];
+      applyUnplanSort();
       document.getElementById("unplanLimitInfo").textContent=
         data.truncated?"最多顯示 5,000 筆，請用 STYLE 篩選縮小範圍。":"";
     }catch(error){
@@ -1475,6 +1488,7 @@
     button.addEventListener("click",()=>sortUnplanRows(button.dataset.unplanSort));
   });
   document.getElementById("unplanRefresh").addEventListener("click",loadUnplanReport);
+  document.getElementById("unplanOver10Only").addEventListener("change",applyUnplanSort);
   document.getElementById("capacityRefresh").addEventListener("click",loadCapacityHeatmap);
   document.getElementById("capacityDetailOpen").addEventListener("click",()=>{
     capacityGroupFilter="";capacityMonthFilter="";renderCapacityDetail();openCapacityDetail();

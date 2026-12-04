@@ -240,7 +240,7 @@
       </div>
       <div style="width:160px">
         <label class="form-label small mb-1" for="unplanDueMonth">貨期月</label>
-        <input type="month" class="form-control" id="unplanDueMonth">
+        <select class="form-select" id="unplanDueMonth"><option value="">全部月</option></select>
       </div>
       <div class="form-check form-switch pb-2">
         <input class="form-check-input" type="checkbox" id="unplanOnly" checked>
@@ -442,7 +442,9 @@
   const nextMonth=new Date();
   nextMonth.setDate(1);
   nextMonth.setMonth(nextMonth.getMonth()+1);
-  unplanDueMonthEl.value=nextMonth.getFullYear()+"-"+String(nextMonth.getMonth()+1).padStart(2,"0");
+  const defaultUnplanDueMonth=nextMonth.getFullYear()+"-"+String(nextMonth.getMonth()+1).padStart(2,"0");
+  unplanDueMonthEl.add(new Option(defaultUnplanDueMonth,defaultUnplanDueMonth));
+  unplanDueMonthEl.value=defaultUnplanDueMonth;
   const rowsEl=document.getElementById("fcsRows");
   const factoryEl=document.getElementById("filterFactory");
   const factoryText=factoryEl.dataset.factory||"";
@@ -1352,6 +1354,7 @@
           td.textContent=value??"";
         }
         if(index>=10&&index<=14)td.classList.add("text-end");
+        if(index===12)td.classList.add("text-danger","fw-semibold");
         tr.appendChild(td);
       });
       tr.style.cursor="pointer";
@@ -1428,6 +1431,15 @@
         if((values||[]).includes(selected))select.value=selected;
       };
       setFilterOptions("unplanCustomerFilter",data.filter_options?.customers,"全部客戶");
+      const dueMonthOptions=document.getElementById("unplanDueMonth");
+      const selectedDueMonth=dueMonthOptions.value;
+      const dueMonths=data.filter_options?.due_months||[];
+      dueMonthOptions.replaceChildren(new Option("全部月",""));
+      dueMonths.forEach(month=>dueMonthOptions.add(new Option(month,month)));
+      if(selectedDueMonth&&!dueMonths.includes(selectedDueMonth)){
+        dueMonthOptions.add(new Option(selectedDueMonth,selectedDueMonth));
+      }
+      dueMonthOptions.value=selectedDueMonth;
 
       const summary=data.summary||{};
       document.getElementById("unplanKpiPO").textContent=formatUnplanNumber(summary.po_qty);

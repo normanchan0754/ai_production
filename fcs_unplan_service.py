@@ -109,6 +109,11 @@ def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer
             for item in orders.values()
             if str(item.get("customer_text") or "").strip()
         }, key=str.casefold),
+        "due_months": sorted({
+            item.get("pocrd_date").strftime("%Y-%m")
+            for item in orders.values()
+            if item.get("pocrd_date")
+        }, reverse=True),
     }
 
     customer_filter = str(customer_filter or "").strip()

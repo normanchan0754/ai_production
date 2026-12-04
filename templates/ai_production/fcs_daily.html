@@ -238,13 +238,9 @@
         <label class="form-label small mb-1" for="unplanCustomerFilter">客戶</label>
         <select class="form-select" id="unplanCustomerFilter"><option value="">全部客戶</option></select>
       </div>
-      <div style="width:145px">
-        <label class="form-label small mb-1" for="unplanDueFrom">貨期開始</label>
-        <input type="date" class="form-control" id="unplanDueFrom">
-      </div>
-      <div style="width:145px">
-        <label class="form-label small mb-1" for="unplanDueTo">貨期結束</label>
-        <input type="date" class="form-control" id="unplanDueTo">
+      <div style="width:160px">
+        <label class="form-label small mb-1" for="unplanDueMonth">貨期月</label>
+        <input type="month" class="form-control" id="unplanDueMonth">
       </div>
       <div class="form-check form-switch pb-2">
         <input class="form-check-input" type="checkbox" id="unplanOnly" checked>
@@ -442,6 +438,11 @@
 {% block extra_js %}
 <script>
 (function(){
+  const unplanDueMonthEl=document.getElementById("unplanDueMonth");
+  const nextMonth=new Date();
+  nextMonth.setDate(1);
+  nextMonth.setMonth(nextMonth.getMonth()+1);
+  unplanDueMonthEl.value=nextMonth.getFullYear()+"-"+String(nextMonth.getMonth()+1).padStart(2,"0");
   const rowsEl=document.getElementById("fcsRows");
   const factoryEl=document.getElementById("filterFactory");
   const factoryText=factoryEl.dataset.factory||"";
@@ -1408,8 +1409,7 @@
       fty_text:factoryText,
       style_text:document.getElementById("unplanStyleSearch").value.trim(),
       customer_text:document.getElementById("unplanCustomerFilter").value,
-      due_from:document.getElementById("unplanDueFrom").value,
-      due_to:document.getElementById("unplanDueTo").value,
+      due_month:document.getElementById("unplanDueMonth").value,
       only_unplan:document.getElementById("unplanOnly").checked?"1":"0"
     });
 
@@ -1471,7 +1471,7 @@
     capacityGroupFilter="";capacityMonthFilter="";renderCapacityDetail();
   });
   document.getElementById("unplanOnly").addEventListener("change",loadUnplanReport);
-  ["unplanCustomerFilter","unplanDueFrom","unplanDueTo"].forEach(id=>{
+  ["unplanCustomerFilter","unplanDueMonth"].forEach(id=>{
     document.getElementById(id).addEventListener("change",loadUnplanReport);
   });
   let unplanStyleTimer=null;

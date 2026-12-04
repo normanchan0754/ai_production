@@ -1,7 +1,7 @@
 from django.apps import apps
 
 
-def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer_filter="", due_from="", due_to="", include_filter_options=False):
+def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer_filter="", due_month="", include_filter_options=False):
     """Build the same live PO + FCS report used by FCS UNPLAN REPORT."""
     POUNPLAN = apps.get_model("ai_production", "POUNPLAN")
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
@@ -112,8 +112,7 @@ def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer
     }
 
     customer_filter = str(customer_filter or "").strip()
-    due_from = str(due_from or "").strip()
-    due_to = str(due_to or "").strip()
+    due_month = str(due_month or "").strip()
 
     summary = {
         "po_qty": 0,
@@ -133,9 +132,7 @@ def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer
             continue
         if customer_filter and str(item.get("customer_text") or "").strip() != customer_filter:
             continue
-        if due_from and (not due_key or due_key < due_from):
-            continue
-        if due_to and (not due_key or due_key > due_to):
+        if due_month and (not due_key or due_key[:7] != due_month):
             continue
 
         po_qty = item["po_qty"]

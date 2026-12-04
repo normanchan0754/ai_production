@@ -325,8 +325,7 @@ def fcs_unplan_report_api(request):
     factory = request.GET.get("fty_text", "").strip()
     style_filter = request.GET.get("style_text", "").strip()
     customer_filter = request.GET.get("customer_text", "").strip()
-    due_from = request.GET.get("due_from", "").strip()
-    due_to = request.GET.get("due_to", "").strip()
+    due_month = request.GET.get("due_month", "").strip()
     only_unplan = request.GET.get("only_unplan", "1") == "1"
 
     if not factory:
@@ -338,8 +337,7 @@ def fcs_unplan_report_api(request):
             style_filter=style_filter,
             only_unplan=only_unplan,
             customer_filter=customer_filter,
-            due_from=due_from,
-            due_to=due_to,
+            due_month=due_month,
             include_filter_options=True,
         )
     except Exception as exc:

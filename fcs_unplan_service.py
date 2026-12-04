@@ -1,11 +1,38 @@
 from django.apps import apps
+from django.db.models import Q
+
+
+def build_fcs_unplan_photo_maps(style_text=None, similar_text=None):
+    """Build STYLE and Similar image maps using FCS UNPLAN REPORT's lookup rule."""
+    StyleFty = apps.get_model("pki", "Style_fty")
+    style_photos = StyleFty.objects.exclude(photo__isnull=True).exclude(photo="")
+    if style_text or similar_text:
+        photo_filter = Q()
+        if style_text:
+            photo_filter |= Q(style_text=str(style_text).strip())
+        if similar_text:
+            photo_filter |= Q(Similar_text=str(similar_text).strip())
+        style_photos = style_photos.filter(photo_filter)
+    style_photos = style_photos.only("style_text", "Similar_text", "photo")
+
+    style_photo_map = {}
+    similar_photo_map = {}
+    photo_field = StyleFty._meta.get_field("photo")
+    for style_item in style_photos:
+        try:
+            photo_url = photo_field.storage.url(style_item.photo.name) if style_item.photo else ""
+        except Exception:
+            photo_url = ""
+        if photo_url:
+            style_photo_map.setdefault(str(style_item.style_text or "").strip(), photo_url)
+            similar_photo_map.setdefault(str(style_item.Similar_text or "").strip(), photo_url)
+    return style_photo_map, similar_photo_map
 
 
 def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer_filter="", due_month="", include_filter_options=False):
     """Build the same live PO + FCS report used by FCS UNPLAN REPORT."""
     POUNPLAN = apps.get_model("ai_production", "POUNPLAN")
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
-    StyleFty = apps.get_model("pki", "Style_fty")
 
     factory = str(factory or "").strip()
     style_filter = str(style_filter or "").strip()
@@ -35,20 +62,7 @@ def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer
     )
 
     # 以款號／同款查找款式小圖片，供 FCS 未排明細顯示。
-    style_photo_map = {}
-    similar_photo_map = {}
-    photo_field = StyleFty._meta.get_field("photo")
-    style_photos = StyleFty.objects.exclude(photo__isnull=True).exclude(photo="").only(
-        "style_text", "Similar_text", "photo"
-    )
-    for style_item in style_photos:
-        try:
-            photo_url = photo_field.storage.url(style_item.photo.name) if style_item.photo else ""
-        except Exception:
-            photo_url = ""
-        if photo_url:
-            style_photo_map.setdefault(str(style_item.style_text or "").strip(), photo_url)
-            similar_photo_map.setdefault(str(style_item.Similar_text or "").strip(), photo_url)
+    style_photo_map, similar_photo_map = build_fcs_unplan_photo_maps()
 
     orders = {}
     for item in po_rows:

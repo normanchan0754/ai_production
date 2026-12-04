@@ -22,6 +22,7 @@ def fcs_daily_group_optimize_v3_api(request):
             date_to=request.GET.get("date_to", ""),
             locked_only=request.GET.get("locked_only", "") == "1",
             aps_file_id=request.GET.get("aps_file_id", ""),
+            objective=request.GET.get("objective", "CRD"),
         )
         return JsonResponse(
             {"ok": True, **result},
@@ -51,7 +52,10 @@ def fcs_daily_group_optimize_v3_confirm_api(request):
         date_from = str(payload.get("date_from") or "").strip()
         date_to = str(payload.get("date_to") or "").strip()
         aps_file_id = str(payload.get("aps_file_id") or "").strip()
+        objective = str(payload.get("objective") or "CRD").strip().upper()
         locked_only = bool(payload.get("locked_only", False))
+        if objective not in {"CRD", "MIN_SWITCH"}:
+            raise ValidationError("V3 優化目標無效。")
         if locked_only:
             raise ValidationError("ONLY LOCK 篩選模式不可執行寫入，請先取消 ONLY LOCK。")
         if not factory or not group or not date_from or not date_to or not aps_file_id:
@@ -76,11 +80,17 @@ def fcs_daily_group_optimize_v3_confirm_api(request):
                 factory=factory, group=group, style=style,
                 date_from=date_from, date_to=date_to,
                 locked_only=locked_only, aps_file_id=aps_file_id,
+                objective=objective,
             )
 
             if result.get("unallocated_count", 0) or result.get("unallocated"):
                 raise ValidationError(
                     f"V3 尚有 {result.get('unallocated_count', len(result.get('unallocated', [])))} 筆 PO 未排，取消確認；沒有寫入任何資料。"
+                )
+
+            if objective == "MIN_SWITCH" and result.get("po_crd_risk_count", 0):
+                raise ValidationError(
+                    f"換款優化結果有 {result['po_crd_risk_count']} 筆 PO 未能符合 CRD，取消確認；沒有寫入資料。"
                 )
 
             if not result.get("lock_audit", {}).get("ok", False):

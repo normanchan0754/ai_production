@@ -848,7 +848,17 @@ def line_style_fcs_summary_api(request):
             "material_date": material_date.isoformat() if material_date else "",
             "groups_text": ", ".join(sorted(groups_by_mpo.get(mpo_key, set()))),
         })
-    photo_url, _ = _latest_photo(similar)
+    from .fcs_unplan_service import build_fcs_unplan_photo_maps
+    first_po_style = po_rows[0]["style_text"] if po_rows else ""
+    style_photo_map, similar_photo_map = build_fcs_unplan_photo_maps(
+        style_text=first_po_style,
+        similar_text=similar,
+    )
+    photo_url = (
+        style_photo_map.get(str(first_po_style or "").strip())
+        or similar_photo_map.get(similar)
+        or ""
+    )
     return JsonResponse({"summary": {
         "pending_qty": pending_qty,
         "unplanned_qty": unplanned_qty,

@@ -152,6 +152,7 @@
             <button type="button" class="btn btn-success btn-sm" id="fcsOptimizeConfirmButton" disabled>CONFIRM WRITE TO FCS DAILY</button>
             <button type="button" class="btn btn-primary btn-sm" id="fcsOptimizeRunButton">計算每日滿載 V2</button>
             <button type="button" class="btn btn-warning btn-sm" id="fcsOptimizeV3RunButton">V3 CRD 優化</button>
+            <button type="button" class="btn btn-outline-warning btn-sm" id="fcsOptimizeSwitchRunButton">換款優化</button>
           </div>
         </div>
         <div class="small text-secondary mb-2">V2 / V3 共用預覽及 SAVE；V3 完成容量與 LOCK 稽核後，可按 CONFIRM WRITE TO FCS DAILY 寫入。</div>
@@ -766,8 +767,10 @@
   const optimizeStatusEl=document.getElementById("fcsOptimizeStatus");
   const optimizeRunButton=document.getElementById("fcsOptimizeRunButton");
   const optimizeV3RunButton=document.getElementById("fcsOptimizeV3RunButton");
+  const optimizeSwitchRunButton=document.getElementById("fcsOptimizeSwitchRunButton");
   const optimizeExportButton=document.getElementById("fcsOptimizeExportButton");
   let optimizeMode="V2";
+  const isV3OptimizeMode=()=>optimizeMode==="V3"||optimizeMode==="V3_SWITCH";
   const optimizeConfirmButton=document.getElementById("fcsOptimizeConfirmButton");
   let optimizePreviewReady=false;
   let optimizeSortState={column:-1,direction:1};
@@ -861,8 +864,9 @@
     optimizeExportButton.disabled=true;
     optimizeConfirmButton.disabled=true;
     optimizeV3RunButton.classList.remove("active");
+    optimizeSwitchRunButton.classList.remove("active");
     optimizeRunButton.textContent="計算每日滿載 V2";
-    optimizeStatusEl.textContent="按「計算每日滿載 V2」或「V3 CRD 優化」產生預覽；不會修改正式排程。";
+    optimizeStatusEl.textContent="按「計算每日滿載 V2」、「V3 CRD 優化」或「換款優化」產生預覽；不會修改正式排程。";
     optimizeRowsEl.innerHTML='<tr><td colspan="9" class="text-center text-secondary">尚未計算</td></tr>';
     optimizeCapacityRowsEl.innerHTML='<tr><td colspan="8" class="text-center text-secondary">尚未計算</td></tr>';
     document.getElementById("fcsOptimizeIdleGapRows").innerHTML='<tr><td colspan="10" class="text-center text-secondary">尚未計算</td></tr>';
@@ -892,10 +896,11 @@
       date_from:dateFromEl.value,
       date_to:dateToEl.value,
       locked_only:lockedOnly.checked?"1":"0",
-      aps_file_id:factoryEl.dataset.apsFileId||""
+      aps_file_id:factoryEl.dataset.apsFileId||"",
+      objective:optimizeMode==="V3_SWITCH"?"MIN_SWITCH":"CRD"
     });
     try{
-      const apiUrl=optimizeMode==="V3"
+      const apiUrl=isV3OptimizeMode()
         ? "{% url 'ai_production:fcs_daily_group_optimize_v3_api' %}"
         : "{% url 'ai_production:fcs_daily_group_optimize_v2_api' %}";
       const response=await fetch(apiUrl+"?"+params.toString());
@@ -914,7 +919,7 @@
         ["換款次數（原 → 優化）",String(data.before_switch_count||0)+" → "+String(data.after_switch_count||0)],
         ["原排超產能日",data.before_over_capacity_days],["優化後超產能日",data.after_over_capacity_days],
         ["每日容量稽核",data.capacity_audit_ok?"一致":"不一致"],
-        ...(optimizeMode==="V3"?[["CRD 風險 PO",data.po_crd_risk_count||0]]:[]),
+        ...(isV3OptimizeMode()?[...(optimizeMode==="V3_SWITCH"?[["優化目標","先保 CRD 可行，再減少換款"]]:[]),["CRD 風險 PO",data.po_crd_risk_count||0]]:[]),
         ["預覽狀態",data.preview_status]
       ];
       summary.replaceChildren();
@@ -1030,7 +1035,7 @@
       if(!crdAuditBody.children.length){
         const tr=document.createElement("tr"),td=document.createElement("td");
         td.colSpan=8;td.className="text-center text-secondary";
-        td.textContent=optimizeMode==="V3"?"沒有 PO CRD 稽核資料":"只在 V3 顯示";
+        td.textContent=isV3OptimizeMode()?"沒有 PO CRD 稽核資料":"只在 V3 顯示";
         tr.appendChild(td);crdAuditBody.appendChild(tr);
       }
       optimizeRowsEl.replaceChildren();
@@ -1058,7 +1063,7 @@
         optimizeRowsEl.appendChild(tr);
       });
       const mismatches=data.capacity_audit_mismatches||[],warnings=data.warnings||[];
-      optimizeStatusEl.textContent=(optimizeMode==="V3"?"V3 CRD 靠近式預覽完成：":"V2 統一批次排程完成：")+data.total_rows+" 筆資料；排入 "+data.batch_count+
+      optimizeStatusEl.textContent=(optimizeMode==="V3_SWITCH"?"換款優化預覽完成：":optimizeMode==="V3"?"V3 CRD 靠近式預覽完成：":"V2 統一批次排程完成：")+data.total_rows+" 筆資料；排入 "+data.batch_count+
         " 個批次（拆分 "+data.split_batch_count+"）；未能安排 "+data.unallocated_count+
         " 筆；換款次數 "+data.before_switch_count+" → "+data.after_switch_count+
         "；每日容量稽核 "+(data.capacity_audit_ok?"一致":"不一致")+"。"+
@@ -1067,8 +1072,9 @@
         (warnings.length?" 注意："+warnings.join("；"):"");
       optimizePreviewReady=true;
       optimizeExportButton.disabled=false;
-      const lockAuditOk=optimizeMode!=="V3" || data.lock_audit?.ok===true;
-      optimizeConfirmButton.disabled=!(data.after_over_capacity_days===0 && data.capacity_audit_ok && !lockedOnly.checked && lockAuditOk);
+      const lockAuditOk=!isV3OptimizeMode() || data.lock_audit?.ok===true;
+      const switchObjectiveSafe=optimizeMode!=="V3_SWITCH" || (!data.unallocated_count && !data.po_crd_risk_count);
+      optimizeConfirmButton.disabled=!(data.after_over_capacity_days===0 && data.capacity_audit_ok && !lockedOnly.checked && lockAuditOk && switchObjectiveSafe);
     }catch(error){
       if(thisRunId!==optimizeRunId)return;
       optimizeConfirmButton.disabled=true;
@@ -1093,10 +1099,11 @@
       date_from:dateFromEl.value,
       date_to:dateToEl.value,
       locked_only:lockedOnly.checked,
-      aps_file_id:factoryEl.dataset.apsFileId||""
+      aps_file_id:factoryEl.dataset.apsFileId||"",
+      objective:optimizeMode==="V3_SWITCH"?"MIN_SWITCH":"CRD"
     };
     try{
-      const confirmUrl=optimizeMode==="V3"
+      const confirmUrl=isV3OptimizeMode()
         ? "{% url 'ai_production:fcs_daily_group_optimize_v3_confirm_api' %}"
         : "{% url 'ai_production:fcs_daily_group_optimize_v2_confirm_api' %}";
       const response=await fetch(confirmUrl,{
@@ -1127,12 +1134,21 @@
     optimizeMode="V2";
     optimizeRunButton.textContent="計算每日滿載 V2";
     optimizeV3RunButton.classList.remove("active");
+    optimizeSwitchRunButton.classList.remove("active");
     runGroupOptimize();
   });
   optimizeV3RunButton.addEventListener("click",()=>{
     optimizeMode="V3";
     optimizeRunButton.textContent="計算每日滿載 V2";
+    optimizeSwitchRunButton.classList.remove("active");
     optimizeV3RunButton.classList.add("active");
+    runGroupOptimize();
+  });
+  optimizeSwitchRunButton.addEventListener("click",()=>{
+    optimizeMode="V3_SWITCH";
+    optimizeRunButton.textContent="計算每日滿載 V2";
+    optimizeV3RunButton.classList.remove("active");
+    optimizeSwitchRunButton.classList.add("active");
     runGroupOptimize();
   });
   document.getElementById("fcsOptimizeButton").addEventListener("click",()=>{
@@ -1146,6 +1162,7 @@
     document.getElementById("fcsOptimizeGroup").textContent=groups[0];
     optimizeMode="V2";
     optimizeV3RunButton.classList.remove("active");
+    optimizeSwitchRunButton.classList.remove("active");
     resetGroupOptimizePreview();
     optimizeStatusEl.textContent="選擇 V2 或 V3 產生預覽；預覽不會自動修改正式排程。";
     const modalEl=document.getElementById("fcsOptimizeModal");

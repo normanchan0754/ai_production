@@ -41,7 +41,7 @@ def _workday(day, holidays):
 
 def build_fcs_group_optimize_v3_preview(
     *, factory, group, style, date_from, date_to, locked_only=False,
-    aps_file_id=""
+    aps_file_id="", objective="CRD"
 ):
     """
     CRD-near PO scheduler (preview only). V3 is independent from V2.
@@ -51,6 +51,9 @@ def build_fcs_group_optimize_v3_preview(
     factory = str(factory or "").strip()
     group = str(group or "").strip()
     style_filter = str(style or "").strip()
+    objective = str(objective or "CRD").strip().upper()
+    if objective not in {"CRD", "MIN_SWITCH"}:
+        raise ValidationError("V3 優化目標無效。")
     if not factory or not group or group.upper() == "UNPLAN":
         raise ValidationError("缺少有效的工廠或 GROUP。")
 
@@ -447,10 +450,21 @@ def build_fcs_group_optimize_v3_preview(
                     switch_needed, is_new,
                 ))
 
-            candidates.sort(key=lambda x: (
-                0 if any(day >= item["latest_start"] for item in x[7]) else 1,
-                x[2], x[0], x[1], x[5], x[3], x[4], x[6],
-            ))
+            if objective == "MIN_SWITCH":
+                def switch_objective_key(candidate):
+                    urgent = any(day >= item["latest_start"] for item in candidate[7])
+                    return (
+                        0 if urgent else 1,
+                        candidate[2] if urgent else date.max,
+                        candidate[0], candidate[1], candidate[5],
+                        candidate[2], candidate[3], candidate[4], candidate[6],
+                    )
+                candidates.sort(key=switch_objective_key)
+            else:
+                candidates.sort(key=lambda x: (
+                    0 if any(day >= item["latest_start"] for item in x[7]) else 1,
+                    x[2], x[0], x[1], x[5], x[3], x[4], x[6],
+                ))
             selected = candidates[0] if candidates else None
 
         if selected is None and blocked_by_switch:
@@ -1134,7 +1148,7 @@ def build_fcs_group_optimize_v3_preview(
             prior = similar
 
     return {
-        "optimizer_version": "V3_CRD_NEAR", 
+        "optimizer_version": "V3_MIN_SWITCH" if objective == "MIN_SWITCH" else "V3_CRD_NEAR",
         "factory": factory, "group": group,
         "date_from": start.isoformat(), "date_to": end.isoformat(),
         "daily_capacity_hours": capacity, "pre_leadtime_days": pre_lead,

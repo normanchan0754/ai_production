@@ -546,10 +546,78 @@ def aps_file_confirm(request, pk):
     from .poaps_runner import POAPSRunner
 
     record = get_object_or_404(APSFile, pk=pk)
+    write_result = None
     try:
         runner = POAPSRunner(record)
         preview_result = runner.preview(request.user)
         write_result = runner.confirm(preview_result)
+        switch_optimization_summary = ""
+        if record.optimize_bool:
+            import json
+            from django.db.models import Max, Min
+            from django.test import RequestFactory
+            from .fcs_daily_optimizer_v3_views import (
+                fcs_daily_group_optimize_v3_confirm_api,
+            )
+
+            FcsDaily = apps.get_model("pki", "Fcs_Dialy")
+            target_rows = FcsDaily.objects.filter(
+                fty_text=write_result["factory"],
+                season_text__in=[*runner.adapter.seasons, "PKI", ""],
+                group_text__isnull=False,
+            ).exclude(group_text="").exclude(group_text__iexact="UNPLAN").exclude(
+                style_text=""
+            ).exclude(style_text__iexact="BLANK").exclude(is_switch_record=True)
+            line_ranges = list(
+                target_rows.values("group_text").annotate(
+                    date_from=Min("prod_date"),
+                    date_to=Max("prod_date"),
+                ).order_by("group_text")
+            )
+
+            optimized_lines = []
+            failed_lines = []
+            request_factory = RequestFactory()
+            for line_range in line_ranges:
+                group = line_range["group_text"]
+                start_date = record.planstart_date or line_range["date_from"]
+                end_date = record.planend_date or line_range["date_to"]
+                if not start_date or not end_date:
+                    failed_lines.append(f"{group}: 找不到排程日期範圍")
+                    continue
+
+                payload = {
+                    "fty_text": write_result["factory"],
+                    "group_text": group,
+                    "style_text": "",
+                    "date_from": start_date.isoformat(),
+                    "date_to": end_date.isoformat(),
+                    "aps_file_id": str(record.pk),
+                    "objective": "MIN_SWITCH",
+                }
+                optimize_request = request_factory.post(
+                    "/fcs-daily/api/group-optimize-v3/confirm/",
+                    data=json.dumps(payload),
+                    content_type="application/json",
+                )
+                response = fcs_daily_group_optimize_v3_confirm_api(optimize_request)
+                try:
+                    result = json.loads(response.content.decode("utf-8"))
+                except (TypeError, ValueError, UnicodeDecodeError):
+                    result = {"error": "換款優化回傳無法讀取的結果。"}
+                if response.status_code < 400 and result.get("ok"):
+                    optimized_lines.append(group)
+                else:
+                    failed_lines.append(f"{group}: {result.get('error', '換款優化失敗')}")
+
+            switch_optimization_summary = (
+                f"換款優化完成 {len(optimized_lines)}/{len(line_ranges)} 條生產線。"
+            )
+            if failed_lines:
+                switch_optimization_summary += " 未完成：" + "；".join(failed_lines[:5])
+                if len(failed_lines) > 5:
+                    switch_optimization_summary += f"；另有 {len(failed_lines) - 5} 條線未完成"
+
         messages.success(
             request,
             "APS CONFIRM 完成："
@@ -557,9 +625,13 @@ def aps_file_confirm(request, pk):
             f"新增 {write_result['created_rows']:,} 筆，"
             f"取代舊資料 {write_result['deleted_rows']:,} 筆，"
             f"排程總數 {write_result['written_qty']:,.6f}。"
+            + (f" {switch_optimization_summary}" if switch_optimization_summary else "")
         )
     except Exception as exc:
-        messages.error(request, f"APS CONFIRM 失敗，資料沒有完成更新：{exc}")
+        if write_result is None:
+            messages.error(request, f"APS CONFIRM 失敗，資料沒有完成更新：{exc}")
+        else:
+            messages.error(request, f"APS CONFIRM 已完成，但換款優化未完成：{exc}")
 
     return redirect("ai_production:aps_file_edit", pk=record.pk)
 

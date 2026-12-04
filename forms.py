@@ -22,6 +22,9 @@ class APSFileForm(forms.ModelForm):
 
     class Meta:
         model = APSFile
+        labels = {
+            "optimize_bool": "優化換款",
+        }
         fields = [
             "plan_text", "fty_text", "F_file",
             "only_style_text",

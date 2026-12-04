@@ -778,7 +778,7 @@ def line_style_lock_api(request):
 
 @require_GET
 def line_style_fcs_summary_api(request):
-    """回傳工廠 + Similar_text 在 FCS_DAILY 的排產摘要。"""
+    """回傳同款 FCS 排產摘要及 POUNPLAN 訂單明細。"""
     factory = (request.GET.get("fty_text") or "").strip()
     similar = (request.GET.get("Similar_text") or "").strip()
     if not factory or not similar:
@@ -795,24 +795,49 @@ def line_style_fcs_summary_api(request):
         Similar_text=similar,
     ).exclude(
         group_text__iexact="unplan"
-    ).values_list("qty_int", "locked_bool", "group_text", "prod_date"))
+    ).values_list("qty_int", "locked_bool", "group_text", "prod_date", "mpo_text"))
 
     total_qty = 0.0
     locked_qty = 0.0
     groups = set()
+    groups_by_mpo = {}
     dates = []
-    for qty, locked, group, prod_date in records:
+    for qty, locked, group, prod_date, mpo in records:
         qty_value = float(qty or 0)
         total_qty += qty_value
         if locked:
             locked_qty += qty_value
-        if group and group.strip() and group.strip().casefold() != "unplan":
-            groups.add(group.strip())
+        group_name = str(group or "").strip()
+        if group_name and group_name.casefold() != "unplan":
+            groups.add(group_name)
+            mpo_key = str(mpo or "").strip()
+            if mpo_key:
+                groups_by_mpo.setdefault(mpo_key, set()).add(group_name)
         if prod_date:
             dates.append(prod_date)
 
     movable_qty = total_qty - locked_qty
     unplanned_qty = float(pending_qty or 0) - total_qty
+    po_rows = []
+    for row in POUNPLAN.objects.filter(
+        fty_text=factory,
+        Similar_text=similar,
+    ).order_by("pocrd_date", "style_text", "mpo_text").values(
+        "style_text", "fty_text", "mpo_text", "pocrd_date", "poqty_int", "Material_date",
+    ):
+        mpo_key = str(row.get("mpo_text") or "").strip()
+        crd = row.get("pocrd_date")
+        material_date = row.get("Material_date")
+        po_rows.append({
+            "style_text": row.get("style_text") or "",
+            "fty_text": row.get("fty_text") or "",
+            "mpo_text": row.get("mpo_text") or "",
+            "crd": crd.isoformat() if crd else "",
+            "qtl": row.get("poqty_int") or 0,
+            "material_date": material_date.isoformat() if material_date else "",
+            "groups_text": ", ".join(sorted(groups_by_mpo.get(mpo_key, set()))),
+        })
+    photo_url, _ = _latest_photo(similar)
     return JsonResponse({"summary": {
         "pending_qty": pending_qty,
         "unplanned_qty": unplanned_qty,
@@ -823,7 +848,7 @@ def line_style_fcs_summary_api(request):
         "date_from": min(dates).isoformat() if dates else "",
         "date_to": max(dates).isoformat() if dates else "",
         "group_count": len(groups),
-    }}, json_dumps_params={"ensure_ascii": False})
+    }, "po_rows": po_rows, "photo_url": photo_url}, json_dumps_params={"ensure_ascii": False})
 
 @require_POST
 def line_style_recall_api(request):

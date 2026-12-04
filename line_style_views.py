@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -12,6 +13,8 @@ from django.views.decorators.http import require_GET, require_POST
 
 from .models import POUNPLAN, ProductionLineStyle, StyleSchedulingSetting
 from .poaps_replan_service import replan_style
+
+logger = logging.getLogger(__name__)
 
 
 def line_style_page(request):
@@ -784,10 +787,18 @@ def line_style_fcs_summary_api(request):
     if not factory or not similar:
         return JsonResponse({"summary": {}})
 
-    pending_qty = POUNPLAN.objects.filter(
+    pounplan_totals = POUNPLAN.objects.filter(
         fty_text=factory,
         Similar_text=similar,
-    ).aggregate(total=Sum("unplanqty_int"))["total"] or 0
+    ).aggregate(
+        pending_qty=Sum("unplanqty_int"),
+        total_qty=Sum("poqty_int"),
+        total_fob=Sum("fobamt_float"),
+    )
+    pending_qty = pounplan_totals["pending_qty"] or 0
+    pounplan_qty = pounplan_totals["total_qty"] or 0
+    pounplan_fob = pounplan_totals["total_fob"] or 0
+    pounplan_price = float(pounplan_fob) / float(pounplan_qty) if pounplan_qty else None
 
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
     records = list(FcsDaily.objects.filter(
@@ -848,7 +859,7 @@ def line_style_fcs_summary_api(request):
         "date_from": min(dates).isoformat() if dates else "",
         "date_to": max(dates).isoformat() if dates else "",
         "group_count": len(groups),
-    }, "po_rows": po_rows, "photo_url": photo_url}, json_dumps_params={"ensure_ascii": False})
+    }, "po_rows": po_rows, "photo_url": photo_url, "pounplan_price": pounplan_price}, json_dumps_params={"ensure_ascii": False})
 
 @require_POST
 def line_style_recall_api(request):
@@ -950,9 +961,11 @@ def line_style_replan_api(request):
         from django.core.exceptions import ValidationError
         if isinstance(exc, ValidationError):
             message = "; ".join(exc.messages)
-        else:
-            raise
-        return JsonResponse({"error": message}, status=400)
+            return JsonResponse({"error": message}, status=400)
+        if isinstance(exc, ValueError):
+            return JsonResponse({"error": str(exc)}, status=400)
+        logger.exception("LINE GROUP 重排失敗：工廠=%s，同款=%s", factory, similar)
+        return JsonResponse({"error": "重排發生系統錯誤，詳細資料已記錄。"}, status=500)
 
     return JsonResponse({"ok": True, **result}, json_dumps_params={"ensure_ascii": False})
 

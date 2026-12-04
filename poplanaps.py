@@ -2296,7 +2296,8 @@ def build_unique_line_reservations(
 
 def _validate_and_repair_switch_records(
         allocation_list, lines, available_dates, line_schedules,
-        historical_styles, initial_current_style, hours_per_day,
+        historical_line_schedules, historical_styles, initial_current_style,
+        hours_per_day,
 ):
     """
     排程完成、填充 BLANK 前，按產線實際生產順序核對 NEW / CO。
@@ -2559,6 +2560,17 @@ def _validate_and_repair_switch_records(
                             continue
 
                         occupied = []
+                        historical_hours = max(
+                            0.0,
+                            float(
+                                historical_line_schedules.get(line_name, {}).get(
+                                    switch_day, 0
+                                ) or 0
+                            ),
+                        )
+                        if historical_hours > tolerance:
+                            # 歷史列沒有日內開始時間，保守視為佔用當日最早時段。
+                            occupied.append((0.0, min(hours_per_day, historical_hours)))
                         for item in allocation_list:
                             if item.get("line_name") != line_name:
                                 continue
@@ -2712,6 +2724,11 @@ def allocate_orders(orders, lines):
 
 
 
+
+    historical_line_schedules = {
+        line_name: dict(schedule)
+        for line_name, schedule in line_schedules.items()
+    }
 
     # 保存 FCSAPS 歷史狀態，供排程完成後按實際生產時間檢查 NEW / CO。
     initial_line_current_style = dict(line_current_style)
@@ -3258,6 +3275,7 @@ def allocate_orders(orders, lines):
         lines=lines,
         available_dates=available_dates,
         line_schedules=line_schedules,
+        historical_line_schedules=historical_line_schedules,
         historical_styles=initial_line_historical_styles,
         initial_current_style=initial_line_current_style,
         hours_per_day=cfg.HOURS_PER_DAY,

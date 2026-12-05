@@ -891,7 +891,10 @@ def build_fcs_group_optimize_v3_preview(
                 event = {
                     "date": day.isoformat(), "from_style": "",
                     "to_style": similar, "switch_type": switch_type,
-                    "hours": round(hours, 4),
+                    # Preserve the original switch-record precision. Rounding it
+                    # here before combining it with full-precision PO hours can
+                    # create a small artificial capacity overrun in the fallback.
+                    "hours": hours,
                     "transition_id": f"APS_CONFIRM-{row['id']}",
                     "category": switch_type,
                 }

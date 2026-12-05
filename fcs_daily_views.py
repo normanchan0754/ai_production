@@ -144,8 +144,104 @@ def fcs_daily_rows_api(request):
         "id", "fty_text", "group_text", "style_text", "Similar_text",
         "buy_text", "mpo_text", "prod_date", "pocrd_date",
         "sequence", "qty_int", "dailyqty_int", "is_switch_record",
+        "switch_type", "switch_time", "hours_used",
         "order_id", "locked_bool", "locked_at", "locked_by",
     )[:2000])
+
+    # 對應到已鎖定生產列的 NEW／CO 也標示為固定。
+    source_groups = {row["group_text"] for row in rows if row.get("group_text")}
+    source_factories = {row["fty_text"] for row in rows if row.get("fty_text")}
+    source_order_ids = {row["order_id"] for row in rows if row.get("order_id")}
+    paired_switch_ids = set()
+    if source_groups and source_factories and source_order_ids:
+        context_rows = FcsDaily.objects.filter(
+            fty_text__in=source_factories,
+            group_text__in=source_groups,
+            order_id__in=source_order_ids,
+        ).order_by("prod_date", "sequence", "id").values(
+            "id", "fty_text", "group_text", "style_text", "order_id",
+            "prod_date", "sequence", "is_switch_record", "locked_bool",
+        )
+        pending_switches = {}
+        for item in context_rows:
+            key = (
+                (item["fty_text"] or "").strip(),
+                (item["group_text"] or "").strip(),
+                (item["order_id"] or "").strip(),
+                (item["style_text"] or "").strip(),
+            )
+            if not key[2]:
+                continue
+            if item["is_switch_record"]:
+                pending_switches.setdefault(key, []).append(item["id"])
+            else:
+                if item["locked_bool"]:
+                    paired_switch_ids.update(pending_switches.get(key, []))
+                pending_switches.clear()
+    for row in rows:
+        if row["is_switch_record"]:
+            row["status"] = (
+                "🔒 NEW / CO（隨 LOCK 固定）"
+                if row["locked_bool"] or row["id"] in paired_switch_ids
+                else "NEW / CO"
+            )
+        else:
+            row["status"] = "🔒 LOCK" if row["locked_bool"] else "UNLOCK"
+
+    # SUMMARY 下方兩個唯讀 GRID 依相同篩選範圍彙整完整 FCS DAILY 結果。
+    summary_source = qs.exclude(group_text__iexact="unplan").exclude(
+        style_text__iexact="blank"
+    ).exclude(is_switch_record=True).exclude(Similar_text="").values(
+        "Similar_text", "prod_date", "qty_int", "locked_bool"
+    )
+    similar_summary_map = {}
+    similar_values = set()
+    for item in summary_source:
+        similar = str(item.get("Similar_text") or "").strip()
+        if not similar:
+            continue
+        similar_values.add(similar)
+        entry = similar_summary_map.setdefault(similar, {
+            "similar": similar, "start_date": None, "end_date": None,
+            "total_qty": 0.0, "locked_qty": 0.0, "unlocked_qty": 0.0,
+            "production_rows": 0,
+        })
+        prod_date = item.get("prod_date")
+        if prod_date:
+            date_value = prod_date.isoformat()
+            if entry["start_date"] is None or date_value < entry["start_date"]:
+                entry["start_date"] = date_value
+            if entry["end_date"] is None or date_value > entry["end_date"]:
+                entry["end_date"] = date_value
+        qty = float(item.get("qty_int") or 0)
+        entry["total_qty"] += qty
+        entry["locked_qty" if item.get("locked_bool") else "unlocked_qty"] += qty
+        entry["production_rows"] += 1
+
+    line_query = qs.exclude(group_text__isnull=True).exclude(group_text="").exclude(
+        group_text__iexact="unplan"
+    )
+    line_names = {
+        value.strip()
+        for value in line_query.values_list("group_text", flat=True).distinct()
+        if value and value.strip()
+    }
+    line_settings = []
+    if factory and line_names and similar_values:
+        line_settings = list(ProductionLineStyle.objects.filter(
+            fty_text=factory,
+            line_name__in=line_names,
+            Similar_text__in=similar_values,
+        ).order_by("line_name", "LINE_PRIORITY", "Similar_text", "id").values(
+            "line_name", "Similar_text", "capacity_per_hour", "switch_time",
+            "style_available_date", "workers", "LINE_PRIORITY",
+        ))
+        for item in line_settings:
+            item["capacity_per_hour"] = float(item["capacity_per_hour"] or 0)
+            item["style_available_date"] = (
+                item["style_available_date"].isoformat()
+                if item["style_available_date"] else None
+            )
 
     # 以 POAPS 的 order_id（工廠、MPO、CRD、STYLE、季別、BUY 組合鍵）
     # 對應 POUNPLAN 的標準到廠期，讓 FCS DAILY 每筆排程顯示原 PO 日期。
@@ -231,6 +327,8 @@ def fcs_daily_rows_api(request):
         "groups": groups,
         "filtered_groups": filtered_groups,
         "monthly_summary": [monthly[key] for key in sorted(monthly)],
+        "similar_summary": [similar_summary_map[key] for key in sorted(similar_summary_map)],
+        "line_settings": line_settings,
     }, json_dumps_params={"ensure_ascii": False})
 
 

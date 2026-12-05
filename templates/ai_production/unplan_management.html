@@ -52,10 +52,6 @@
       <div class="form-control bg-light" id="filterFactory" data-factory="{{ factory|escape }}">{{ factory|default:"未指定 APS FILE" }}</div>
     </div>
     <div class="col-xl-2 col-lg-4 col-md-6">
-      <label class="form-label" for="filterGroup">GROUP</label>
-      <select class="form-select" id="filterGroup"><option value="">全部 GROUP</option></select>
-    </div>
-    <div class="col-xl-2 col-lg-4 col-md-6">
       <label class="form-label" for="filterStyle">STYLE</label>
       <input class="form-control" id="filterStyle" placeholder="輸入款號關鍵字">
     </div>
@@ -72,6 +68,36 @@
       <div class="form-check form-switch mb-2">
         <input class="form-check-input" type="checkbox" role="switch" id="filterUnplannedOnly">
         <label class="form-check-label" for="filterUnplannedOnly">最新FCS未排數 > 0</label>
+      </div>
+    </div>
+  </div>
+  <div class="border-top mt-3 pt-3">
+    <div class="fw-semibold mb-2">排量修改</div>
+    <form id="unplanBulkUpdateForm" class="d-none">{% csrf_token %}</form>
+    <div class="row g-2 align-items-end">
+      <div class="col-xl-3 col-md-4">
+        <label class="form-label" for="bulkUpdateField">修改欄位</label>
+        <select class="form-select" id="bulkUpdateField">
+          <option value="">請選擇欄位</option>
+          <option value="Material_date">材料到廠期</option>
+          <option value="pocrd_date">最新交期</option>
+          <option value="fob_float">FOBUNIT</option>
+        </select>
+      </div>
+      <div class="col-xl-3 col-md-4 d-none" id="bulkUpdateDateWrap">
+        <label class="form-label" for="bulkUpdateDate">新日期</label>
+        <input type="date" class="form-control" id="bulkUpdateDate">
+      </div>
+      <div class="col-xl-3 col-md-4 d-none" id="bulkUpdateFobWrap">
+        <label class="form-label" for="bulkUpdateFob">新 FOBUNIT</label>
+        <input type="number" min="0" step="0.0001" class="form-control" id="bulkUpdateFob">
+      </div>
+      <div class="col-xl-2 col-md-4">
+        <button class="btn btn-warning w-100" id="btnApplyBulkUpdate" type="button" disabled>修改篩選資料</button>
+      </div>
+      <div class="col-xl-4 col-12 small">
+        <div class="text-secondary" id="bulkUpdateInfo">請先選擇欄位及新值。</div>
+        <div id="bulkUpdateStatus" role="status"></div>
       </div>
     </div>
   </div>
@@ -128,7 +154,6 @@
   const rowsEl=document.getElementById("unplanRows");
   const factoryEl=document.getElementById("filterFactory");
   const factoryText=factoryEl.dataset.factory||"";
-  const groupEl=document.getElementById("filterGroup");
   const infoEl=document.getElementById("resultInfo");
   const limitEl=document.getElementById("limitInfo");
   const tableEl=document.getElementById("unplanTable");
@@ -160,6 +185,11 @@
     if(!Number.isFinite(number))return String(value);
     return new Intl.NumberFormat("en-US",{maximumFractionDigits:0}).format(Math.round(number));
   }
+  function getVisibleRows(){
+    return document.getElementById("filterUnplannedOnly").checked
+      ? cachedRows.filter(item=>Number(item.latest_fcs_unplanqty_int??0)>0)
+      : cachedRows;
+  }
   function updateSummary(rows){
     const sum=(key)=>rows.reduce((total,item)=>total+(Number(item[key])||0),0);
     const uniqueOrderRows=new Map();
@@ -185,9 +215,7 @@
   }
   function renderRows(){
     rowsEl.replaceChildren();
-    const visibleRows=document.getElementById("filterUnplannedOnly").checked
-      ? cachedRows.filter(item=>Number(item.latest_fcs_unplanqty_int??0)>0)
-      : cachedRows;
+    const visibleRows=getVisibleRows();
     infoEl.textContent="顯示 "+visibleRows.length.toLocaleString()+" / "+cachedRows.length.toLocaleString()+" 筆";
     updateSummary(visibleRows);
     if(!visibleRows.length){
@@ -257,7 +285,7 @@
     activeRequest=new AbortController();
     infoEl.textContent="載入中…";limitEl.textContent="";
     const params=new URLSearchParams({
-      fty_text:factoryText,group_text:groupEl.value,
+      fty_text:factoryText,
       style_text:document.getElementById("filterStyle").value.trim(),
       date_from:document.getElementById("dateFrom").value,
       date_to:document.getElementById("dateTo").value
@@ -267,13 +295,10 @@
       const data=await response.json();
       if(!response.ok)throw new Error(data.error||"查詢失敗");
       cachedRows=data.rows||[];
-      const current=groupEl.value;
-      groupEl.replaceChildren(new Option("全部 GROUP",""));
-      (data.groups||[]).forEach(g=>groupEl.add(new Option(g,g)));
-      groupEl.value=current;
       infoEl.textContent="共 "+Number(data.total||0).toLocaleString()+" 筆";
       if(data.truncated)limitEl.textContent="目前最多顯示 5,000 筆，請增加篩選條件以縮小範圍。";
       renderRows();
+      updateBulkEditor();
     }catch(error){if(error.name!=="AbortError")infoEl.textContent="查詢失敗："+error.message;}
   }
   document.getElementById("btnExportExcel").addEventListener("click",()=>{
@@ -281,9 +306,7 @@
       alert("Excel 導出元件未能載入，請檢查網絡連線後重試。");
       return;
     }
-    const exportRows=document.getElementById("filterUnplannedOnly").checked
-      ? cachedRows.filter(item=>Number(item.latest_fcs_unplanqty_int??0)>0)
-      : cachedRows;
+    const exportRows=getVisibleRows();
     if(!exportRows.length){
       alert("目前 GRID 沒有可導出的資料。");
       return;
@@ -312,9 +335,67 @@
     const dateText=now.getFullYear()+String(now.getMonth()+1).padStart(2,"0")+String(now.getDate()).padStart(2,"0");
     XLSX.writeFile(workbook,"UNPLAN_GRID_"+(factoryText||"ALL")+"_"+dateText+".xlsx");
   });
+  const bulkFieldEl=document.getElementById("bulkUpdateField");
+  const bulkDateWrap=document.getElementById("bulkUpdateDateWrap");
+  const bulkFobWrap=document.getElementById("bulkUpdateFobWrap");
+  const bulkUpdateInfo=document.getElementById("bulkUpdateInfo");
+  const bulkUpdateStatus=document.getElementById("bulkUpdateStatus");
+  const bulkUpdateButton=document.getElementById("btnApplyBulkUpdate");
+  function updateBulkEditor(){
+    bulkDateWrap.classList.toggle("d-none",!(["Material_date","pocrd_date"].includes(bulkFieldEl.value)));
+    bulkFobWrap.classList.toggle("d-none",bulkFieldEl.value!=="fob_float");
+    bulkUpdateButton.disabled=!bulkFieldEl.value;
+    bulkUpdateInfo.textContent=bulkFieldEl.value
+      ? "將修改目前 FILTER 顯示的 " + getVisibleRows().length.toLocaleString() + " 筆資料。"
+      : "請先選擇欄位及新值。";
+  }
+  bulkFieldEl.addEventListener("change",()=>{
+    bulkUpdateStatus.textContent="";
+    updateBulkEditor();
+  });
+  bulkUpdateButton.addEventListener("click",async()=>{
+    const field=bulkFieldEl.value;
+    const value=field==="fob_float"
+      ? document.getElementById("bulkUpdateFob").value
+      : document.getElementById("bulkUpdateDate").value;
+    const ids=getVisibleRows().map(row=>Number(row.id)).filter(id=>Number.isInteger(id)&&id>0);
+    if(!field||value===""||!ids.length){
+      bulkUpdateInfo.textContent="請選擇修改欄位、新值，並確認 FILTER 有資料。";
+      return;
+    }
+    const fieldLabel=bulkFieldEl.options[bulkFieldEl.selectedIndex].text;
+    if(!window.confirm(`確定將目前 FILTER 顯示的 ${ids.length.toLocaleString()} 筆資料，其「${fieldLabel}」全部改為 ${value}？`))return;
+    bulkUpdateButton.disabled=true;
+    bulkUpdateInfo.textContent="修改中…";
+    try{
+      const response=await fetch("{% url 'ai_production:unplan_management_bulk_update_api' %}",{
+        method:"POST",
+        headers:{"Content-Type":"application/json","X-CSRFToken":document.querySelector("#unplanBulkUpdateForm [name=csrfmiddlewaretoken]").value},
+        body:JSON.stringify({
+          ids,field,value,
+          fty_text:factoryText,
+          style_text:document.getElementById("filterStyle").value.trim(),
+          date_from:document.getElementById("dateFrom").value,
+          date_to:document.getElementById("dateTo").value
+        })
+      });
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw new Error(data.error||"修改失敗");
+      bulkUpdateStatus.className="text-success";
+      bulkUpdateStatus.textContent=`已更新 ${Number(data.updated||0).toLocaleString()} 筆。`;
+      await loadRows();
+    }catch(error){
+      bulkUpdateStatus.className="text-danger";
+      bulkUpdateStatus.textContent="修改失敗："+error.message;
+    }finally{
+      bulkUpdateButton.disabled=!bulkFieldEl.value;
+    }
+  });
   document.getElementById("btnSearch").addEventListener("click",loadRows);
-  groupEl.addEventListener("change",loadRows);
-  document.getElementById("filterUnplannedOnly").addEventListener("change",renderRows);
+  document.getElementById("filterUnplannedOnly").addEventListener("change",()=>{
+    renderRows();
+    updateBulkEditor();
+  });
   document.getElementById("filterStyle").addEventListener("input",()=>{
     clearTimeout(styleSearchTimer);
     styleSearchTimer=setTimeout(loadRows,300);

@@ -1,14 +1,35 @@
 import json
+import math
+from datetime import date
 
 from django.apps import apps
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
+from django.db import transaction
 from django.db.models import Sum
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_POST
 
 
 def _pounplan_model():
     return apps.get_model("ai_production", "POUNPLAN")
+
+
+def _filtered_pounplan_queryset(request_data):
+    qs = _pounplan_model().objects.all()
+    factory = str(request_data.get("fty_text", "")).strip()
+    style = str(request_data.get("style_text", "")).strip()
+    date_from = str(request_data.get("date_from", "")).strip()
+    date_to = str(request_data.get("date_to", "")).strip()
+
+    if factory:
+        qs = qs.filter(fty_text=factory)
+    if style:
+        qs = qs.filter(style_text__icontains=style)
+    if date_from:
+        qs = qs.filter(pocrd_date__gte=date_from)
+    if date_to:
+        qs = qs.filter(pocrd_date__lte=date_to)
+    return qs
 
 
 @require_GET
@@ -25,23 +46,8 @@ def unplan_management_page(request):
 @require_GET
 def unplan_management_rows_api(request):
     POUNPLAN = _pounplan_model()
-    qs = POUNPLAN.objects.all()
+    qs = _filtered_pounplan_queryset(request.GET)
     factory = request.GET.get("fty_text", "").strip()
-    group = request.GET.get("group_text", "").strip()
-    style = request.GET.get("style_text", "").strip()
-    date_from = request.GET.get("date_from", "").strip()
-    date_to = request.GET.get("date_to", "").strip()
-
-    if factory:
-        qs = qs.filter(fty_text=factory)
-    if group:
-        qs = qs.filter(group_text=group)
-    if style:
-        qs = qs.filter(style_text__icontains=style)
-    if date_from:
-        qs = qs.filter(pocrd_date__gte=date_from)
-    if date_to:
-        qs = qs.filter(pocrd_date__lte=date_to)
 
     qs = qs.order_by("fty_text", "pocrd_date", "style_text", "buy_text", "mpo_text")
     total = qs.count()
@@ -179,18 +185,61 @@ def unplan_management_rows_api(request):
             if row[field]:
                 row[field] = row[field].isoformat()
 
-    groups = []
-    if factory:
-        groups = list(
-            POUNPLAN.objects.filter(fty_text=factory)
-            .exclude(group_text="")
-            .order_by("group_text")
-            .values_list("group_text", flat=True)
-            .distinct()
-        )
     return JsonResponse({
         "rows": rows,
         "total": total,
         "truncated": total > len(rows),
-        "groups": groups,
     }, json_dumps_params={"ensure_ascii": False})
+
+
+@require_POST
+def unplan_management_bulk_update_api(request):
+    """Update one allowed field for rows in the active UNPLAN filters."""
+    try:
+        payload = json.loads(request.body or "{}")
+        if not isinstance(payload, dict):
+            return JsonResponse({"ok": False, "error": "修改資料格式無效，請重新載入後再試。"}, status=400)
+        field = str(payload.get("field") or "").strip()
+        field_map = {
+            "Material_date": "Material_date",
+            "pocrd_date": "pocrd_date",
+            "fob_float": "fob_float",
+        }
+        if field not in field_map:
+            return JsonResponse({"ok": False, "error": "只可修改材料到廠期、最新交期或 FOBUNIT。"}, status=400)
+
+        raw_ids = payload.get("ids")
+        if not isinstance(raw_ids, list) or not raw_ids:
+            return JsonResponse({"ok": False, "error": "目前篩選結果沒有可修改的資料。"}, status=400)
+        ids = list(dict.fromkeys(int(row_id) for row_id in raw_ids))
+        if len(ids) > 5000:
+            return JsonResponse({"ok": False, "error": "單次最多修改 5,000 筆資料。"}, status=400)
+
+        raw_value = payload.get("value")
+        if field in {"Material_date", "pocrd_date"}:
+            try:
+                value = date.fromisoformat(str(raw_value or ""))
+            except ValueError:
+                return JsonResponse({"ok": False, "error": "請選擇有效日期。"}, status=400)
+        else:
+            try:
+                value = float(raw_value)
+            except (TypeError, ValueError):
+                return JsonResponse({"ok": False, "error": "請輸入有效 FOBUNIT 數值。"}, status=400)
+            if not math.isfinite(value) or value < 0:
+                return JsonResponse({"ok": False, "error": "FOBUNIT 必須是大於或等於 0 的有效數值。"}, status=400)
+
+        POUNPLAN = _pounplan_model()
+        with transaction.atomic():
+            rows = list(
+                _filtered_pounplan_queryset(payload)
+                .filter(pk__in=ids)
+                .select_for_update()
+            )
+            if len(rows) != len(ids):
+                return JsonResponse({"ok": False, "error": "部分資料已不在目前篩選結果中，請重新載入後再修改。"}, status=409)
+            updated = POUNPLAN.objects.filter(pk__in=ids).update(**{field_map[field]: value})
+
+        return JsonResponse({"ok": True, "updated": updated})
+    except (TypeError, ValueError):
+        return JsonResponse({"ok": False, "error": "修改資料格式無效，請重新載入後再試。"}, status=400)

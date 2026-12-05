@@ -103,10 +103,42 @@
   </div>
 </div>
 
+<div id="fcsFilteredGrids" class="d-none">
+<div class="row g-3 mb-3">
+  <div class="col-12 col-xxl-6">
+    <div class="ap-card overflow-hidden h-100">
+      <div class="p-3 border-bottom fw-semibold">01　SIMILAR 生產範圍及數量</div>
+      <div class="table-responsive" style="max-height:32vh">
+        <table class="table table-sm table-hover table-bordered align-middle mb-0">
+          <thead class="table-light"><tr>
+            <th>SIMILAR</th><th>開始日期</th><th>結束日期</th><th class="text-end">總數量</th>
+            <th class="text-end">LOCK 數量</th><th class="text-end">UNLOCK 數量</th><th class="text-end">生產筆數</th>
+          </tr></thead>
+          <tbody id="fcsSimilarSummaryRows"><tr><td colspan="7" class="text-center text-secondary">載入中…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-xxl-6">
+    <div class="ap-card overflow-hidden h-100">
+      <div class="p-3 border-bottom fw-semibold">02　生產線／款式產能設定</div>
+      <div class="table-responsive" style="max-height:32vh">
+        <table class="table table-sm table-hover table-bordered align-middle mb-0">
+          <thead class="table-light"><tr>
+            <th>GROUP</th><th>SIMILAR</th><th class="text-end">每小時產能</th><th class="text-end">換款設定</th>
+            <th>可生產日期</th><th class="text-end">工人</th><th class="text-end">優先級</th>
+          </tr></thead>
+          <tbody id="fcsLineSettingRows"><tr><td colspan="7" class="text-center text-secondary">載入中…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="ap-card overflow-hidden">
   <div class="p-3 border-bottom">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-      <div class="fw-semibold">FCS DAILY 排程記錄</div>
+      <div class="fw-semibold">03　FCS DAILY 排程記錄</div>
       <div class="d-flex align-items-center gap-2">
         <button class="btn btn-outline-success btn-sm" type="button" id="fcsDailyExportButton"
                 title="匯出目前 GRID 資料至 Excel" aria-label="匯出目前 GRID 資料至 Excel">
@@ -125,13 +157,15 @@
       <thead><tr>
         <th>GROUP</th><th>STYLE</th><th>SIMILAR</th><th>BUY</th><th>MPO</th>
         <th>標準到廠期</th><th>可生產日</th><th>生產日期</th><th>CRD</th><th class="text-end">每日排產數量</th><th class="text-end">目標數</th>
+        <th>狀態</th><th>換款</th><th class="text-end">已用工時</th>
         <th>STYLE LOCK</th><th class="text-center">LOCK</th><th>鎖定時間</th><th>操作人</th>
       </tr></thead>
-      <tbody id="fcsRows"><tr><td colspan="16" class="text-center text-secondary py-4">請按「查詢 / 重新載入」</td></tr></tbody>
+      <tbody id="fcsRows"><tr><td colspan="18" class="text-center text-secondary py-4">請按「查詢 / 重新載入」</td></tr></tbody>
     </table>
   </div>
 </div>
 <div class="small text-secondary mt-2" id="limitInfo"></div>
+</div>
 </div>
 
 <div class="modal fade" id="fcsOptimizeModal" tabindex="-1" aria-hidden="true">
@@ -462,7 +496,6 @@
   const excelFileNameEl=document.getElementById("excelFileName");
   let cachedRows=[];
   let filteredGroups=[];
-  let groupInitialized=false;
 
   // 預設起日為本月第一天；止日為起日往後 10 個月的最後一天。
   const today=new Date();
@@ -503,6 +536,46 @@
     if(value===null||value===undefined||value==="")return "";
     const number=Number(value);
     return Number.isFinite(number)?Math.round(number).toLocaleString():String(value);
+  }
+  function decimalDisplay(value){
+    if(value===null||value===undefined||value==="")return "";
+    const number=Number(value);
+    return Number.isFinite(number)?number.toLocaleString(undefined,{maximumFractionDigits:3}):String(value);
+  }
+  function renderSimilarSummary(items){
+    const body=document.getElementById("fcsSimilarSummaryRows");
+    body.replaceChildren();
+    if(!items.length){
+      const tr=document.createElement("tr"),td=cell(tr,"沒有符合篩選條件的 SIMILAR 生產資料。");
+      td.colSpan=7;td.className="text-center text-secondary";body.appendChild(tr);return;
+    }
+    items.forEach(item=>{
+      const tr=document.createElement("tr");
+      cell(tr,item.similar);cell(tr,item.start_date||"");cell(tr,item.end_date||"");
+      cell(tr,decimalDisplay(item.total_qty),"text-end");
+      cell(tr,decimalDisplay(item.locked_qty),"text-end");
+      cell(tr,decimalDisplay(item.unlocked_qty),"text-end");
+      cell(tr,integerDisplay(item.production_rows),"text-end");
+      body.appendChild(tr);
+    });
+  }
+  function renderLineSettings(items){
+    const body=document.getElementById("fcsLineSettingRows");
+    body.replaceChildren();
+    if(!items.length){
+      const tr=document.createElement("tr"),td=cell(tr,"沒有符合篩選條件的生產線／款式產能設定。");
+      td.colSpan=7;td.className="text-center text-secondary";body.appendChild(tr);return;
+    }
+    items.forEach(item=>{
+      const tr=document.createElement("tr");
+      cell(tr,item.line_name);cell(tr,item.Similar_text);
+      cell(tr,decimalDisplay(item.capacity_per_hour),"text-end");
+      cell(tr,decimalDisplay(item.switch_time),"text-end");
+      cell(tr,item.style_available_date||"");
+      cell(tr,integerDisplay(item.workers),"text-end");
+      cell(tr,integerDisplay(item.LINE_PRIORITY),"text-end");
+      body.appendChild(tr);
+    });
   }
   function renderMonthlySummary(items){
     const body=document.getElementById("fcsMonthlySummary");
@@ -563,7 +636,7 @@
     );
     if(!visible.length){
       const tr=document.createElement("tr"),td=cell(tr,"沒有符合條件的 FCS DAILY 記錄。");
-      td.colSpan=16;td.className="text-center text-secondary py-4";rowsEl.appendChild(tr);return;
+      td.colSpan=18;td.className="text-center text-secondary py-4";rowsEl.appendChild(tr);return;
     }
     visible.forEach(item=>{
       const tr=document.createElement("tr");
@@ -579,6 +652,9 @@
       cell(tr,item.pocrd_date);
       cell(tr,integerDisplay(item.qty_int),"text-end");
       cell(tr,integerDisplay(item.dailyqty_int),"text-end");
+      cell(tr,item.status||"");
+      cell(tr,item.is_switch_record?(item.switch_type||""):"");
+      cell(tr,decimalDisplay(item.hours_used),"text-end");
       const lineLock=cell(tr,"","text-center");
       lineLock.innerHTML=item.line_style_locked_bool
         ? '<svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-danger" role="img" aria-label="STYLE LOCK 已鎖定" title="STYLE LOCK 已鎖定"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>'
@@ -603,6 +679,7 @@
     infoEl.textContent="共 "+visible.length.toLocaleString()+" / "+cachedRows.length.toLocaleString()+" 筆";
   }
   async function loadRows(){
+    updateFilteredGridVisibility();
     infoEl.textContent="載入中…";limitEl.textContent="";
     const params=new URLSearchParams({
       fty_text:factoryText,group_text:groupEl.value,
@@ -619,23 +696,23 @@
       cachedRows=data.rows||[];
       filteredGroups=data.filtered_groups||[];
       renderMonthlySummary(data.monthly_summary||[]);
+      renderSimilarSummary(data.similar_summary||[]);
+      renderLineSettings(data.line_settings||[]);
       const current=groupEl.value;
       groupEl.replaceChildren(new Option("全部 GROUP",""));
       (data.groups||[]).forEach(g=>groupEl.add(new Option(g,g)));
-      if(!groupInitialized){
-        groupInitialized=true;
-        if((data.groups||[]).length){
-          groupEl.value=data.groups[0];
-          loadRows();
-          return;
-        }
-      }else{
-        groupEl.value=current;
-      }
+      groupEl.value=current;
       infoEl.textContent="共 "+data.total.toLocaleString()+" 筆";
       if(data.truncated)limitEl.textContent="目前最多顯示 2,000 筆，請增加篩選條件以縮小範圍。";
       renderRows();
     }catch(error){infoEl.textContent="查詢失敗："+error.message;}
+  }
+  function updateFilteredGridVisibility(){
+    const hasSelectedGroup=Boolean(groupEl.value);
+    const hasStyleFilter=Boolean(document.getElementById("filterStyle").value.trim());
+    document.getElementById("fcsFilteredGrids").classList.toggle(
+      "d-none",!hasSelectedGroup&&!hasStyleFilter
+    );
   }
   async function toggleLock(item,button){
     const next=!item.locked_bool;
@@ -734,6 +811,9 @@
       ["CRD",item=>item.pocrd_date],
       ["每日排產數量",item=>item.qty_int],
       ["目標數",item=>item.dailyqty_int],
+      ["狀態",item=>item.status],
+      ["換款",item=>item.is_switch_record?(item.switch_type||""):""],
+      ["已用工時",item=>item.hours_used],
       ["STYLE LOCK",item=>item.line_style_locked_bool?"是":"否"],
       ["LOCK",item=>item.locked_bool?"是":"否"],
       ["鎖定時間",item=>item.locked_at],
@@ -1176,6 +1256,7 @@
   const filterStyleEl=document.getElementById("filterStyle");
   let styleSearchTimer=null;
   filterStyleEl.addEventListener("input",()=>{
+    updateFilteredGridVisibility();
     clearTimeout(styleSearchTimer);
     styleSearchTimer=setTimeout(loadRows,300);
   });

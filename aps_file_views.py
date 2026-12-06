@@ -193,13 +193,22 @@ def aps_file_update_pounplan(request, pk):
 
 @require_POST
 def aps_file_confirm(request, pk):
+    import inspect
     from .poaps_runner import POAPSRunner
 
     record = get_object_or_404(APSFile, pk=pk)
     write_result = None
     try:
         runner = POAPSRunner(record)
-        preview_result = runner.preview(request.user)
+        preview_method = runner.preview
+        try:
+            preview_parameters = inspect.signature(preview_method).parameters
+        except (TypeError, ValueError):
+            preview_parameters = {}
+        if "request_user" in preview_parameters:
+            preview_result = preview_method(request_user=request.user)
+        else:
+            preview_result = preview_method()
         write_result = runner.confirm(preview_result)
         switch_optimization_summary = ""
         if record.optimize_bool:

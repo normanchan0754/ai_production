@@ -5280,7 +5280,8 @@ def _APS_impl(**kwargs):
                 production_hours=float(hours.loc[~switch_mask & ~blank_mask].sum()),
             )
             audited_days += 1
-            if audit['over_capacity']:
+            # Ignore sub-0.001h floating-point/rounding overages in APS DAILY.
+            if audit['total_hours'] - audit['capacity_hours'] >= 0.001:
                 capacity_errors.append(
                     f"{audit_group} {pd.Timestamp(audit_date):%Y-%m-%d}："
                     f"已用 {audit['total_hours']:.4f} 小時，"

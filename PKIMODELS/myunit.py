@@ -2922,6 +2922,22 @@ def polist_picwall2(filename, df, seriesdict):  # DOWNLOAD WITH PIC
                     drawer.text((15, int(0.95 * img_h)), style, fill=(0, 0, 0), font=fontsmall,
                                 weight='bold')
 
+                    # 每張圖片右下角顯示 FOB UNIT
+                    fob_unit = dfrow.get('FOB', '')
+                    if pd.notna(fob_unit) and str(fob_unit).strip():
+                        try:
+                            fob_unit_text = f"FOB UNIT: {float(fob_unit):.2f}"
+                        except (TypeError, ValueError):
+                            fob_unit_text = f"FOB UNIT: {fob_unit}"
+                        drawer.text(
+                            (img_w - 12, img_h - 12),
+                            fob_unit_text,
+                            fill=(0, 0, 0),
+                            font=fontsmall,
+                            weight='bold',
+                            anchor='rs',
+                        )
+
                     # BACKGROUD_image = Image.new('RGB', (int(0.6 * img_w), int(0.1 * img_h)), (192, 192, 192))
                     # image.paste(BACKGROUD_image, (10, int(0.7 * img_h)))
                     font1 = ImageFont.truetype("C:\\Windows\\Fonts\\simsun.ttc", int(0.08 * img_h))

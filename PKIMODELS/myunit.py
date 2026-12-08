@@ -2940,6 +2940,17 @@ def polist_picwall2(filename, df, seriesdict):  # DOWNLOAD WITH PIC
                     continue
 
                 i = i + 1
+    # 在每個工廠區塊之間繪製藍色垂直分隔線（放在所有圖片完成後，確保線條不被圖片覆蓋）
+    canvas_draw = ImageDraw.Draw(canvas)
+    for fac_index in range(1, len(facs)):
+        line_x = (img_w + bord) * faclinepic * fac_index - 1
+        if 0 <= line_x < canvas.width:
+            canvas_draw.line(
+                (line_x, 0, line_x, canvas.height - 1),
+                fill=(0, 0, 255),
+                width=5,
+            )
+
     canvas.save(filename)
 
     # for row in range(rows):

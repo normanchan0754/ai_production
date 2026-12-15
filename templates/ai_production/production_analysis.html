@@ -121,6 +121,27 @@ async function loadReport(){
  document.getElementById("status").textContent=d.filters.start_date+" to "+d.filters.end_date+" · Read-only · "+fmt(s.RECORDS)+" records";
 }
 
+// Heatmap formatter for D01-D20 efficiency (normalized 0.00-1.30).
+const formatter = {
+ ranges: [],
+ addGradientRange(min, max, textColor, startColor, endColor) {
+  this.ranges.push({min, max, textColor, startColor, endColor});
+ },
+ colorAt(value) {
+  const range=this.ranges.find(x=>value>=x.min&&value<=x.max) ||
+   (value<0?this.ranges[0]:this.ranges[this.ranges.length-1]);
+  if(!range)return null;
+  const t=Math.max(0,Math.min(1,(value-range.min)/(range.max-range.min)));
+  const hexToRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+  const rgbToHex=rgb=>"#"+rgb.map(v=>Math.round(v).toString(16).padStart(2,"0")).join("").toUpperCase();
+  const a=hexToRgb(range.startColor),b=hexToRgb(range.endColor);
+  return {background:rgbToHex(a.map((v,i)=>v+(b[i]-v)*t)),color:range.textColor};
+ }
+};
+formatter.addGradientRange(0, 0.50, 'black', '#F8696B', '#FFFFFF');
+formatter.addGradientRange(0.50, 1.00, 'black', '#FFFFFF', '#78C47D');
+formatter.addGradientRange(1.00, 1.30, 'black', '#78C47D', '#0AEB08');
+
 async function loadLearningMatrix(filters){
  const r=await fetch(matrixUrl+"?"+filters.toString());
  if(!r.ok)throw new Error("Learning Matrix API failed");
@@ -138,7 +159,9 @@ async function loadLearningMatrix(filters){
   }
   for(const day of d.days){
    const c=row.DAYS[day], sortValue=c?(c.EFFICIENCY??-1):"-1";
-   html+="<td data-sort-value='"+sortValue+"'>"+(c?"<div class='pa-cell-eff'>"+(c.EFFICIENCY===null?"-":fmt(c.EFFICIENCY)+"%")+"</div><div class='pa-cell-qty'>"+fmt(c.QTY)+" pcs</div>":"-")+"</td>";
+   const heat=c&&c.EFFICIENCY!==null&&c.EFFICIENCY!==undefined?formatter.colorAt(Number(c.EFFICIENCY)/100):null;
+   const heatStyle=heat?" style='background:"+heat.background+";color:"+heat.color+"'":"";
+   html+="<td data-sort-value='"+sortValue+"'"+heatStyle+">"+(c?"<div class='pa-cell-eff'>"+(c.EFFICIENCY===null?"-":fmt(c.EFFICIENCY)+"%")+"</div><div class='pa-cell-qty'>"+fmt(c.QTY)+" pcs</div>":"-")+"</td>";
   }
   html+="</tr>";
  }

@@ -330,6 +330,7 @@ def build_group_dashboard(factory, group_name, factory_style=""):
         "factory": factory,
         "hanging_url": hanging_url,
         "hanging_factory": hanging_factory,
+        "hanging_workline": _text(workline),
         "group": group_name,
         "factory_style_filter": factory_style,
         "fob_daily_rows": fob_daily_rows,

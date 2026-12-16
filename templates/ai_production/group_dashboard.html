@@ -66,7 +66,6 @@
 <script>
 const dashboardApiUrl = "{% url 'ai_production:group_dashboard_api' %}";
 const hangingApiUrl = "{% url 'pkiapp:hanginglines_api' %}";
-const hangingPageUrl = "{% url 'pkiapp:hanginglines' %}";
 const factoryValue = "{{ factory|escapejs }}";
 const groupValue = "{{ group|escapejs }}";
 const factoryStyleValue = "{{ factory_style|escapejs }}";
@@ -140,18 +139,26 @@ async function loadStationSummary(){
  document.getElementById("gdStationRows").innerHTML=rows.length?rows.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>Station '+x.station+'</td><td>'+x.cycle.toFixed(3)+' sec</td><td>'+x.peakStart.toFixed(1)+' ~ '+x.peakEnd.toFixed(1)+' sec</td><td>'+numberFmt(x.peakCount)+'</td><td>'+x.coverage.toFixed(1)+'%</td><td>'+x.p90.toFixed(3)+' sec</td><td>'+x.capacity.toFixed(1)+' /h</td></tr>').join(""):'<tr><td colspan="8" class="text-center text-secondary">沒有足夠的有效資料（每個 Station 至少 5 筆）</td></tr>';
 }
 async function initGroupDashboard(){
- const hangingFactory = factoryValue.toUpperCase().startsWith("SUN") ? factoryValue : "SUN"+factoryValue;
- const liveParams=new URLSearchParams({factory:hangingFactory,workline:groupValue});
- const fallbackLiveUrl=hangingPageUrl+"?"+liveParams.toString();
  try{
   const params=new URLSearchParams({factory:factoryValue,group:groupValue,factory_style:factoryStyleValue});
   const response=await fetch(dashboardApiUrl+"?"+params.toString());
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||"GROUP dashboard API error");
   renderDashboard(data);
-  const liveUrl=data.hanging_url||fallbackLiveUrl;
-  document.getElementById("gdLiveFrame").src=liveUrl;
-  document.getElementById("gdOpenLive").href=liveUrl;
+  const liveFrame=document.getElementById("gdLiveFrame");
+  const liveLink=document.getElementById("gdOpenLive");
+  if(data.hanging_url){
+   liveFrame.src=data.hanging_url;
+   liveLink.href=data.hanging_url;
+  }else{
+   liveFrame.style.display="none";
+   liveLink.classList.add("disabled");
+   liveLink.removeAttribute("href");
+   const note=document.createElement("div");
+   note.className="alert alert-warning py-2 small";
+   note.textContent="找不到此工廠的 BAR CHART LINK（Basedata：SUN{FACTORY}CHART）。";
+   liveFrame.parentElement.appendChild(note);
+  }
   try{await loadStationSummary();}catch(error){document.getElementById("gdStationRows").innerHTML='<tr><td colspan="8" class="text-danger">'+esc(error.message)+'</td></tr>';}
  }catch(error){
   document.getElementById("gdStatus").className="alert alert-danger py-2 small";

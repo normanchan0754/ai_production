@@ -332,9 +332,11 @@ from .group_dashboard import build_group_dashboard
 def group_dashboard_page(request):
     factory = str(request.GET.get("factory", "")).strip().upper()
     group_name = str(request.GET.get("group", "")).strip().upper()
+    factory_style = str(request.GET.get("style", "")).strip().upper()
     return render(request, "ai_production/group_dashboard.html", {
         "factory": factory,
         "group": group_name,
+        "factory_style": factory_style,
     })
 
 
@@ -342,8 +344,9 @@ def group_dashboard_page(request):
 def group_dashboard_api(request):
     factory = str(request.GET.get("factory", "")).strip().upper()
     group_name = str(request.GET.get("group", "")).strip().upper()
+    factory_style = str(request.GET.get("style", "")).strip().upper()
     try:
-        data = build_group_dashboard(factory, group_name)
+        data = build_group_dashboard(factory, group_name, factory_style)
         return JsonResponse(data, json_dumps_params={"ensure_ascii": False})
     except ValueError as error:
         return JsonResponse({"error": str(error)}, status=400, json_dumps_params={"ensure_ascii": False})

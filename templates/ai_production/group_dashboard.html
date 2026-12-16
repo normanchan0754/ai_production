@@ -128,11 +128,13 @@ function stationAnalysis(rows){
  });
  return analysis.sort((a,b)=>b.cycle-a.cycle).slice(0,3);
 }
-async function loadStationSummary(){
+async function loadStationSummary(data){
  const now=new Date();
  const localDate=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
- const hangingFactory = factoryValue.toUpperCase().startsWith("SUN") ? factoryValue : "SUN"+factoryValue;
- const params=new URLSearchParams({factory:hangingFactory,workline:groupValue,date:localDate});
+ const hangingFactory = data.hanging_factory || (factoryValue.toUpperCase().startsWith("SUN") ? factoryValue : "SUN"+factoryValue);
+ const hangingWorkline = data.hanging_workline || "";
+ if(!hangingWorkline)throw new Error("找不到此班別對應的吊掛線（Group.sunriseline_text），請檢查工廠及班別設定");
+ const params=new URLSearchParams({factory:hangingFactory,workline:hangingWorkline,date:localDate});
  const d=await fetch(hangingApiUrl+"?"+params.toString()).then(r=>r.json());
  if(!d.data)throw new Error(d.error||"Hanginglines API 沒有回傳資料");
  const rows=stationAnalysis(d.data);
@@ -159,7 +161,7 @@ async function initGroupDashboard(){
    note.textContent="找不到此班別對應的吊掛線（Group.sunriseline_text），或工廠 BAR CHART LINK 未設定。";
    liveFrame.parentElement.appendChild(note);
   }
-  try{await loadStationSummary();}catch(error){document.getElementById("gdStationRows").innerHTML='<tr><td colspan="8" class="text-danger">'+esc(error.message)+'</td></tr>';}
+  try{await loadStationSummary(data);}catch(error){document.getElementById("gdStationRows").innerHTML='<tr><td colspan="8" class="text-danger">'+esc(error.message)+'</td></tr>';}
  }catch(error){
   document.getElementById("gdStatus").className="alert alert-danger py-2 small";
   document.getElementById("gdStatus").textContent="載入失敗："+error.message;

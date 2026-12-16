@@ -60,8 +60,8 @@ def _layout_summary(layout):
     ch_pcs_hour = 3600 / ch_max if ch_max > 0 else 0
     ie_pcs_hour = ws_count / (total_ie / 3600) if total_ie > 0 else 0
     ie_ratio = (phu_ie / ch_ie - 1) * 100 if ch_ie > 0 else 0
-    # Keep the existing Layout Management P vs C formula.
-    p_vs_c = ((ch_max - phu_max) / phu_max) * 100 if phu_max > 0 and ch_max > 0 else 0
+    # P v C follows the requested PHU MAX TT / CH MAX TT ratio.
+    p_vs_c = phu_max / ch_max if phu_max > 0 and ch_max > 0 else 0
     balance = total_ie / (max_ie * ws_count) * 100 if max_ie > 0 and ws_count else 0
 
     def max_details(group):

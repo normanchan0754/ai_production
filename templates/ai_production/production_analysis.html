@@ -13,7 +13,7 @@
 @media(max-width:767.98px){.pa-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .pa-tabs .nav-link{font-size:13px}.pa-table th,.pa-table td{font-size:12px}
 .pa-num{text-align:right;font-variant-numeric:tabular-nums}
-.pa-matrix{white-space:nowrap}.pa-matrix th,.pa-matrix td{text-align:center;vertical-align:middle}.pa-matrix td{min-width:58px}.pa-matrix .matrix-key{text-align:left;min-width:58px;max-width:82px}.pa-matrix .day-col{width:62px;min-width:62px;max-width:62px;padding-left:4px;padding-right:4px;white-space:nowrap}.pa-cell-eff{font-weight:700}.pa-cell-qty{font-size:10px;color:#64748b}
+.pa-matrix{white-space:nowrap}.pa-matrix th,.pa-matrix td{text-align:center;vertical-align:middle}.pa-matrix td{min-width:58px}.pa-matrix .matrix-key{text-align:left;min-width:58px;max-width:82px}.pa-matrix .day-col{width:62px;min-width:62px;max-width:62px;padding-left:4px;padding-right:4px;white-space:nowrap}.pa-cell-eff{font-weight:700}.pa-group-link{font-weight:800;color:#145a92;text-decoration:none}.pa-group-link:hover{text-decoration:underline;color:#0b3d66}.pa-cell-qty{font-size:10px;color:#64748b}
 .pa-table thead th{text-align:center;cursor:pointer;white-space:nowrap;user-select:none}.pa-table thead th:hover{background:#eef3f8}.pa-sort-mark{font-size:9px;color:#64748b;margin-left:3px}
 </style>
 {% endblock %}
@@ -63,6 +63,7 @@ const optionsUrl="{% url 'ai_production:production_analysis_options' %}";
 const reportUrl="{% url 'ai_production:production_analysis_report' %}";
 const matrixUrl="{% url 'ai_production:active_learning_matrix' %}";
 const exportUrl="{% url 'ai_production:production_analysis_export' %}";
+const groupDashboardUrl="{% url 'ai_production:group_dashboard' %}";
 const fmt=v=>v===null||v===undefined?"-":Number(v).toLocaleString(undefined,{maximumFractionDigits:0});
 const pct=v=>v===null||v===undefined?"-":fmt(v)+"%";
 function fillSelect(id,values){const el=document.getElementById(id);(values||[]).forEach(v=>{const o=document.createElement("option");o.value=v;o.textContent=v;el.appendChild(o);});}
@@ -152,7 +153,8 @@ async function loadLearningMatrix(filters){
  const heads=["FTY","GROUP","FTYSTYLE","Day","Total Qty","Style IE (sec)","Labor Hours","Efficiency",...d.days];
  let html="<thead class='table-light'><tr>"+heads.map((h,i)=>"<th class='"+(i===3?"day-col":"")+"' data-sort-index='"+i+"'>"+h+" <span class='pa-sort-mark'></span></th>").join("")+"</tr></thead><tbody>";
  for(const row of d.rows){
-  html+="<tr>"+[row.FACTORY,row.GROUP,row.FACTORY_STYLE].map(v=>"<td class='matrix-key'>"+esc(v)+"</td>").join("");
+  const groupUrl=groupDashboardUrl+"?"+new URLSearchParams({factory:row.FACTORY,group:row.GROUP}).toString();
+  html+="<tr><td class='matrix-key'>"+esc(row.FACTORY)+"</td><td class='matrix-key'><a class='pa-group-link' href='"+groupUrl+"' target='_blank' rel='noopener' title='開啟 "+esc(row.FACTORY)+" / "+esc(row.GROUP)+" 綜合看板'>"+esc(row.GROUP)+" ↗</a></td><td class='matrix-key'>"+esc(row.FACTORY_STYLE)+"</td>";
   html+="<td class='pa-num day-col' data-sort-value='"+(row.LEARNING_DAY??0)+"'>"+fmt(row.LEARNING_DAY)+"</td>";
   for(const k of ["QTY","STYLE_IE","LABOR_HOURS","EFFICIENCY"]){
    const v=row[k];html+="<td class='pa-num' data-sort-value='"+(v??"")+"'>"+(v===null||v===undefined?"-":(k==="EFFICIENCY"?fmt(v)+"%":fmt(v)))+"</td>";

@@ -130,14 +130,16 @@ function stationAnalysis(rows){
 async function loadStationSummary(){
  const now=new Date();
  const localDate=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
- const params=new URLSearchParams({factory:"SUN"+factoryValue,workline:groupValue,date:localDate});
+ const hangingFactory = factoryValue.toUpperCase().startsWith("SUN") ? factoryValue : "SUN"+factoryValue;
+ const params=new URLSearchParams({factory:hangingFactory,workline:groupValue,date:localDate});
  const d=await fetch(hangingApiUrl+"?"+params.toString()).then(r=>r.json());
  if(!d.data)throw new Error(d.error||"Hanginglines API 沒有回傳資料");
  const rows=stationAnalysis(d.data);
  document.getElementById("gdStationRows").innerHTML=rows.length?rows.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>Station '+x.station+'</td><td>'+x.cycle.toFixed(3)+' sec</td><td>'+x.peakStart.toFixed(1)+' ~ '+x.peakEnd.toFixed(1)+' sec</td><td>'+numberFmt(x.peakCount)+'</td><td>'+x.coverage.toFixed(1)+'%</td><td>'+x.p90.toFixed(3)+' sec</td><td>'+x.capacity.toFixed(1)+' /h</td></tr>').join(""):'<tr><td colspan="8" class="text-center text-secondary">沒有足夠的有效資料（每個 Station 至少 5 筆）</td></tr>';
 }
 async function initGroupDashboard(){
- const liveParams=new URLSearchParams({factory:"SUN"+factoryValue,workline:groupValue});
+ const hangingFactory = factoryValue.toUpperCase().startsWith("SUN") ? factoryValue : "SUN"+factoryValue;
+ const liveParams=new URLSearchParams({factory:hangingFactory,workline:groupValue});
  const fallbackLiveUrl=hangingPageUrl+"?"+liveParams.toString();
  try{
   const params=new URLSearchParams({factory:factoryValue,group:groupValue});

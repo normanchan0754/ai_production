@@ -101,8 +101,8 @@ def _layout_summary(layout):
     }
 
 
-def build_group_dashboard(factory, group_name):
-    """Read-only dashboard data keyed by FACTORY + GROUP."""
+def build_group_dashboard(factory, group_name, factory_style=""):
+    """Read-only dashboard data keyed by FACTORY + GROUP, optionally filtered by FTY STYLE."""
     DialyFob = apps.get_model("pki", "DialyFob")
     PlanERP = apps.get_model("pki", "Plan_erp")
     POProg = apps.get_model("pki", "PO_prog_cal")
@@ -112,6 +112,7 @@ def build_group_dashboard(factory, group_name):
 
     factory = _text(factory).upper()
     group_name = _text(group_name).upper()
+    factory_style = _text(factory_style).upper()
     if not factory or not group_name:
         raise ValueError("FACTORY and GROUP are required.")
 
@@ -128,12 +129,14 @@ def build_group_dashboard(factory, group_name):
         row for row in matrix.get("rows", [])
         if _text(row.get("FACTORY")).casefold() == factory.casefold()
         and _text(row.get("GROUP")).casefold() == group_name.casefold()
+        and (not factory_style or _text(row.get("FACTORY_STYLE")).casefold() == factory_style.casefold())
     ]
 
     mpo_eligible = Q(mpo_text__isnull=True) | ~Q(mpo_text__iendswith="S")
     fob_rows = (
         DialyFob.objects.filter(fty_text__iexact=factory, group_text__iexact=group_name, qty_int__gt=0)
         .filter(mpo_eligible)
+        .filter(**({"ftystyle_text__iexact": factory_style} if factory_style else {}))
         .values("ftystyle_text")
         .annotate(fob=Sum("fob_float"))
     )
@@ -144,6 +147,7 @@ def build_group_dashboard(factory, group_name):
 
     plan_rows = (
         PlanERP.objects.filter(ftyname_text__iexact=factory, group_text__iexact=group_name)
+        .filter(**({"ftystyle_text__iexact": factory_style} if factory_style else {}))
         .exclude(ftystyle_text="")
         .values("ftystyle_text", "proctype_text")
         .annotate(offline_date=Max("plandate_date"))
@@ -169,6 +173,7 @@ def build_group_dashboard(factory, group_name):
             group_text__iexact=group_name,
             qty_int__gt=0,
         ).filter(mpo_eligible)
+        .filter(**({"ftystyle_text__iexact": factory_style} if factory_style else {}))
         .values_list("ftystyle_text", flat=True)
         .distinct()
     )
@@ -178,6 +183,8 @@ def build_group_dashboard(factory, group_name):
         for row in matrix_rows if _text(row.get("FACTORY_STYLE"))
     }
     styles = (set(plan_by_style) | matrix_styles | group_styles)
+    if factory_style:
+        styles = {style for style in styles if style.casefold() == factory_style.casefold()}
 
     po_rows = (
         POProg.objects.filter(fty_text__iexact=factory, ftystyle_text__in=list(styles))
@@ -280,6 +287,7 @@ def build_group_dashboard(factory, group_name):
         "hanging_url": hanging_url,
         "hanging_factory": hanging_factory,
         "group": group_name,
+        "factory_style_filter": factory_style,
         "matrix_days": matrix.get("days", []),
         "matrix_total": matrix.get("total", 0),
         "matrix_qty": sum(int(row.get("QTY") or 0) for row in matrix_rows),

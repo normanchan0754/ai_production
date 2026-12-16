@@ -32,25 +32,21 @@
   <div class="gd-kpis" id="gdKpis"></div>
  </section>
  <section class="gd-section">
-  <h5>1. GROUP / FTY STYLE / 加工方式 / 下線日 / 派工數 / 完成數</h5>
-  <div class="table-responsive"><table class="table table-bordered table-sm gd-table mb-0"><thead><tr><th>GROUP</th><th>FTY STYLE</th><th>加工方式</th><th>下線日</th><th class="text-end">派工數</th><th class="text-end">完成數</th></tr></thead><tbody id="gdStyleRows"></tbody></table></div>
- </section>
- <section class="gd-section">
-  <h5>2. LEARNING CURVE IE%</h5>
+  <h5>1. LEARNING CURVE IE%</h5>
   <div class="gd-muted mb-2">沿用 Active Learning Matrix 的 D01–D20 學習日與 IE% 計算。</div>
   <div style="height:320px"><canvas id="gdLearningChart"></canvas></div>
  </section>
  <section class="gd-section">
-  <h5>3. FOB &amp; QTY</h5>
-  <div class="table-responsive"><table class="table table-bordered table-sm gd-table mb-0"><thead><tr><th>Learning Day</th><th>生產日期</th><th class="text-end">QTY</th><th class="text-end">FOB</th></tr></thead><tbody id="gdFobRows"></tbody><tfoot class="table-light fw-bold" id="gdFobTotal"></tfoot></table></div>
+  <h5>2. FOB &amp; QTY</h5>
+  <div class="table-responsive"><table class="table table-bordered table-sm gd-table mb-0"><thead><tr><th>Learning Day</th><th>生產日期</th><th class="text-end">QTY</th><th class="text-end">FOB</th><th class="text-end">IE%</th></tr></thead><tbody id="gdFobRows"></tbody><tfoot class="table-light fw-bold" id="gdFobTotal"></tfoot></table></div>
  </section>
  <section class="gd-section">
-  <h5>4. 款式圖片</h5>
+  <h5>3. 款式圖片</h5>
   <div class="d-flex flex-wrap gap-3" id="gdPhotos"></div>
  </section>
  <section class="gd-section">
-  <h5>5. Layout Management</h5>
-  <div class="gd-muted mb-2">沿用 Layout Management 的 CHINH / PHU 分段及摘要計算公式；顯示當前 GROUP 所有款式的最新 Layout。</div>
+  <h5>4. Layout Management</h5>
+  <div class="gd-muted mb-2">沿用 Layout Management 的 CHINH / PHU 分段及摘要計算公式；只取 LINE = 當前 GROUP 的最新一筆 Layout。</div>
   <div class="table-responsive"><table class="table table-bordered table-sm gd-table mb-0"><thead><tr><th>FTY STYLE</th><th>VERSION</th><th class="text-end">WS</th><th class="text-end">TOTAL IE</th><th class="text-end">IE PCS/H</th><th class="text-end">CH IE</th><th class="text-end">CH TT</th><th class="text-end">PCS/H(CH)</th><th class="text-end">PCS/8H</th><th class="text-end">PHU IE</th><th class="text-end">BAL%</th><th class="text-end">P v C</th></tr></thead><tbody id="gdLayoutRows"></tbody></table></div>
   <div id="gdMaxDetails" class="mt-3"></div>
  </section>
@@ -94,10 +90,9 @@ function renderDashboard(data){
   metric("Layout 數量",data.layouts.length),metric("WS 合計",data.layouts.reduce((a,x)=>a+(x.ws||0),0)),
   metric("TOTAL IE",data.layouts.reduce((a,x)=>a+(x.total_ie||0),0))
  ].join("");
- document.getElementById("gdStyleRows").innerHTML=data.styles.length?data.styles.map(x=>'<tr><td>'+esc(x.group)+'</td><td>'+esc(x.factory_style)+'</td><td>'+esc(x.process_type||"-")+'</td><td>'+esc(x.offline_date||"-")+'</td><td class="text-end">'+numberFmt(x.dispatch_qty)+'</td><td class="text-end">'+numberFmt(x.complete_qty)+'</td></tr>').join(""):'<tr><td colspan="6" class="text-center text-secondary">沒有派工或款式資料</td></tr>';
  const dailyRows=data.fob_daily_rows||[];
- document.getElementById("gdFobRows").innerHTML=dailyRows.map(x=>'<tr><td>'+esc(x.learning_day)+'</td><td>'+esc(x.production_date)+'</td><td class="text-end">'+numberFmt(x.qty)+'</td><td class="text-end">'+numberFmt(x.fob)+'</td></tr>').join("")||'<tr><td colspan="4" class="text-center text-secondary">沒有當前款號的每日生產資料</td></tr>';
- document.getElementById("gdFobTotal").innerHTML='<tr><td colspan="2">合計</td><td class="text-end">'+numberFmt(dailyRows.reduce((a,x)=>a+(x.qty||0),0))+'</td><td class="text-end">'+numberFmt(dailyRows.reduce((a,x)=>a+(x.fob||0),0))+'</td></tr>';
+ document.getElementById("gdFobRows").innerHTML=dailyRows.map(x=>'<tr><td>'+esc(x.learning_day)+'</td><td>'+esc(x.production_date)+'</td><td class="text-end">'+numberFmt(x.qty)+'</td><td class="text-end">'+numberFmt(x.fob)+'</td><td class="text-end">'+(x.efficiency===null||x.efficiency===undefined?"-":numberFmt(x.efficiency)+"%")+'</td></tr>').join("")||'<tr><td colspan="5" class="text-center text-secondary">沒有當前款號的每日生產資料</td></tr>';
+ document.getElementById("gdFobTotal").innerHTML='<tr><td colspan="2">合計</td><td class="text-end">'+numberFmt(dailyRows.reduce((a,x)=>a+(x.qty||0),0))+'</td><td class="text-end">'+numberFmt(dailyRows.reduce((a,x)=>a+(x.fob||0),0))+'</td><td class="text-end">-</td></tr>';
  document.getElementById("gdPhotos").innerHTML=data.styles.filter(x=>x.photo||x.large_photo).map(x=>'<a href="'+esc(x.large_photo||x.photo)+'" target="_blank" rel="noopener" class="text-decoration-none text-center"><img class="gd-photo d-block" src="'+esc(x.photo||x.large_photo)+'" alt="'+esc(x.factory_style)+'"><span class="small fw-semibold">'+esc(x.factory_style)+'</span></a>').join("")||'<span class="text-secondary small">沒有可用款式圖片</span>';
  document.getElementById("gdLayoutRows").innerHTML=data.layouts.length?data.layouts.map(x=>'<tr><td>'+esc(x.factory_style)+'</td><td>'+esc(x.version)+'</td><td class="text-end">'+numberFmt(x.ws)+'</td><td class="text-end">'+numberFmt(x.total_ie)+'</td><td class="text-end">'+numberFmt(x.ie_pcs_hour)+'</td><td class="text-end">'+numberFmt(x.ch_ie)+'</td><td class="text-end">'+numberFmt(x.ch_tt)+'</td><td class="text-end">'+numberFmt(x.pcs_hour_ch)+'</td><td class="text-end">'+numberFmt(x.pcs_8h)+'</td><td class="text-end">'+numberFmt(x.phu_ie)+'</td><td class="text-end">'+numberFmt(x.balance)+'%</td><td class="text-end">'+numberFmt(x.p_vs_c)+'</td></tr>').join(""):'<tr><td colspan="12" class="text-center text-secondary">沒有對應的 Layout</td></tr>';
  document.getElementById("gdMaxDetails").innerHTML=data.layouts.map(x=>{

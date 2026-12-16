@@ -308,9 +308,10 @@ def build_group_dashboard(factory, group_name, factory_style=""):
     )
     hanging_url = ""
     if _text(chart_base).startswith(("http://", "https://")):
+        # Match PKI templates/sunrise4.html BAR CHART link exactly:
+        # href = chart_url + record.WorkLine
         from urllib.parse import quote
-        base_url = _text(chart_base).rstrip("/")
-        hanging_url = f"{base_url}/?WorkLine={quote(group_name)}"
+        hanging_url = f"{_text(chart_base)}{quote(group_name, safe='')}"
 
     return {
         "factory": factory,

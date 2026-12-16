@@ -156,7 +156,7 @@ async function initGroupDashboard(){
    liveLink.removeAttribute("href");
    const note=document.createElement("div");
    note.className="alert alert-warning py-2 small";
-   note.textContent="找不到此工廠的 BAR CHART LINK（Basedata：SUN{FACTORY}CHART）。";
+   note.textContent="找不到此班別對應的吊掛線（Group.sunriseline_text），或工廠 BAR CHART LINK 未設定。";
    liveFrame.parentElement.appendChild(note);
   }
   try{await loadStationSummary();}catch(error){document.getElementById("gdStationRows").innerHTML='<tr><td colspan="8" class="text-danger">'+esc(error.message)+'</td></tr>';}

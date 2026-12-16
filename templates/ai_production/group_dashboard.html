@@ -22,7 +22,7 @@
 {% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
- <div><div class="small text-primary fw-bold text-uppercase mb-1">Production Intelligence</div><h3 class="fw-bold mb-1">GROUP 綜合看板</h3><div class="text-secondary">FACTORY：<strong>{{ factory }}</strong>　GROUP：<strong>{{ group }}</strong></div></div>
+ <div><div class="small text-primary fw-bold text-uppercase mb-1">Production Intelligence</div><h3 class="fw-bold mb-1">GROUP 綜合看板</h3><div class="text-secondary">FACTORY：<strong>{{ factory }}</strong>　GROUP：<strong>{{ group }}</strong>{% if factory_style %}　FTY STYLE：<strong>{{ factory_style }}</strong>{% endif %}</div></div>
  <a class="btn btn-outline-secondary btn-sm" href="{% url 'ai_production:production_analysis' %}">返回 Active Learning Matrix</a>
 </div>
 <div id="gdStatus" class="alert alert-info py-2 small">正在載入班組資料…</div>
@@ -73,6 +73,7 @@ const hangingApiUrl = "{% url 'pkiapp:hanginglines_api' %}";
 const hangingPageUrl = "{% url 'pkiapp:hanginglines' %}";
 const factoryValue = "{{ factory|escapejs }}";
 const groupValue = "{{ group|escapejs }}";
+const factoryStyleValue = "{{ factory_style|escapejs }}";
 const numberFmt = value => value===null||value===undefined||value===""?"-":Number(value).toLocaleString("en-US",{maximumFractionDigits:1});
 const esc = value => String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let learningChart = null;
@@ -142,7 +143,7 @@ async function initGroupDashboard(){
  const liveParams=new URLSearchParams({factory:hangingFactory,workline:groupValue});
  const fallbackLiveUrl=hangingPageUrl+"?"+liveParams.toString();
  try{
-  const params=new URLSearchParams({factory:factoryValue,group:groupValue});
+  const params=new URLSearchParams({factory:factoryValue,group:groupValue,style:factoryStyleValue});
   const response=await fetch(dashboardApiUrl+"?"+params.toString());
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||"GROUP dashboard API error");

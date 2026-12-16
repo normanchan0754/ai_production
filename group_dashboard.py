@@ -147,6 +147,11 @@ def build_group_dashboard(factory, group_name, factory_style=""):
 
     # Daily FOB/QTY timeline uses the same D01-D20 clock as Active Learning Matrix.
     fob_daily_rows = []
+    learning_efficiency = {}
+    if matrix_rows:
+        for day, cell in (matrix_rows[0].get("DAYS") or {}).items():
+            if cell and cell.get("EFFICIENCY") is not None:
+                learning_efficiency[_text(day).upper()] = cell.get("EFFICIENCY")
     if factory_style:
         daily_source = DialyFob.objects.filter(
             fty_text__iexact=factory, group_text__iexact=group_name,
@@ -161,12 +166,14 @@ def build_group_dashboard(factory, group_name, factory_style=""):
         for day_no, prod_date in enumerate(learning_dates, start=1):
             if day_no > 20:
                 break
+            learning_day = f"D{day_no:02d}"
             totals = daily_totals.get(prod_date, {})
             fob_daily_rows.append({
-                "learning_day": f"D{day_no:02d}",
+                "learning_day": learning_day,
                 "production_date": prod_date.isoformat(),
                 "qty": int(totals.get("qty") or 0),
                 "fob": round(_float(totals.get("fob"))),
+                "efficiency": learning_efficiency.get(learning_day),
             })
 
     plan_rows = (
@@ -261,9 +268,10 @@ def build_group_dashboard(factory, group_name, factory_style=""):
             "large_photo": image.get("large", ""),
         })
 
-    # Use only the single newest Layout across the current GROUP for statistics.
+    # Layout.version stores LINE in Layout Management; match it to the current GROUP.
+    # Among matching styles and LINE=GROUP, use only the single newest Layout.
     latest_layout = (
-        Layout.objects.filter(style_no__in=list(group_styles))
+        Layout.objects.filter(style_no__in=list(group_styles), version__iexact=group_name)
         .order_by("-update_date", "-id")
         .first()
     )

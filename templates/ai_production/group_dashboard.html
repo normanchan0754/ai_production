@@ -52,7 +52,7 @@
  </section>
  <section class="gd-section">
   <div class="d-flex justify-content-between align-items-center mb-2"><h5 class="mb-0">8. Hanginglines — Station Cycle Time Summary（前三筆）</h5><a id="gdOpenLive" class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener">開啟即時畫面</a></div>
-  <div class="gd-muted mb-2">沿用 Hanginglines 的主要密度區間 Median、Freedman–Diaconis Histogram 分析。</div>
+  <div class="gd-muted mb-2">沿用 Hanginglines 的主要密度區間 Median、Freedman–Diaconis Histogram 分析。（<a id="gdOpenSummaryLive" target="_blank" rel="noopener">開啟 Hanginglines</a>）</div>
   <div class="table-responsive"><table class="table table-bordered table-sm gd-table mb-0"><thead><tr><th>#</th><th>Station</th><th>出站時間</th><th>主要區間</th><th>Peak</th><th>Coverage</th><th>P90</th><th>理論產能</th></tr></thead><tbody id="gdStationRows"><tr><td colspan="8">載入中…</td></tr></tbody></table></div>
  </section>
  <section class="gd-section">
@@ -149,13 +149,17 @@ async function initGroupDashboard(){
   renderDashboard(data);
   const liveFrame=document.getElementById("gdLiveFrame");
   const liveLink=document.getElementById("gdOpenLive");
+  const summaryLiveLink=document.getElementById("gdOpenSummaryLive");
   if(data.hanging_url){
    liveFrame.src=data.hanging_url;
    liveLink.href=data.hanging_url;
+   summaryLiveLink.href=data.hanging_url;
   }else{
    liveFrame.style.display="none";
    liveLink.classList.add("disabled");
    liveLink.removeAttribute("href");
+   summaryLiveLink.classList.add("text-muted");
+   summaryLiveLink.removeAttribute("href");
    const note=document.createElement("div");
    note.className="alert alert-warning py-2 small";
    note.textContent="找不到此班別對應的吊掛線（Group.sunriseline_text），或工廠 BAR CHART LINK 未設定。";

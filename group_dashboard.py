@@ -32,8 +32,8 @@ def _layout_summary(layout):
     groups = list(
         OperationGroup.objects.filter(layout=layout)
         .select_related("workstation")
-        .annotate(total_ie=Sum("details__operation__ie_time"))
-        .filter(total_ie__gt=0)
+        .annotate(total_ie_aggregate=Sum("details__operation__ie_time"))
+        .filter(total_ie_aggregate__gt=0)
     )
 
     ch_ie = phu_ie = ch_max = phu_max = max_ie = 0.0
@@ -41,7 +41,7 @@ def _layout_summary(layout):
     ws_count = 0
 
     for group in groups:
-        total_ie = _float(group.total_ie)
+        total_ie = _float(group.total_ie_aggregate)
         if total_ie <= 0:
             continue
         ws_count += 1

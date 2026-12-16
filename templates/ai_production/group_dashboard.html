@@ -130,7 +130,9 @@ function stationAnalysis(rows){
  return analysis.sort((a,b)=>b.cycle-a.cycle).slice(0,3);
 }
 async function loadStationSummary(){
- const params=new URLSearchParams({factory:factoryValue,workline:groupValue});
+ const now=new Date();
+ const localDate=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
+ const params=new URLSearchParams({factory:factoryValue,workline:groupValue,date:localDate});
  const d=await fetch(hangingApiUrl+"?"+params.toString()).then(r=>r.json());
  if(!d.data)throw new Error(d.error||"Hanginglines API 沒有回傳資料");
  const rows=stationAnalysis(d.data);
@@ -138,15 +140,16 @@ async function loadStationSummary(){
 }
 async function initGroupDashboard(){
  const liveParams=new URLSearchParams({factory:factoryValue,workline:groupValue});
- const liveUrl=hangingPageUrl+"?"+liveParams.toString();
- document.getElementById("gdLiveFrame").src=liveUrl;
- document.getElementById("gdOpenLive").href=liveUrl;
+ const fallbackLiveUrl=hangingPageUrl+"?"+liveParams.toString();
  try{
   const params=new URLSearchParams({factory:factoryValue,group:groupValue});
   const response=await fetch(dashboardApiUrl+"?"+params.toString());
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||"GROUP dashboard API error");
   renderDashboard(data);
+  const liveUrl=data.hanging_url||fallbackLiveUrl;
+  document.getElementById("gdLiveFrame").src=liveUrl;
+  document.getElementById("gdOpenLive").href=liveUrl;
   try{await loadStationSummary();}catch(error){document.getElementById("gdStationRows").innerHTML='<tr><td colspan="8" class="text-danger">'+esc(error.message)+'</td></tr>';}
  }catch(error){
   document.getElementById("gdStatus").className="alert alert-danger py-2 small";

@@ -197,7 +197,6 @@ def build_group_dashboard(factory, group_name, factory_style=""):
             group_text__iexact=group_name,
             qty_int__gt=0,
         ).filter(mpo_eligible)
-        .filter(**({"ftystyle_text__iexact": factory_style} if factory_style else {}))
         .values_list("ftystyle_text", flat=True)
         .distinct()
     )

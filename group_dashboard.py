@@ -122,7 +122,13 @@ def build_group_dashboard(factory, group_name):
     # Reuse the Active Learning Matrix implementation without changing its rules.
     from .production_analysis import build_active_learning_matrix
     matrix = build_active_learning_matrix(matrix_params)
-    matrix_rows = matrix.get("rows", [])
+    # Apply a second, explicit identity guard here. The dashboard must never
+    # inherit rows belonging to another GROUP in the same factory.
+    matrix_rows = [
+        row for row in matrix.get("rows", [])
+        if _text(row.get("FACTORY")).casefold() == factory.casefold()
+        and _text(row.get("GROUP")).casefold() == group_name.casefold()
+    ]
 
     mpo_eligible = Q(mpo_text__isnull=True) | ~Q(mpo_text__iendswith="S")
     fob_rows = (
@@ -156,8 +162,22 @@ def build_group_dashboard(factory, group_name):
         if row["proctype_text"] and not current["proctype"]:
             current["proctype"] = _text(row["proctype_text"])
 
-    styles = set(plan_by_style)
-    styles.update(_text(row.get("FACTORY_STYLE")).upper() for row in matrix_rows if _text(row.get("FACTORY_STYLE")))
+    # Only include styles proven to belong to this exact factory + GROUP.
+    group_style_rows = (
+        DialyFob.objects.filter(
+            fty_text__iexact=factory,
+            group_text__iexact=group_name,
+            qty_int__gt=0,
+        ).filter(mpo_eligible)
+        .values_list("ftystyle_text", flat=True)
+        .distinct()
+    )
+    group_styles = {_text(style).upper() for style in group_style_rows if _text(style)}
+    matrix_styles = {
+        _text(row.get("FACTORY_STYLE")).upper()
+        for row in matrix_rows if _text(row.get("FACTORY_STYLE"))
+    }
+    styles = (set(plan_by_style) | matrix_styles | group_styles)
 
     po_rows = (
         POProg.objects.filter(fty_text__iexact=factory, ftystyle_text__in=list(styles))

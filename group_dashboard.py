@@ -302,16 +302,29 @@ def build_group_dashboard(factory, group_name, factory_style=""):
 
     factory_code = factory[3:] if factory.upper().startswith("SUN") else factory
     hanging_factory = factory if factory.upper().startswith("SUN") else f"SUN{factory}"
+    # Sunrise 的「班」不是 WorkLine：
+    # pki.sunrise.gensunrise() 以 Group.dept_text 限定工廠，
+    # 再用 Group.sunriseline_text = WorkLine 對應資料，
+    # 並把 Group.name 顯示為「班」。
+    Group = apps.get_model("pki", "Group")
+    workline = (
+        Group.objects.filter(
+            dept_text__iexact=factory_code,
+            name__iexact=group_name,
+        )
+        .values_list("sunriseline_text", flat=True)
+        .first()
+    )
     chart_base = (
         Basedata.objects.filter(myname__iexact=f"SUN{factory_code}CHART")
         .values_list("mydesc", flat=True).first()
     )
     hanging_url = ""
-    if _text(chart_base).startswith(("http://", "https://")):
-        # Match PKI templates/sunrise4.html BAR CHART link exactly:
-        # href = chart_url + record.WorkLine
+    if workline and _text(chart_base).startswith(("http://", "https://")):
+        # Same as pki/templates/sunrise4.html:
+        # chart_url + record.WorkLine, where WorkLine is Group.sunriseline_text.
         from urllib.parse import quote
-        hanging_url = f"{_text(chart_base)}{quote(group_name, safe='')}"
+        hanging_url = f"{_text(chart_base)}{quote(_text(workline), safe='')}"
 
     return {
         "factory": factory,

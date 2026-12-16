@@ -261,24 +261,21 @@ def build_group_dashboard(factory, group_name, factory_style=""):
             "large_photo": image.get("large", ""),
         })
 
-    layouts = (
+    # Use only the single newest Layout across the current GROUP for statistics.
+    latest_layout = (
         Layout.objects.filter(style_no__in=list(group_styles))
-        .order_by("style_no", "-update_date", "-id")
+        .order_by("-update_date", "-id")
+        .first()
     )
-    latest_layouts = {}
-    for layout in layouts:
-        key = _text(layout.style_no).upper()
-        if key not in latest_layouts:
-            latest_layouts[key] = layout
 
     layout_rows = []
-    for style, layout in latest_layouts.items():
-        summary = _layout_summary(layout)
+    if latest_layout:
+        summary = _layout_summary(latest_layout)
         summary.update({
-            "factory_style": style,
-            "version": layout.version or "",
-            "layout_id": layout.id,
-            "updated": layout.update_date.strftime("%Y-%m-%d") if layout.update_date else "",
+            "factory_style": _text(latest_layout.style_no).upper(),
+            "version": latest_layout.version or "",
+            "layout_id": latest_layout.id,
+            "updated": latest_layout.update_date.strftime("%Y-%m-%d") if latest_layout.update_date else "",
         })
         layout_rows.append(summary)
 

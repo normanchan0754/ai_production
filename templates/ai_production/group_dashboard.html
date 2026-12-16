@@ -74,7 +74,12 @@ const hangingPageUrl = "{% url 'pkiapp:hanginglines' %}";
 const factoryValue = "{{ factory|escapejs }}";
 const groupValue = "{{ group|escapejs }}";
 const factoryStyleValue = "{{ factory_style|escapejs }}";
-const numberFmt = value => value===null||value===undefined||value===""?"-":Number(value).toLocaleString("en-US",{maximumFractionDigits:1});
+const numberFmt = value => {
+ if(value===null||value===undefined||value==="")return "-";
+ if(typeof value==="number"||(typeof value==="string"&&value.trim()!==""&&Number.isFinite(Number(value))))
+  return Number(value).toLocaleString("en-US",{maximumFractionDigits:1});
+ return String(value);
+};
 const esc = value => String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let learningChart = null;
 function metric(label,value,suffix=""){return '<div class="gd-kpi"><div class="label">'+esc(label)+'</div><div class="value">'+numberFmt(value)+(suffix||"")+'</div></div>';}

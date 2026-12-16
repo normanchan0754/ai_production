@@ -243,8 +243,10 @@ def build_group_dashboard(factory, group_name):
             "points": points,
         })
 
+    factory_code = factory[3:] if factory.upper().startswith("SUN") else factory
+    hanging_factory = factory if factory.upper().startswith("SUN") else f"SUN{factory}"
     chart_base = (
-        Basedata.objects.filter(myname__iexact=f"SUN{factory}CHART")
+        Basedata.objects.filter(myname__iexact=f"SUN{factory_code}CHART")
         .values_list("mydesc", flat=True).first()
     )
     hanging_url = ""
@@ -256,6 +258,7 @@ def build_group_dashboard(factory, group_name):
     return {
         "factory": factory,
         "hanging_url": hanging_url,
+        "hanging_factory": hanging_factory,
         "group": group_name,
         "matrix_days": matrix.get("days", []),
         "matrix_total": matrix.get("total", 0),

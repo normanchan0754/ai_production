@@ -1,0 +1,158 @@
+{% extends "ai_production/base.html" %}
+{% block title %}AI PRODUCTION | GROUP Dashboard{% endblock %}
+{% block breadcrumb %}<a class="text-decoration-none text-secondary" href="{% url 'ai_production:production_analysis' %}">Production Analysis</a> / GROUP Dashboard{% endblock %}
+{% block extra_head %}
+<style>
+.gd-kpis{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
+.gd-kpi{background:#fff;border:1px solid #e3e9f0;border-radius:10px;padding:12px;min-width:0}
+.gd-kpi .label{font-size:11px;color:#64748b;font-weight:700}
+.gd-kpi .value{font-size:22px;font-weight:750;color:#173653;white-space:nowrap}
+.gd-section{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin-bottom:16px}
+.gd-section h5{font-size:15px;font-weight:750;margin-bottom:12px}
+.gd-table th,.gd-table td{font-size:12px;vertical-align:middle;white-space:nowrap}
+.gd-table thead th{background:#edf2f7}
+.gd-photo{width:116px;height:110px;object-fit:contain;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:4px}
+.gd-max-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.gd-muted{color:#64748b;font-size:12px}
+.gd-live{width:100%;height:680px;border:1px solid #dbe3ec;border-radius:8px;background:#fff}
+.gd-link{font-weight:700;text-decoration:none}
+@media(max-width:1200px){.gd-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:700px){.gd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.gd-max-grid{grid-template-columns:1fr}.gd-live{height:560px}}
+</style>
+{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+ <div><div class="small text-primary fw-bold text-uppercase mb-1">Production Intelligence</div><h3 class="fw-bold mb-1">GROUP 綜合看板</h3><div class="text-secondary">FACTORY：<strong>{{ factory }}</strong>　GROUP：<strong>{{ group }}</strong></div></div>
+ <a class="btn btn-outline-secondary btn-sm" href="{% url 'ai_production:production_analysis' %}">返回 Active Learning Matrix</a>
+</div>
+<div id="gdStatus" class="alert alert-info py-2 small">正在載入班組資料…</div>
+<div id="gdContent" style="display:none">
+ <section class="gd-section">
+  <div class="d-flex justify-content-between align-items-center mb-2"><h5 class="mb-0">GROUP 生產概況</h5><span class="gd-muted" id="gdUpdated"></span></div>
+  <div class="gd-kpis" id="gdKpis"></div>
+ </section>
+ <section class="gd-section">
+  <h5>1. GROUP / FTY STYLE / 加工方式 / 下線日 / 派工數 / 完成數</h5>
+  <div class="table-responsive"><table class="table table-bordered table-sm gd-table mb-0"><thead><tr><th>GROUP</th><th>FTY STYLE</th><th>加工方式</th><th>下線日</th><th class="text-end">派工數</th><th class="text-end">完成數</th></tr></thead><tbody id="gdStyleRows"></tbody></table></div>
+ </section>
+ <section class="gd-section">
+  <h5>2. LEARNING CURVE IE%</h5>
+  <div class="gd-muted mb-2">沿用 Active Learning Matrix 的 D01–D20 學習日與 IE% 計算。</div>
+  <div style="height:320px"><canvas id="gdLearningChart"></canvas></div>
+ </section>
+ <section class="gd-section">
+  <h5>3. FOB &amp; QTY</h5>
+  <div class="table-responsive"><table class="table table-bordered table-sm gd-table mb-0"><thead><tr><th>FTY STYLE</th><th class="text-end">QTY</th><th class="text-end">FOB</th></tr></thead><tbody id="gdFobRows"></tbody><tfoot class="table-light fw-bold" id="gdFobTotal"></tfoot></table></div>
+ </section>
+ <section class="gd-section">
+  <h5>4. 款式圖片</h5>
+  <div class="d-flex flex-wrap gap-3" id="gdPhotos"></div>
+ </section>
+ <section class="gd-section">
+  <h5>5. Layout Management</h5>
+  <div class="gd-muted mb-2">沿用 Layout Management 的 CHINH / PHU 分段及摘要計算公式；每個 FTY STYLE 顯示最新 Layout。</div>
+  <div class="table-responsive"><table class="table table-bordered table-sm gd-table mb-0"><thead><tr><th>FTY STYLE</th><th>VERSION</th><th class="text-end">WS</th><th class="text-end">TOTAL IE</th><th class="text-end">IE PCS/H</th><th class="text-end">CH IE</th><th class="text-end">CH TT</th><th class="text-end">PCS/H(CH)</th><th class="text-end">PCS/8H</th><th class="text-end">PHU IE</th><th class="text-end">BAL%</th><th class="text-end">P v C</th></tr></thead><tbody id="gdLayoutRows"></tbody></table></div>
+  <div id="gdMaxDetails" class="mt-3"></div>
+ </section>
+ <section class="gd-section">
+  <div class="d-flex justify-content-between align-items-center mb-2"><h5 class="mb-0">8. Hanginglines — Station Cycle Time Summary（前三筆）</h5><a id="gdOpenLive" class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener">開啟即時畫面</a></div>
+  <div class="gd-muted mb-2">沿用 Hanginglines 的主要密度區間 Median、Freedman–Diaconis Histogram 分析。</div>
+  <div class="table-responsive"><table class="table table-bordered table-sm gd-table mb-0"><thead><tr><th>#</th><th>Station</th><th>出站時間</th><th>主要區間</th><th>Peak</th><th>Coverage</th><th>P90</th><th>理論產能</th></tr></thead><tbody id="gdStationRows"><tr><td colspan="8">載入中…</td></tr></tbody></table></div>
+ </section>
+ <section class="gd-section">
+  <h5>9. Hanginglines 即時畫面</h5>
+  <iframe id="gdLiveFrame" class="gd-live" title="Hanginglines Live Dashboard" loading="lazy"></iframe>
+ </section>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+const dashboardApiUrl = "{% url 'ai_production:group_dashboard_api' %}";
+const hangingApiUrl = "{% url 'pkiapp:hanginglines_api' %}";
+const hangingPageUrl = "{% url 'pkiapp:hanginglines' %}";
+const FACTORY = {{ factory|json_script:"gdFactory" }};
+const GROUP = {{ group|json_script:"gdGroup" }};
+const factoryValue = JSON.parse(document.getElementById("gdFactory").textContent);
+const groupValue = JSON.parse(document.getElementById("gdGroup").textContent);
+const numberFmt = value => value===null||value===undefined||value===""?"-":Number(value).toLocaleString("en-US",{maximumFractionDigits:1});
+const esc = value => String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let learningChart = null;
+function metric(label,value,suffix=""){return '<div class="gd-kpi"><div class="label">'+esc(label)+'</div><div class="value">'+numberFmt(value)+(suffix||"")+'</div></div>';}
+function renderDashboard(data){
+ document.getElementById("gdStatus").className="alert alert-success py-2 small";
+ document.getElementById("gdStatus").textContent="資料載入完成";
+ document.getElementById("gdContent").style.display="";
+ document.getElementById("gdUpdated").textContent="資料日期："+data.updated_on;
+ document.getElementById("gdKpis").innerHTML=[
+  metric("FACTORY",data.factory),metric("GROUP",data.group),metric("FTY STYLE",data.styles.length),
+  metric("Learning Matrix QTY",data.matrix_qty),metric("平均 IE%",data.matrix_efficiency,"%"),
+  metric("Layout 數量",data.layouts.length),metric("WS 合計",data.layouts.reduce((a,x)=>a+(x.ws||0),0)),
+  metric("TOTAL IE",data.layouts.reduce((a,x)=>a+(x.total_ie||0),0))
+ ].join("");
+ document.getElementById("gdStyleRows").innerHTML=data.styles.length?data.styles.map(x=>'<tr><td>'+esc(x.group)+'</td><td>'+esc(x.factory_style)+'</td><td>'+esc(x.process_type||"-")+'</td><td>'+esc(x.offline_date||"-")+'</td><td class="text-end">'+numberFmt(x.dispatch_qty)+'</td><td class="text-end">'+numberFmt(x.complete_qty)+'</td></tr>').join(""):'<tr><td colspan="6" class="text-center text-secondary">沒有派工或款式資料</td></tr>';
+ document.getElementById("gdFobRows").innerHTML=data.styles.map(x=>'<tr><td>'+esc(x.factory_style)+'</td><td class="text-end">'+numberFmt(x.qty)+'</td><td class="text-end">'+numberFmt(x.fob)+'</td></tr>').join("");
+ document.getElementById("gdFobTotal").innerHTML='<tr><td>合計</td><td class="text-end">'+numberFmt(data.styles.reduce((a,x)=>a+(x.qty||0),0))+'</td><td class="text-end">'+numberFmt(data.styles.reduce((a,x)=>a+(x.fob||0),0))+'</td></tr>';
+ document.getElementById("gdPhotos").innerHTML=data.styles.filter(x=>x.photo||x.large_photo).map(x=>'<a href="'+esc(x.large_photo||x.photo)+'" target="_blank" rel="noopener" class="text-decoration-none text-center"><img class="gd-photo d-block" src="'+esc(x.photo||x.large_photo)+'" alt="'+esc(x.factory_style)+'"><span class="small fw-semibold">'+esc(x.factory_style)+'</span></a>').join("")||'<span class="text-secondary small">沒有可用款式圖片</span>';
+ document.getElementById("gdLayoutRows").innerHTML=data.layouts.length?data.layouts.map(x=>'<tr><td>'+esc(x.factory_style)+'</td><td>'+esc(x.version)+'</td><td class="text-end">'+numberFmt(x.ws)+'</td><td class="text-end">'+numberFmt(x.total_ie)+'</td><td class="text-end">'+numberFmt(x.ie_pcs_hour)+'</td><td class="text-end">'+numberFmt(x.ch_ie)+'</td><td class="text-end">'+numberFmt(x.ch_tt)+'</td><td class="text-end">'+numberFmt(x.pcs_hour_ch)+'</td><td class="text-end">'+numberFmt(x.pcs_8h)+'</td><td class="text-end">'+numberFmt(x.phu_ie)+'</td><td class="text-end">'+numberFmt(x.balance)+'%</td><td class="text-end">'+numberFmt(x.p_vs_c)+'%</td></tr>').join(""):'<tr><td colspan="12" class="text-center text-secondary">沒有對應的 Layout</td></tr>';
+ document.getElementById("gdMaxDetails").innerHTML=data.layouts.map(x=>{
+  const table=(rows)=>rows&&rows.length?'<div class="table-responsive"><table class="table table-sm table-bordered gd-table"><thead><tr><th>卡號</th><th>WS</th><th>工序</th><th class="text-end">IE 秒數</th><th>機器</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.card)+'</td><td>'+esc(r.ws)+'</td><td>'+esc((r.process_code||"")+" "+(r.process_name||""))+'</td><td class="text-end">'+numberFmt(r.ie_seconds)+'</td><td>'+esc(r.machine)+'</td></tr>').join("")+'</tbody></table></div>':'<div class="gd-muted">沒有資料</div>';
+  return '<div class="mb-3"><div class="fw-bold small mb-2">'+esc(x.factory_style)+' · '+esc(x.version)+'</div><div class="gd-max-grid"><div><div class="small fw-bold text-primary mb-1">CH MAX TT</div>'+table(x.ch_max_tt)+'</div><div><div class="small fw-bold text-success mb-1">PHU MAX TT</div>'+table(x.phu_max_tt)+'</div></div></div>';
+ }).join("")||'<div class="gd-muted">沒有 Layout MAX TT 資料</div>';
+ renderLearningChart(data);
+}
+function renderLearningChart(data){
+ const days=data.matrix_days||[];
+ const datasets=(data.learning_rows||[]).map((row,index)=>({label:row.factory_style,data:days.map(day=>{const p=row.points.find(x=>x.day===day);return p?p.efficiency:null;}),spanGaps:false,tension:.25,borderWidth:2,pointRadius:2}));
+ const ctx=document.getElementById("gdLearningChart");
+ if(learningChart)learningChart.destroy();
+ learningChart=new Chart(ctx,{type:"line",data:{labels:days,datasets},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:"nearest",intersect:false},plugins:{legend:{position:"bottom"},tooltip:{callbacks:{label:c=>c.dataset.label+": "+numberFmt(c.raw)+"%"}}},scales:{y:{beginAtZero:true,title:{display:true,text:"IE %"}},x:{title:{display:true,text:"Learning Day"}}}}});
+}
+function percentile(values,p){const a=[...values].sort((x,y)=>x-y),i=(a.length-1)*p,l=Math.floor(i),u=Math.ceil(i);return l===u?a[l]:a[l]+(a[u]-a[l])*(i-l);}
+function median(values){const a=[...values].sort((x,y)=>x-y),m=Math.floor(a.length/2);return a.length%2?a[m]:(a[m-1]+a[m])/2;}
+function stationAnalysis(rows){
+ const grouped={};
+ rows.forEach(row=>{const s=row.StationID,v=Number(row.IntervalSec);if(s===null||s===undefined||!Number.isFinite(v)||v<=0)return;(grouped[s]||(grouped[s]=[])).push(v);});
+ const analysis=[];
+ Object.entries(grouped).forEach(([station,values])=>{
+  if(values.length<5)return;
+  const sorted=[...values].sort((a,b)=>a-b),q1=percentile(sorted,.25),q3=percentile(sorted,.75),iqr=q3-q1,med=median(sorted);
+  let width=2*iqr/Math.cbrt(sorted.length);
+  if(!Number.isFinite(width)||width<=0)width=Math.max(med*.10,1);
+  width=Math.min(width,Math.max(med*.25,1));width=Math.max(width,1);
+  const min=sorted[0],max=sorted[sorted.length-1],count=Math.max(1,Math.ceil((max-min)/width));
+  const bins=Array.from({length:count},(_,i)=>({start:min+i*width,end:min+(i+1)*width,count:0,values:[]}));
+  sorted.forEach(v=>{let i=Math.floor((v-min)/width);if(i>=count)i=count-1;bins[i].count++;bins[i].values.push(v);});
+  let peakIndex=0;for(let i=1;i<bins.length;i++)if(bins[i].count>bins[peakIndex].count)peakIndex=i;
+  const peak=bins[peakIndex],cycle=median(peak.values),p90=percentile(peak.values,.90);
+  analysis.push({station:Number(station),cycle,peakStart:peak.start,peakEnd:peak.end,peakCount:peak.count,coverage:peak.count/values.length*100,p90,capacity:cycle>0?3600/cycle:0});
+ });
+ return analysis.sort((a,b)=>b.cycle-a.cycle).slice(0,3);
+}
+async function loadStationSummary(){
+ const params=new URLSearchParams({factory:factoryValue,workline:groupValue});
+ const d=await fetch(hangingApiUrl+"?"+params.toString()).then(r=>r.json());
+ if(!d.data)throw new Error(d.error||"Hanginglines API 沒有回傳資料");
+ const rows=stationAnalysis(d.data);
+ document.getElementById("gdStationRows").innerHTML=rows.length?rows.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>Station '+x.station+'</td><td>'+x.cycle.toFixed(3)+' sec</td><td>'+x.peakStart.toFixed(1)+' ~ '+x.peakEnd.toFixed(1)+' sec</td><td>'+numberFmt(x.peakCount)+'</td><td>'+x.coverage.toFixed(1)+'%</td><td>'+x.p90.toFixed(3)+' sec</td><td>'+x.capacity.toFixed(1)+' /h</td></tr>').join(""):'<tr><td colspan="8" class="text-center text-secondary">沒有足夠的有效資料（每個 Station 至少 5 筆）</td></tr>';
+}
+async function initGroupDashboard(){
+ const liveParams=new URLSearchParams({factory:factoryValue,workline:groupValue});
+ const liveUrl=hangingPageUrl+"?"+liveParams.toString();
+ document.getElementById("gdLiveFrame").src=liveUrl;
+ document.getElementById("gdOpenLive").href=liveUrl;
+ try{
+  const params=new URLSearchParams({factory:factoryValue,group:groupValue});
+  const response=await fetch(dashboardApiUrl+"?"+params.toString());
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||"GROUP dashboard API error");
+  renderDashboard(data);
+  try{await loadStationSummary();}catch(error){document.getElementById("gdStationRows").innerHTML='<tr><td colspan="8" class="text-danger">'+esc(error.message)+'</td></tr>';}
+ }catch(error){
+  document.getElementById("gdStatus").className="alert alert-danger py-2 small";
+  document.getElementById("gdStatus").textContent="載入失敗："+error.message;
+ }
+}
+initGroupDashboard();
+</script>
+{% endblock %}

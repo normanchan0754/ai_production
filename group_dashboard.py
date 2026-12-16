@@ -108,6 +108,7 @@ def build_group_dashboard(factory, group_name):
     POProg = apps.get_model("pki", "PO_prog_cal")
     StyleFty = apps.get_model("pki", "Style_fty")
     Layout = apps.get_model("pki", "Layout")
+    Basedata = apps.get_model("pki", "Basedata")
 
     factory = _text(factory).upper()
     group_name = _text(group_name).upper()
@@ -242,8 +243,19 @@ def build_group_dashboard(factory, group_name):
             "points": points,
         })
 
+    chart_base = (
+        Basedata.objects.filter(myname__iexact=f"SUN{factory}CHART")
+        .values_list("mydesc", flat=True).first()
+    )
+    hanging_url = ""
+    if _text(chart_base).startswith(("http://", "https://")):
+        from urllib.parse import quote
+        base_url = _text(chart_base).rstrip("/")
+        hanging_url = f"{base_url}/?WorkLine={quote(group_name)}"
+
     return {
         "factory": factory,
+        "hanging_url": hanging_url,
         "group": group_name,
         "matrix_days": matrix.get("days", []),
         "matrix_total": matrix.get("total", 0),

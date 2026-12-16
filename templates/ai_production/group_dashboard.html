@@ -71,10 +71,8 @@
 const dashboardApiUrl = "{% url 'ai_production:group_dashboard_api' %}";
 const hangingApiUrl = "{% url 'pkiapp:hanginglines_api' %}";
 const hangingPageUrl = "{% url 'pkiapp:hanginglines' %}";
-{{ factory|json_script:"gdFactory" }}
-{{ group|json_script:"gdGroup" }}
-const factoryValue = JSON.parse(document.getElementById("gdFactory").textContent);
-const groupValue = JSON.parse(document.getElementById("gdGroup").textContent);
+const factoryValue = "{{ factory|escapejs }}";
+const groupValue = "{{ group|escapejs }}";
 const numberFmt = value => value===null||value===undefined||value===""?"-":Number(value).toLocaleString("en-US",{maximumFractionDigits:1});
 const esc = value => String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let learningChart = null;

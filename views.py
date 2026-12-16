@@ -324,3 +324,28 @@ from .fcs_daily_optimizer_v3_views import (
     fcs_daily_group_optimize_v3_api,
     fcs_daily_group_optimize_v3_confirm_api,
 )
+
+
+from .group_dashboard import build_group_dashboard
+
+
+def group_dashboard_page(request):
+    factory = str(request.GET.get("factory", "")).strip().upper()
+    group_name = str(request.GET.get("group", "")).strip().upper()
+    return render(request, "ai_production/group_dashboard.html", {
+        "factory": factory,
+        "group": group_name,
+    })
+
+
+@require_GET
+def group_dashboard_api(request):
+    factory = str(request.GET.get("factory", "")).strip().upper()
+    group_name = str(request.GET.get("group", "")).strip().upper()
+    try:
+        data = build_group_dashboard(factory, group_name)
+        return JsonResponse(data, json_dumps_params={"ensure_ascii": False})
+    except ValueError as error:
+        return JsonResponse({"error": str(error)}, status=400, json_dumps_params={"ensure_ascii": False})
+    except Exception as error:
+        return JsonResponse({"error": str(error)}, status=500, json_dumps_params={"ensure_ascii": False})

@@ -145,6 +145,30 @@ def build_group_dashboard(factory, group_name, factory_style=""):
         for row in fob_rows
     }
 
+    # Daily FOB/QTY timeline uses the same D01-D20 clock as Active Learning Matrix.
+    fob_daily_rows = []
+    if factory_style:
+        daily_source = DialyFob.objects.filter(
+            fty_text__iexact=factory, group_text__iexact=group_name,
+            ftystyle_text__iexact=factory_style, qty_int__gt=0,
+        ).filter(mpo_eligible)
+        learning_dates = sorted(d for d in daily_source.values_list("prod_date", flat=True).distinct() if d)
+        daily_totals = {
+            row["prod_date"]: row for row in daily_source.values("prod_date").annotate(
+                qty=Sum("qty_int"), fob=Sum("fob_float")
+            )
+        }
+        for day_no, prod_date in enumerate(learning_dates, start=1):
+            if day_no > 20:
+                break
+            totals = daily_totals.get(prod_date, {})
+            fob_daily_rows.append({
+                "learning_day": f"D{day_no:02d}",
+                "production_date": prod_date.isoformat(),
+                "qty": int(totals.get("qty") or 0),
+                "fob": round(_float(totals.get("fob"))),
+            })
+
     plan_rows = (
         PlanERP.objects.filter(ftyname_text__iexact=factory, group_text__iexact=group_name)
         .filter(**({"ftystyle_text__iexact": factory_style} if factory_style else {}))
@@ -182,9 +206,11 @@ def build_group_dashboard(factory, group_name, factory_style=""):
         _text(row.get("FACTORY_STYLE")).upper()
         for row in matrix_rows if _text(row.get("FACTORY_STYLE"))
     }
-    styles = (set(plan_by_style) | matrix_styles | group_styles)
-    if factory_style:
-        styles = {style for style in styles if style.casefold() == factory_style.casefold()}
+    group_styles = (set(plan_by_style) | matrix_styles | group_styles)
+    styles = (
+        {style for style in group_styles if style.casefold() == factory_style.casefold()}
+        if factory_style else set(group_styles)
+    )
 
     po_rows = (
         POProg.objects.filter(fty_text__iexact=factory, ftystyle_text__in=list(styles))
@@ -237,7 +263,7 @@ def build_group_dashboard(factory, group_name, factory_style=""):
         })
 
     layouts = (
-        Layout.objects.filter(style_no__in=list(styles))
+        Layout.objects.filter(style_no__in=list(group_styles))
         .order_by("style_no", "-update_date", "-id")
     )
     latest_layouts = {}
@@ -288,6 +314,7 @@ def build_group_dashboard(factory, group_name, factory_style=""):
         "hanging_factory": hanging_factory,
         "group": group_name,
         "factory_style_filter": factory_style,
+        "fob_daily_rows": fob_daily_rows,
         "matrix_days": matrix.get("days", []),
         "matrix_total": matrix.get("total", 0),
         "matrix_qty": sum(int(row.get("QTY") or 0) for row in matrix_rows),

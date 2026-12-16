@@ -153,7 +153,11 @@ async function initGroupDashboard(){
   if(data.hanging_url){
    liveFrame.src=data.hanging_url;
    liveLink.href=data.hanging_url;
-   summaryLiveLink.href=data.hanging_url;
+   const hangingParams=new URLSearchParams({
+    factory:data.hanging_factory || "",
+    workline:data.hanging_workline || ""
+   });
+   summaryLiveLink.href=`/pkiapp/prd/hanginglines/?${hangingParams.toString()}`;
   }else{
    liveFrame.style.display="none";
    liveLink.classList.add("disabled");

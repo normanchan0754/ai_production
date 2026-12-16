@@ -1,0 +1,260 @@
+from collections import defaultdict
+from datetime import date
+
+from django.apps import apps
+from django.db.models import Max, Q, Sum
+from django.http import QueryDict
+
+
+def _text(value):
+    return str(value or "").strip()
+
+
+def _float(value):
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _image_url(field):
+    try:
+        return field.url if field and field.name else ""
+    except (ValueError, AttributeError):
+        return ""
+
+
+def _layout_summary(layout):
+    """Use the same CHINH/PHU definitions and formulas as Layout Management."""
+    OperationGroup = apps.get_model("pki", "OperationGroup")
+    OperationGroupDetail = apps.get_model("pki", "OperationGroupDetail")
+
+    groups = list(
+        OperationGroup.objects.filter(layout=layout)
+        .select_related("workstation")
+        .annotate(total_ie=Sum("details__operation__ie_time"))
+        .filter(total_ie__gt=0)
+    )
+
+    ch_ie = phu_ie = ch_max = phu_max = max_ie = 0.0
+    ch_group = phu_group = None
+    ws_count = 0
+
+    for group in groups:
+        total_ie = _float(group.total_ie)
+        if total_ie <= 0:
+            continue
+        ws_count += 1
+        max_ie = max(max_ie, total_ie)
+        section = _text(group.workstation.section if group.workstation else "").upper()
+        if section == "CHINH":
+            ch_ie += total_ie
+            if total_ie > ch_max:
+                ch_max, ch_group = total_ie, group
+        elif section == "PHU":
+            phu_ie += total_ie
+            if total_ie > phu_max:
+                phu_max, phu_group = total_ie, group
+
+    total_ie = ch_ie + phu_ie
+    ch_pcs_hour = 3600 / ch_max if ch_max > 0 else 0
+    ie_pcs_hour = ws_count / (total_ie / 3600) if total_ie > 0 else 0
+    ie_ratio = (phu_ie / ch_ie - 1) * 100 if ch_ie > 0 else 0
+    # Keep the existing Layout Management P vs C formula.
+    p_vs_c = ((ch_max - phu_max) / phu_max) * 100 if phu_max > 0 and ch_max > 0 else 0
+    balance = total_ie / (max_ie * ws_count) * 100 if max_ie > 0 and ws_count else 0
+
+    def max_details(group):
+        if not group:
+            return []
+        details = (
+            OperationGroupDetail.objects.filter(group=group)
+            .select_related("operation", "machine_model")
+            .order_by("sort_no", "id")
+        )
+        return [{
+            "card": group.group_name or "",
+            "ws": group.workstation.ws_name if group.workstation else "",
+            "process_code": detail.operation.op_code if detail.operation else "",
+            "process_name": detail.operation.op_name if detail.operation else "",
+            "ie_seconds": _float(detail.operation.ie_time if detail.operation else 0),
+            "machine": (
+                detail.machine_model.name if detail.machine_model
+                else (detail.machine_type or (detail.operation.machine_type if detail.operation else ""))
+            ),
+        } for detail in details]
+
+    return {
+        "ws": ws_count,
+        "total_ie": round(total_ie),
+        "ie_pcs_hour": round(ie_pcs_hour, 1),
+        "ch_ie": round(ch_ie),
+        "ch_tt": round(ch_max),
+        "pcs_hour_ch": round(ch_pcs_hour, 1),
+        "pcs_8h": round(ch_pcs_hour * 8),
+        "phu_ie": round(phu_ie),
+        "ie_ratio": round(ie_ratio, 1),
+        "balance": round(balance, 1),
+        "p_vs_c": round(p_vs_c, 1),
+        "ch_max_tt": max_details(ch_group),
+        "phu_max_tt": max_details(phu_group),
+    }
+
+
+def build_group_dashboard(factory, group_name):
+    """Read-only dashboard data keyed by FACTORY + GROUP."""
+    DialyFob = apps.get_model("pki", "DialyFob")
+    PlanERP = apps.get_model("pki", "Plan_erp")
+    POProg = apps.get_model("pki", "PO_prog_cal")
+    StyleFty = apps.get_model("pki", "Style_fty")
+    Layout = apps.get_model("pki", "Layout")
+
+    factory = _text(factory).upper()
+    group_name = _text(group_name).upper()
+    if not factory or not group_name:
+        raise ValueError("FACTORY and GROUP are required.")
+
+    matrix_params = QueryDict("", mutable=True)
+    matrix_params.setlist("factory", [factory])
+    matrix_params.setlist("group", [group_name])
+
+    # Reuse the Active Learning Matrix implementation without changing its rules.
+    from .production_analysis import build_active_learning_matrix
+    matrix = build_active_learning_matrix(matrix_params)
+    matrix_rows = matrix.get("rows", [])
+
+    mpo_eligible = Q(mpo_text__isnull=True) | ~Q(mpo_text__iendswith="S")
+    fob_rows = (
+        DialyFob.objects.filter(fty_text__iexact=factory, group_text__iexact=group_name, qty_int__gt=0)
+        .filter(mpo_eligible)
+        .values("ftystyle_text")
+        .annotate(fob=Sum("fob_float"))
+    )
+    fob_by_style = {
+        _text(row["ftystyle_text"]).upper(): _float(row["fob"])
+        for row in fob_rows
+    }
+
+    plan_rows = (
+        PlanERP.objects.filter(ftyname_text__iexact=factory, group_text__iexact=group_name)
+        .exclude(ftystyle_text="")
+        .values("ftystyle_text", "proctype_text")
+        .annotate(offline_date=Max("plandate_date"))
+    )
+    plan_by_style = {}
+    for row in plan_rows:
+        key = _text(row["ftystyle_text"]).upper()
+        if not key:
+            continue
+        current = plan_by_style.setdefault(key, {
+            "proctype": _text(row["proctype_text"]),
+            "offline_date": row["offline_date"],
+        })
+        if row["offline_date"] and (not current["offline_date"] or row["offline_date"] > current["offline_date"]):
+            current["offline_date"] = row["offline_date"]
+        if row["proctype_text"] and not current["proctype"]:
+            current["proctype"] = _text(row["proctype_text"])
+
+    styles = set(plan_by_style)
+    styles.update(_text(row.get("FACTORY_STYLE")).upper() for row in matrix_rows if _text(row.get("FACTORY_STYLE")))
+
+    po_rows = (
+        POProg.objects.filter(fty_text__iexact=factory, ftystyle_text__in=list(styles))
+        .values("ftystyle_text")
+        .annotate(dispatch=Sum("prd_f_int"), complete=Sum("qc_int"))
+    )
+    po_by_style = {
+        _text(row["ftystyle_text"]).upper(): {
+            "dispatch": int(row["dispatch"] or 0),
+            "complete": int(row["complete"] or 0),
+        }
+        for row in po_rows
+    }
+
+    style_images = {}
+    if styles:
+        image_rows = (
+            StyleFty.objects.filter(factoryname_text__name__iexact=factory, style_text__in=list(styles))
+            .order_by("style_text", "-id")
+        )
+        for item in image_rows:
+            key = _text(item.style_text).upper()
+            if key and key not in style_images:
+                style_images[key] = {
+                    "photo": _image_url(item.photo),
+                    "large": _image_url(item.photolarge) or _image_url(item.photo),
+                    "proctype": _text(item.proctype_text),
+                }
+
+    qty_by_style = {
+        _text(row.get("FACTORY_STYLE")).upper(): int(row.get("QTY") or 0)
+        for row in matrix_rows
+    }
+    style_rows = []
+    for style in sorted(styles):
+        plan = plan_by_style.get(style, {})
+        po = po_by_style.get(style, {})
+        image = style_images.get(style, {})
+        style_rows.append({
+            "group": group_name,
+            "factory_style": style,
+            "process_type": plan.get("proctype") or image.get("proctype", ""),
+            "offline_date": plan.get("offline_date").isoformat() if plan.get("offline_date") else "",
+            "dispatch_qty": po.get("dispatch", 0),
+            "complete_qty": po.get("complete", 0),
+            "qty": qty_by_style.get(style, 0),
+            "fob": round(fob_by_style.get(style, 0)),
+            "photo": image.get("photo", ""),
+            "large_photo": image.get("large", ""),
+        })
+
+    layouts = (
+        Layout.objects.filter(style_no__in=list(styles))
+        .order_by("style_no", "-update_date", "-id")
+    )
+    latest_layouts = {}
+    for layout in layouts:
+        key = _text(layout.style_no).upper()
+        if key not in latest_layouts:
+            latest_layouts[key] = layout
+
+    layout_rows = []
+    for style, layout in latest_layouts.items():
+        summary = _layout_summary(layout)
+        summary.update({
+            "factory_style": style,
+            "version": layout.version or "",
+            "layout_id": layout.id,
+            "updated": layout.update_date.strftime("%Y-%m-%d") if layout.update_date else "",
+        })
+        layout_rows.append(summary)
+
+    learning_rows = []
+    for row in matrix_rows:
+        points = []
+        for day in matrix.get("days", []):
+            cell = row.get("DAYS", {}).get(day)
+            if cell and cell.get("EFFICIENCY") is not None:
+                points.append({"day": day, "efficiency": cell["EFFICIENCY"], "qty": cell.get("QTY", 0)})
+        learning_rows.append({
+            "factory_style": row.get("FACTORY_STYLE", ""),
+            "learning_day": row.get("LEARNING_DAY", 0),
+            "points": points,
+        })
+
+    return {
+        "factory": factory,
+        "group": group_name,
+        "matrix_days": matrix.get("days", []),
+        "matrix_total": matrix.get("total", 0),
+        "matrix_qty": sum(int(row.get("QTY") or 0) for row in matrix_rows),
+        "matrix_efficiency": (
+            round(sum(_float(row.get("EFFICIENCY")) for row in matrix_rows if row.get("EFFICIENCY") is not None)
+                  / len([row for row in matrix_rows if row.get("EFFICIENCY") is not None]), 1)
+            if any(row.get("EFFICIENCY") is not None for row in matrix_rows) else None
+        ),
+        "styles": style_rows,
+        "learning_rows": learning_rows,
+        "layouts": layout_rows,
+        "updated_on": date.today().isoformat(),
+    }

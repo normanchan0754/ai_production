@@ -153,7 +153,7 @@ async function loadLearningMatrix(filters){
  const heads=["FTY","GROUP","FTYSTYLE","Day","Total Qty","Style IE (sec)","Labor Hours","Efficiency",...d.days];
  let html="<thead class='table-light'><tr>"+heads.map((h,i)=>"<th class='"+(i===3?"day-col":"")+"' data-sort-index='"+i+"'>"+h+" <span class='pa-sort-mark'></span></th>").join("")+"</tr></thead><tbody>";
  for(const row of d.rows){
-  const groupUrl=groupDashboardUrl+"?"+new URLSearchParams({factory:row.FACTORY,group:row.GROUP,style:row.FACTORY_STYLE}).toString();
+  const groupUrl=groupDashboardUrl+"?"+new URLSearchParams({factory:row.FACTORY,group:row.GROUP,factory_style:row.FACTORY_STYLE}).toString();
   html+="<tr><td class='matrix-key'>"+esc(row.FACTORY)+"</td><td class='matrix-key'><a class='pa-group-link' href='"+groupUrl+"' title='開啟 "+esc(row.FACTORY)+" / "+esc(row.GROUP)+" 綜合看板'>"+esc(row.GROUP)+" ↗</a></td><td class='matrix-key'>"+esc(row.FACTORY_STYLE)+"</td>";
   html+="<td class='pa-num day-col' data-sort-value='"+(row.LEARNING_DAY??0)+"'>"+fmt(row.LEARNING_DAY)+"</td>";
   for(const k of ["QTY","STYLE_IE","LABOR_HOURS","EFFICIENCY"]){

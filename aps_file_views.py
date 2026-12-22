@@ -477,6 +477,76 @@ def aps_file_update_holiday(request, pk):
         return JsonResponse({"error": f"更新 holiday 失敗：{exc}"}, status=500)
 
 
+@require_GET
+def aps_file_group_workers_api(request, pk):
+    from django.http import JsonResponse
+
+    record = get_object_or_404(APSFile, pk=pk)
+    factory = (record.fty_text or "").strip()
+    if not factory:
+        return JsonResponse({"error": "APS FILE 尚未設定工廠。"}, status=400)
+
+    Group = apps.get_model("pki", "Group")
+    rows = list(
+        Group.objects.filter(dept_text=factory)
+        .order_by("name")
+        .values("name", "worker_int")
+    )
+    return JsonResponse({
+        "ok": True,
+        "factory": factory,
+        "groups": [
+            {"name": (row["name"] or "").strip(), "workers": int(row["worker_int"] or 0)}
+            for row in rows if (row["name"] or "").strip()
+        ],
+    }, json_dumps_params={"ensure_ascii": False})
+
+
+@require_POST
+def aps_file_save_group_workers_api(request, pk):
+    import json
+    from django.db import transaction
+    from django.http import JsonResponse
+
+    record = get_object_or_404(APSFile, pk=pk)
+    factory = (record.fty_text or "").strip()
+    if not factory:
+        return JsonResponse({"error": "APS FILE 尚未設定工廠。"}, status=400)
+
+    try:
+        payload = json.loads(request.body or "{}")
+        groups = payload.get("groups")
+        if not isinstance(groups, list):
+            raise ValueError("班組資料格式不正確。")
+        normalized = []
+        for item in groups:
+            name = str(item.get("name") or "").strip()
+            workers_raw = item.get("workers")
+            if not name:
+                raise ValueError("班組名稱不可空白。")
+            workers = int(workers_raw)
+            if workers < 0:
+                raise ValueError(f"「{name}」人數不可小於 0。")
+            normalized.append((name, workers))
+    except (TypeError, ValueError, AttributeError, json.JSONDecodeError) as exc:
+        return JsonResponse({"error": f"人數資料無效：{exc}"}, status=400)
+
+    Group = apps.get_model("pki", "Group")
+    saved = 0
+    with transaction.atomic():
+        for name, workers in normalized:
+            updated = Group.objects.filter(dept_text=factory, name=name).update(worker_int=workers)
+            if not updated:
+                return JsonResponse({"error": f"找不到工廠 {factory} 的班組「{name}」，未完成保存。"}, status=400)
+            saved += updated
+
+    return JsonResponse({
+        "ok": True,
+        "saved_count": saved,
+        "message": f"MODEL GROUP 人數已保存：工廠 {factory}，共 {saved:,} 個班組。",
+    }, json_dumps_params={"ensure_ascii": False})
+
+
 
 @require_POST
 def aps_file_update_line(request, pk):

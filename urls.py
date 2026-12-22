@@ -1,5 +1,5 @@
 from django.urls import path
-from . import views
+from . import views\nfrom . import aps_file_views
 from . import line_style_transfer_views
 
 app_name = "ai_production"
@@ -49,6 +49,8 @@ urlpatterns = [
     path("aps-files/<int:pk>/confirm/", views.aps_file_confirm, name="aps_file_confirm"),
     path("aps-files/<int:pk>/update-capacities/", views.aps_file_update_capacities, name="aps_file_update_capacities"),
     path("aps-files/<int:pk>/update-holiday/", views.aps_file_update_holiday, name="aps_file_update_holiday"),
+    path("aps-files/<int:pk>/group-workers/", aps_file_views.aps_file_group_workers_api, name="aps_file_group_workers_api"),
+    path("aps-files/<int:pk>/group-workers/save/", aps_file_views.aps_file_save_group_workers_api, name="aps_file_save_group_workers_api"),
     path("aps-files/<int:pk>/update-line/", views.aps_file_update_line, name="aps_file_update_line"),
     path("aps-files/<int:pk>/update-sewing/", views.aps_file_update_sewing, name="aps_file_update_sewing"),
     path("learning-curve/", views.learning_curve_page, name="learning_curve"),

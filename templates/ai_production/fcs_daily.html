@@ -376,14 +376,14 @@
   </div>
 
   <div class="ap-card p-3 mb-3">
-    <div class="d-flex justify-content-between align-items-center mb-3"><div class="fw-semibold">GROUP / MONTH UTILIZATION (%)</div><button class="btn btn-outline-primary btn-sm" type="button" id="capacityDetailOpen">CAPACITY DETAIL</button></div>
+    <div class="d-flex justify-content-between align-items-center mb-3"><div class="fw-semibold">GROUP / MONTH UTILIZATION (%)</div></div>
     <div class="d-flex flex-wrap align-items-center gap-3 mb-3 small">
       <span><span class="badge" style="background:#9CA3AF">&nbsp;</span> 低於 30%</span>
       <span><span class="badge" style="background:#60A5FA">&nbsp;</span> 30–49%</span>
       <span><span class="badge" style="background:#EAB308">&nbsp;</span> 50–69%</span>
       <span><span class="badge" style="background:#F97316">&nbsp;</span> 70–89%</span>
       <span><span class="badge" style="background:#DC2626">&nbsp;</span> 90% 或以上</span>
-      <button class="btn btn-outline-primary btn-sm ms-auto" type="button" id="capacityRefresh">REFRESH</button>
+      <div class="d-flex align-items-center gap-2 ms-auto"><button class="btn btn-outline-secondary btn-sm" type="button" id="openApsTimelineButton">OPEN APS TIMELINE</button><button class="btn btn-outline-primary btn-sm" type="button" id="capacityDetailOpen">CAPACITY DETAIL</button><button class="btn btn-outline-primary btn-sm" type="button" id="capacityRefresh">REFRESH</button></div>
     </div>
     <div class="table-responsive" style="height:720px; max-height:720px; overflow:auto;">
       <table class="table table-bordered table-sm text-center align-middle mb-0" style="min-width:1000px">
@@ -1588,6 +1588,9 @@
   document.getElementById("unplanRefresh").addEventListener("click",loadUnplanReport);
   document.getElementById("unplanOver10Only").addEventListener("change",applyUnplanSort);
   document.getElementById("capacityRefresh").addEventListener("click",loadCapacityHeatmap);
+  document.getElementById("openApsTimelineButton").addEventListener("click",()=>{
+    window.open("/pkiapp/prd/aps_timeline/","_blank","noopener");
+  });
   document.getElementById("capacityDetailOpen").addEventListener("click",()=>{
     capacityGroupFilter="";capacityMonthFilter="";renderCapacityDetail();openCapacityDetail();
   });

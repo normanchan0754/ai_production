@@ -1,5 +1,6 @@
 from django.urls import path
-from . import views\nfrom . import aps_file_views
+from . import views
+from . import aps_file_views
 from . import line_style_transfer_views
 
 app_name = "ai_production"

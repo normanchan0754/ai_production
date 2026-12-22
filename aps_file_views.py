@@ -532,13 +532,21 @@ def aps_file_save_group_workers_api(request, pk):
         return JsonResponse({"error": f"人數資料無效：{exc}"}, status=400)
 
     Group = apps.get_model("pki", "Group")
+    requested_names = [name for name, _ in normalized]
+    existing_names = set(
+        Group.objects.filter(dept_text=factory, name__in=requested_names)
+        .values_list("name", flat=True)
+    )
+    missing_names = [name for name in requested_names if name not in existing_names]
+    if missing_names:
+        return JsonResponse({
+            "error": f"找不到工廠 {factory} 的班組：{', '.join(missing_names)}；未保存任何資料。"
+        }, status=400)
+
     saved = 0
     with transaction.atomic():
         for name, workers in normalized:
-            updated = Group.objects.filter(dept_text=factory, name=name).update(worker_int=workers)
-            if not updated:
-                return JsonResponse({"error": f"找不到工廠 {factory} 的班組「{name}」，未完成保存。"}, status=400)
-            saved += updated
+            saved += Group.objects.filter(dept_text=factory, name=name).update(worker_int=workers)
 
     return JsonResponse({
         "ok": True,

@@ -305,7 +305,35 @@
     <div class="d-flex gap-2"><a class="btn btn-outline-secondary" title="取消" aria-label="取消" href="{% url 'ai_production:aps_file_list' %}"><span class="visually-hidden">取消</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m3 3 10 10M13 3 3 13"/></svg></a><button class="btn btn-primary" type="submit" title="儲存" aria-label="儲存"><span class="visually-hidden">儲存</span><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2h10l2 2v10H2z"/><path d="M5 2v4h6V2M5 14V9h6v5"/></svg></button></div>
   </div>
 </form>
-{% if not is_create %}{% include "ai_production/_shared_line_group_modal.html" %}{% endif %}
+{% if not is_create %}
+<div class="modal fade" id="groupWorkersModal" tabindex="-1" aria-labelledby="groupWorkersModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h5 class="modal-title fw-bold" id="groupWorkersModalLabel">MODEL GROUP 人數維護</h5>
+          <div class="small text-secondary">工廠：{{ record.fty_text }}</div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="關閉"></button>
+      </div>
+      <div class="modal-body">
+        <div id="groupWorkersMessage" class="small text-secondary mb-2">正在讀取班組資料…</div>
+        <div class="table-responsive">
+          <table class="table table-sm table-bordered table-hover align-middle mb-0">
+            <thead class="table-light"><tr><th>MODEL GROUP / 班組</th><th class="text-end" style="width:180px">人數</th></tr></thead>
+            <tbody id="groupWorkersTbody"><tr><td colspan="2" class="text-center text-secondary">讀取中…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+        <button type="button" class="btn btn-primary" id="groupWorkersUpdateLineButton">UPDATE LINE</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% include "ai_production/_shared_line_group_modal.html" %}
+{% endif %}
 <div id="pageBusyOverlay" class="d-none position-fixed top-0 start-0 w-100 h-100 align-items-center justify-content-center bg-dark bg-opacity-25" style="z-index: 2000; cursor: wait;">
   <div class="bg-white rounded-3 shadow p-4 text-center">
     <div class="spinner-border text-primary mb-2" role="status"><span class="visually-hidden">Loading...</span></div>
@@ -370,19 +398,102 @@ document.addEventListener("DOMContentLoaded", function () {
 
   const lineStyleGrid = document.getElementById("lineStyleListGrid");
   const updateLineButton = document.getElementById("updateLineButton");
+  const groupWorkersModalEl = document.getElementById("groupWorkersModal");
+  const groupWorkersModal = groupWorkersModalEl ? new bootstrap.Modal(groupWorkersModalEl) : null;
+  const groupWorkersTbody = document.getElementById("groupWorkersTbody");
+  const groupWorkersMessage = document.getElementById("groupWorkersMessage");
+  const groupWorkersUpdateButton = document.getElementById("groupWorkersUpdateLineButton");
+  const groupWorkersUrl = "{% url 'ai_production:aps_file_group_workers_api' record.pk %}";
+  const groupWorkersSaveUrl = "{% url 'ai_production:aps_file_save_group_workers_api' record.pk %}";
+  const updateLineUrl = "{% url 'ai_production:aps_file_update_line' record.pk %}";
+
+  function renderGroupWorkers(groups) {
+    groupWorkersTbody.replaceChildren();
+    if (!groups.length) {
+      groupWorkersTbody.innerHTML = '<tr><td colspan="2" class="text-center text-secondary">此工廠沒有 MODEL GROUP 記錄</td></tr>';
+      return;
+    }
+    groups.forEach((group, index) => {
+      const tr = document.createElement("tr");
+      const nameCell = document.createElement("td");
+      nameCell.textContent = group.name;
+      const valueCell = document.createElement("td");
+      valueCell.className = "text-end";
+      const input = document.createElement("input");
+      input.type = "number";
+      input.min = "0";
+      input.step = "1";
+      input.required = true;
+      input.className = "form-control form-control-sm text-end group-workers-input";
+      input.value = group.workers;
+      input.dataset.name = group.name;
+      input.setAttribute("aria-label", group.name + " 人數");
+      valueCell.appendChild(input);
+      tr.append(nameCell, valueCell);
+      groupWorkersTbody.appendChild(tr);
+    });
+    groupWorkersMessage.textContent = "可直接修改人數；按 UPDATE LINE 後先保存 MODEL GROUP，再同步 LINE_STYLE.workers。";
+  }
+
   updateLineButton.addEventListener("click", async function () {
-    if (!window.confirm("確定從 Group 更新目前工廠的 LINE_STYLE 工人人數？\\n對應方式：Group.dept_text = 工廠、Group.name = 生產線。只更新 workers，不更改其他排程設定。")) return;
     const button = this;
     button.disabled = true;
+    groupWorkersMessage.textContent = "正在讀取 MODEL GROUP…";
+    groupWorkersTbody.innerHTML = '<tr><td colspan="2" class="text-center text-secondary">讀取中…</td></tr>';
+    groupWorkersModal.show();
     try {
-      const response = await fetch("{% url 'ai_production:aps_file_update_line' record.pk %}", {
+      const response = await fetch(groupWorkersUrl, {headers: {"X-CSRFToken": csrfToken}});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "讀取 MODEL GROUP 失敗");
+      renderGroupWorkers(result.groups || []);
+    } catch (error) {
+      groupWorkersMessage.textContent = error.message;
+      groupWorkersTbody.replaceChildren();
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  groupWorkersUpdateButton.addEventListener("click", async function () {
+    const inputs = Array.from(groupWorkersTbody.querySelectorAll(".group-workers-input"));
+    if (!inputs.length) {
+      window.alert("沒有可更新的 MODEL GROUP。");
+      return;
+    }
+    const groups = inputs.map(input => ({name: input.dataset.name, workers: input.value}));
+    for (const item of groups) {
+      if (item.workers === "" || !Number.isInteger(Number(item.workers)) || Number(item.workers) < 0) {
+        window.alert("請輸入有效的人數（0 或正整數）。");
+        return;
+      }
+    }
+    if (!window.confirm("確定保存 MODEL GROUP 人數，並更新目前工廠的 LINE_STYLE.workers？")) return;
+
+    const button = this;
+    button.disabled = true;
+    groupWorkersMessage.textContent = "正在保存 MODEL GROUP 人數…";
+    try {
+      const saveResponse = await fetch(groupWorkersSaveUrl, {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "X-CSRFToken": csrfToken},
+        body: JSON.stringify({groups})
+      });
+      const saveResult = await saveResponse.json();
+      if (!saveResponse.ok) throw new Error(saveResult.error || "保存 MODEL GROUP 失敗");
+
+      groupWorkersMessage.textContent = "人數已保存，正在 UPDATE LINE…";
+      const updateResponse = await fetch(updateLineUrl, {
         method: "POST",
         headers: {"X-CSRFToken": csrfToken}
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "UPDATE LINE 失敗");
-      window.alert(result.message);
+      const updateResult = await updateResponse.json();
+      if (!updateResponse.ok) throw new Error(updateResult.error || "UPDATE LINE 失敗");
+      groupWorkersMessage.textContent = saveResult.message + " " + updateResult.message;
+      window.alert(saveResult.message + "\\n" + updateResult.message);
+      groupWorkersModal.hide();
+      window.location.reload();
     } catch (error) {
+      groupWorkersMessage.textContent = error.message;
       window.alert(error.message);
     } finally {
       button.disabled = false;

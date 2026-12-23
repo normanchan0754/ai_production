@@ -427,6 +427,14 @@
         <label class="form-label small mb-1" for="earlyProductionBuy">BUY</label>
         <select class="form-select" id="earlyProductionBuy"><option value="">全部 BUY</option></select>
       </div>
+      <div style="width:125px">
+        <label class="form-label small mb-1" for="earlyProductionDaysMin">提前天數 ≥</label>
+        <input type="number" min="0" step="1" class="form-control" id="earlyProductionDaysMin" placeholder="不限">
+      </div>
+      <div style="width:155px">
+        <label class="form-label small mb-1" for="earlyProductionCrdTo">CRD 截止</label>
+        <input type="date" class="form-control" id="earlyProductionCrdTo">
+      </div>
       <input type="text" class="form-control" id="earlyProductionSearch" placeholder="搜尋 STYLE / MPO" style="width:160px">
       <button class="btn btn-outline-primary" type="button" id="earlyProductionRefresh">REFRESH</button>
       <button class="btn btn-outline-success" type="button" id="earlyProductionExport">EXPORT CSV</button>
@@ -1779,6 +1787,8 @@
       fty_text:factoryText,
       customer_text:document.getElementById("earlyProductionCustomer").value,
       buy_text:document.getElementById("earlyProductionBuy").value,
+      early_days_min:document.getElementById("earlyProductionDaysMin").value,
+      crd_date_to:document.getElementById("earlyProductionCrdTo").value,
       search_text:document.getElementById("earlyProductionSearch").value.trim()
     });
     try{
@@ -1829,6 +1839,14 @@
   document.getElementById("earlyProductionRefresh").addEventListener("click",loadEarlyProductionReport);
   document.getElementById("earlyProductionCustomer").addEventListener("change",loadEarlyProductionReport);
   document.getElementById("earlyProductionBuy").addEventListener("change",loadEarlyProductionReport);
+  document.getElementById("earlyProductionDaysMin").addEventListener("change",loadEarlyProductionReport);
+  const earlyProductionCrdTo=document.getElementById("earlyProductionCrdTo");
+  const earlyProductionDefaultCrd=new Date();
+  earlyProductionDefaultCrd.setDate(earlyProductionDefaultCrd.getDate()+90);
+  earlyProductionCrdTo.value=new Date(
+    earlyProductionDefaultCrd.getTime()-earlyProductionDefaultCrd.getTimezoneOffset()*60000
+  ).toISOString().slice(0,10);
+  earlyProductionCrdTo.addEventListener("change",loadEarlyProductionReport);
   let earlyProductionSearchTimer=null;
   document.getElementById("earlyProductionSearch").addEventListener("input",()=>{
     clearTimeout(earlyProductionSearchTimer);

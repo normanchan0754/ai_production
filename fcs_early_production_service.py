@@ -1,7 +1,7 @@
 from django.apps import apps
 
 
-def build_fcs_early_production_report(factory, customer_filter="", buy_filter="", search_text=""):
+def build_fcs_early_production_report(factory, customer_filter="", buy_filter="", search_text="", early_days_min="", crd_date_to=""):
     """List each POUNPLAN CRD order and sum FCS DAILY quantity scheduled before its CRD."""
     POUNPLAN = apps.get_model("ai_production", "POUNPLAN")
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
@@ -67,6 +67,20 @@ def build_fcs_early_production_report(factory, customer_filter="", buy_filter=""
     customer_filter = str(customer_filter or "").strip()
     buy_filter = str(buy_filter or "").strip()
     search_text = str(search_text or "").strip().casefold()
+    early_days_min = str(early_days_min or "").strip()
+    crd_date_to = str(crd_date_to or "").strip()
+    try:
+        early_days_min = int(early_days_min) if early_days_min else None
+    except (TypeError, ValueError):
+        raise ValueError("提前天數必須是 0 或以上的整數。")
+    if early_days_min is not None and early_days_min < 0:
+        raise ValueError("提前天數必須是 0 或以上的整數。")
+    if crd_date_to:
+        from datetime import date
+        try:
+            crd_date_to = date.fromisoformat(crd_date_to)
+        except ValueError:
+            raise ValueError("CRD 截止日期格式不正確。")
     rows = []
     for item in orders.values():
         customer = str(item.get("customer_text") or "").strip()
@@ -77,6 +91,11 @@ def build_fcs_early_production_report(factory, customer_filter="", buy_filter=""
         crd_date = item.get("pocrd_date")
         first_prod_date = item.get("first_prod_date")
         if early_qty <= 0 or not crd_date or not first_prod_date:
+            continue
+        early_days = (crd_date - first_prod_date).days
+        if crd_date_to and crd_date > crd_date_to:
+            continue
+        if early_days_min is not None and early_days < early_days_min:
             continue
         if customer_filter and customer != customer_filter:
             continue
@@ -93,7 +112,7 @@ def build_fcs_early_production_report(factory, customer_filter="", buy_filter=""
             "buy_text": buy,
             "crd_date": crd_date.isoformat(),
             "first_prod_date": first_prod_date.isoformat(),
-            "early_days": (crd_date - first_prod_date).days,
+            "early_days": early_days,
             "po_qty": int(item["po_qty"]),
             "early_qty": early_qty,
             "groups": ", ".join(sorted(item["groups"], key=str.casefold)),

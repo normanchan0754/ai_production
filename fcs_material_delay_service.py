@@ -1,9 +1,9 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from django.apps import apps
 
 
-def build_fcs_material_delay_report(factory, delay_days=30, customer_filter="", search_text=""):
+def build_fcs_material_delay_report(factory, delay_days=30, customer_filter="", buy_filter="", material_date_to="", search_text=""):
     """Compare POUNPLAN PO quantity with FCS DAILY quantity scheduled by material deadline."""
     POUNPLAN = apps.get_model("ai_production", "POUNPLAN")
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
@@ -73,14 +73,27 @@ def build_fcs_material_delay_report(factory, delay_days=30, customer_filter="", 
                     order["groups"].add(group)
 
     customer_filter = str(customer_filter or "").strip()
+    buy_filter = str(buy_filter or "").strip()
+    if material_date_to:
+        try:
+            material_date_cutoff = date.fromisoformat(str(material_date_to).strip())
+        except ValueError:
+            material_date_cutoff = date.today() + timedelta(days=30)
+    else:
+        material_date_cutoff = date.today() + timedelta(days=30)
     search_text = str(search_text or "").strip().casefold()
     today = date.today()
     rows = []
     for item in orders.values():
         customer = str(item.get("customer_text") or "").strip()
+        buy = str(item.get("buy_text") or "").strip()
         style = str(item.get("style_text") or "").strip()
         mpo = str(item.get("mpo_text") or "").strip()
         if customer_filter and customer != customer_filter:
+            continue
+        if buy_filter and buy != buy_filter:
+            continue
+        if item["material_date"] > material_date_cutoff:
             continue
         if search_text and search_text not in style.casefold() and search_text not in mpo.casefold():
             continue
@@ -96,6 +109,7 @@ def build_fcs_material_delay_report(factory, delay_days=30, customer_filter="", 
             "style_text": style,
             "mpo_text": mpo,
             "customer_text": customer,
+            "buy_text": buy,
             "material_date": material_date.isoformat(),
             "deadline_date": deadline.isoformat(),
             "first_prod_date": item["first_prod_date"].isoformat() if item["first_prod_date"] else "",
@@ -111,10 +125,13 @@ def build_fcs_material_delay_report(factory, delay_days=30, customer_filter="", 
     customers = sorted({str(row.get("customer_text") or "").strip()
                         for row in orders.values() if str(row.get("customer_text") or "").strip()},
                        key=str.casefold)
+    buys = sorted({str(row.get("buy_text") or "").strip()
+                   for row in orders.values() if str(row.get("buy_text") or "").strip()},
+                  key=str.casefold)
     summary = {
         "orders": len(rows),
         "no_production": sum(1 for row in rows if row["status"] == "NO PRODUCTION"),
         "partial": sum(1 for row in rows if row["status"] == "PARTIAL"),
         "delay_qty": sum(row["delay_qty"] for row in rows),
     }
-    return summary, rows, {"customers": customers}
+    return summary, rows, {"customers": customers, "buys": buys, "material_date_to": material_date_cutoff.isoformat()}

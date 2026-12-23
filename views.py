@@ -12,7 +12,7 @@ from .cmt_maintenance import build_cmt_preview, build_uph_preview
 from .learning_curve import build_learning_curve, get_filter_options
 from .production_analysis import build_production_analysis, build_active_learning_matrix, get_production_options
 from .aps_file_views import aps_file_list, aps_file_create, aps_file_edit, aps_file_delete, aps_file_update_pounplan, aps_file_confirm, aps_file_update_capacities, aps_file_update_holiday, aps_file_update_line, aps_file_update_sewing
-from .fcs_daily_views import fcs_daily_page, fcs_daily_rows_api, fcs_daily_lock_api, fcs_daily_group_optimize_api, fcs_unplan_report_api, fcs_material_delay_report_api, fcs_capacity_heatmap_api, fcs_cross_line_unplan_preview_api, fcs_cross_line_replenishment_preview_api
+from .fcs_daily_views import fcs_daily_page, fcs_daily_rows_api, fcs_daily_lock_api, fcs_daily_group_optimize_api, fcs_unplan_report_api, fcs_material_delay_report_api, fcs_early_production_report_api, fcs_capacity_heatmap_api, fcs_cross_line_unplan_preview_api, fcs_cross_line_replenishment_preview_api
 from .unplan_views import (
     unplan_management_page,
     unplan_management_rows_api,

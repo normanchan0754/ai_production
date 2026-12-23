@@ -1839,8 +1839,8 @@
     const headers=["FACTORY","STYLE","同款","MPO","CUSTOMER","BUY","CRD DATE","START","提前天數","PO QTY","提前投產數量","GROUP"];
     const fields=["fty_text","style_text","similar_text","mpo_text","customer_text","buy_text","crd_date","first_prod_date","early_days","po_qty","early_qty","groups"];
     const csv=[headers,...earlyProductionRows.map(row=>fields.map(field=>row[field]??""))]
-      .map(row=>row.map(value=>'"'+String(value).replace(/"/g,'""')+'"').join(",")).join("\\r\\n");
-    const blob=new Blob(["\\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
+      .map(row=>row.map(value=>'"'+String(value).replace(/"/g,'""')+'"').join(",")).join("\r\n");
+    const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
     const url=URL.createObjectURL(blob),link=document.createElement("a");
     link.href=url;link.download="FCS_EARLY_PRODUCTION_REPORT.csv";link.click();URL.revokeObjectURL(url);
   });

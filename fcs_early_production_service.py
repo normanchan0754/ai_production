@@ -23,7 +23,7 @@ def build_fcs_early_production_report(factory, customer_filter="", buy_filter=""
         fty_text=factory, pocrd_date__isnull=False
     ).values(
         "fty_text", "mpo_text", "pocrd_date", "style_text", "season_text",
-        "buy_text", "Similar_text", "customer_text", "poqty_int",
+        "buy_text", "Similar_text", "customer_text", "poqty_int", "Material_date",
     )
     for item in po_rows:
         key = order_key(item)
@@ -31,10 +31,14 @@ def build_fcs_early_production_report(factory, customer_filter="", buy_filter=""
         if order is None:
             order = {
                 **item, "order_key": key, "po_qty": 0, "early_qty": 0,
+                "material_date": item.get("Material_date"),
                 "first_prod_date": None, "groups": set(),
             }
             orders[key] = order
         order["po_qty"] += int(item.get("poqty_int") or 0)
+        material_date = item.get("Material_date")
+        if material_date and (order["material_date"] is None or material_date < order["material_date"]):
+            order["material_date"] = material_date
 
     mpo_values = sorted({
         str(row.get("mpo_text") or "").strip()
@@ -111,6 +115,7 @@ def build_fcs_early_production_report(factory, customer_filter="", buy_filter=""
             "customer_text": customer,
             "buy_text": buy,
             "crd_date": crd_date.isoformat(),
+            "material_date": item["material_date"].isoformat() if item.get("material_date") else "",
             "first_prod_date": first_prod_date.isoformat(),
             "early_days": early_days,
             "po_qty": int(item["po_qty"]),

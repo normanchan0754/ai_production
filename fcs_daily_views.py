@@ -492,6 +492,7 @@ def fcs_unplan_report_api(request):
             only_unplan=only_unplan,
             customer_filter=customer_filter,
             due_month=due_month,
+            buy_filter=request.GET.get("buy_text", "").strip(),
             include_filter_options=True,
         )
     except Exception as exc:

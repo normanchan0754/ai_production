@@ -368,6 +368,14 @@
         <label class="form-label small mb-1" for="materialDelayCustomer">客戶</label>
         <select class="form-select" id="materialDelayCustomer"><option value="">全部客戶</option></select>
       </div>
+      <div style="width:125px">
+        <label class="form-label small mb-1" for="materialDelayBuy">BUY</label>
+        <select class="form-select" id="materialDelayBuy"><option value="">全部 BUY</option></select>
+      </div>
+      <div style="width:155px">
+        <label class="form-label small mb-1" for="materialDelayDateTo">MATERIAL DATE 截止</label>
+        <input type="date" class="form-control" id="materialDelayDateTo">
+      </div>
       <input type="text" class="form-control" id="materialDelaySearch" placeholder="搜尋 STYLE / MPO" style="width:160px">
       <button class="btn btn-outline-primary" type="button" id="materialDelayRefresh">REFRESH</button>
       <button class="btn btn-outline-success" type="button" id="materialDelayExport">EXPORT CSV</button>
@@ -387,13 +395,13 @@
     <div class="table-responsive" style="max-height:70vh">
       <table class="table table-sm table-hover table-bordered align-middle mb-0">
         <thead class="table-light" style="position:sticky;top:0;z-index:2"><tr>
-          <th>FACTORY</th><th>STYLE</th><th>MPO</th><th>CUSTOMER</th>
+          <th>FACTORY</th><th>STYLE</th><th>MPO</th><th>CUSTOMER</th><th>BUY</th>
           <th>MATERIAL DATE</th><th>DEADLINE</th><th>FIRST PROD DATE</th>
           <th class="text-end">DELAY DAYS</th><th class="text-end">PO QTY</th>
           <th class="text-end">FCS QTY</th><th class="text-end">DELAY QTY</th>
           <th>GROUP</th><th>STATUS</th>
         </tr></thead>
-        <tbody id="materialDelayRows"><tr><td colspan="13" class="text-center text-secondary py-4">請按 REFRESH</td></tr></tbody>
+        <tbody id="materialDelayRows"><tr><td colspan="14" class="text-center text-secondary py-4">請按 REFRESH</td></tr></tbody>
       </table>
     </div>
   </div>
@@ -1145,7 +1153,7 @@
       });
       if(!unallocatedBody.children.length){
         const tr=document.createElement("tr"),td=document.createElement("td");
-        td.colSpan=13;td.className="text-center text-secondary";
+        td.colSpan=14;td.className="text-center text-secondary";
         td.textContent="沒有未安排 PO";
         tr.appendChild(td);unallocatedBody.appendChild(tr);
       }
@@ -1629,6 +1637,8 @@
       fty_text:factoryText,
       delay_days:document.getElementById("materialDelayDays").value||"30",
       customer_text:document.getElementById("materialDelayCustomer").value,
+      buy_text:document.getElementById("materialDelayBuy").value,
+      material_date_to:document.getElementById("materialDelayDateTo").value,
       search_text:document.getElementById("materialDelaySearch").value.trim()
     });
     try{
@@ -1640,6 +1650,13 @@
       customer.replaceChildren(new Option("全部客戶",""));
       (data.filter_options?.customers||[]).forEach(value=>customer.add(new Option(value,value)));
       if((data.filter_options?.customers||[]).includes(selected))customer.value=selected;
+      const buy=document.getElementById("materialDelayBuy");
+      const selectedBuy=buy.value;
+      buy.replaceChildren(new Option("全部 BUY",""));
+      (data.filter_options?.buys||[]).forEach(value=>buy.add(new Option(value,value)));
+      if((data.filter_options?.buys||[]).includes(selectedBuy))buy.value=selectedBuy;
+      const dateTo=document.getElementById("materialDelayDateTo");
+      if(!dateTo.value)dateTo.value=data.filter_options?.material_date_to||"";
       const summary=data.summary||{};
       document.getElementById("materialDelayOrders").textContent=materialDelayNumber(summary.orders);
       document.getElementById("materialDelayNone").textContent=materialDelayNumber(summary.no_production);
@@ -1655,7 +1672,7 @@
       }else{
         materialDelayRows.forEach(item=>{
           const tr=document.createElement("tr");
-          const values=[item.fty_text,item.style_text,item.mpo_text,item.customer_text,
+          const values=[item.fty_text,item.style_text,item.mpo_text,item.customer_text,item.buy_text,
             item.material_date,item.deadline_date,item.first_prod_date,
             materialDelayNumber(item.delay_days),materialDelayNumber(item.po_qty),
             materialDelayNumber(item.fcs_qty),materialDelayNumber(item.delay_qty),
@@ -1678,6 +1695,13 @@
   document.getElementById("materialDelayRefresh").addEventListener("click",loadMaterialDelayReport);
   document.getElementById("materialDelayDays").addEventListener("change",loadMaterialDelayReport);
   document.getElementById("materialDelayCustomer").addEventListener("change",loadMaterialDelayReport);
+  document.getElementById("materialDelayBuy").addEventListener("change",loadMaterialDelayReport);
+  document.getElementById("materialDelayDateTo").addEventListener("change",loadMaterialDelayReport);
+  const materialDelayDateInput=document.getElementById("materialDelayDateTo");
+  const materialDelayDefaultDate=new Date();
+  materialDelayDefaultDate.setDate(materialDelayDefaultDate.getDate()+30);
+  const materialDelayLocalDate=new Date(materialDelayDefaultDate.getTime()-materialDelayDefaultDate.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  materialDelayDateInput.value=materialDelayLocalDate;
   let materialDelaySearchTimer=null;
   document.getElementById("materialDelaySearch").addEventListener("input",()=>{
     clearTimeout(materialDelaySearchTimer);
@@ -1685,9 +1709,9 @@
   });
   document.getElementById("materialDelayExport").addEventListener("click",()=>{
     if(!materialDelayRows.length){window.alert("沒有可匯出的資料。");return;}
-    const headers=["FACTORY","STYLE","MPO","CUSTOMER","MATERIAL DATE","DEADLINE","FIRST PROD DATE",
+    const headers=["FACTORY","STYLE","MPO","CUSTOMER","BUY","MATERIAL DATE","DEADLINE","FIRST PROD DATE",
       "DELAY DAYS","PO QTY","FCS QTY","DELAY QTY","GROUP","STATUS"];
-    const fields=["fty_text","style_text","mpo_text","customer_text","material_date","deadline_date",
+    const fields=["fty_text","style_text","mpo_text","customer_text","buy_text","material_date","deadline_date",
       "first_prod_date","delay_days","po_qty","fcs_qty","delay_qty","groups","status"];
     const csv=[headers,...materialDelayRows.map(row=>fields.map(field=>row[field]??""))]
       .map(row=>row.map(value=>'"'+String(value).replace(/"/g,'""')+'"').join(",")).join("\r\n");

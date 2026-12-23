@@ -444,6 +444,32 @@ def fcs_material_delay_report_api(request):
 
 
 @require_GET
+def fcs_early_production_report_api(request):
+    """Read-only report for FCS DAILY quantities scheduled before each order CRD."""
+    from .fcs_early_production_service import build_fcs_early_production_report
+
+    factory = request.GET.get("fty_text", "").strip()
+    try:
+        summary, rows, filter_options = build_fcs_early_production_report(
+            factory,
+            customer_filter=request.GET.get("customer_text", ""),
+            buy_filter=request.GET.get("buy_text", ""),
+            search_text=request.GET.get("search_text", ""),
+        )
+    except Exception as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+
+    return JsonResponse({
+        "ok": True,
+        "summary": summary,
+        "filter_options": filter_options,
+        "rows": rows[:5000],
+        "total": len(rows),
+        "truncated": len(rows) > 5000,
+    }, json_dumps_params={"ensure_ascii": False})
+
+
+@require_GET
 def fcs_unplan_report_api(request):
     """依 POUNPLAN + FCS_DAILY 即時計算工廠未排數量及 FOB。"""
     from .fcs_unplan_service import build_fcs_unplan_report

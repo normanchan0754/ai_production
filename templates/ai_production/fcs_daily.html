@@ -283,6 +283,10 @@
         <label class="form-label small mb-1" for="unplanDueMonth">貨期月</label>
         <select class="form-select" id="unplanDueMonth"><option value="">全部月</option></select>
       </div>
+      <div style="width:125px">
+        <label class="form-label small mb-1" for="unplanBuyFilter">BUY</label>
+        <select class="form-select" id="unplanBuyFilter"><option value="">全部 BUY</option></select>
+      </div>
       <div class="form-check form-switch pb-2">
         <input class="form-check-input" type="checkbox" id="unplanOnly" checked>
         <label class="form-check-label text-nowrap" for="unplanOnly">ONLY UNPLAN</label>
@@ -1642,6 +1646,7 @@
       style_text:document.getElementById("unplanStyleSearch").value.trim(),
       customer_text:document.getElementById("unplanCustomerFilter").value,
       due_month:document.getElementById("unplanDueMonth").value,
+      buy_text:document.getElementById("unplanBuyFilter").value,
       only_unplan:document.getElementById("unplanOnly").checked?"1":"0"
     });
 
@@ -1660,6 +1665,7 @@
         if((values||[]).includes(selected))select.value=selected;
       };
       setFilterOptions("unplanCustomerFilter",data.filter_options?.customers,"全部客戶");
+      setFilterOptions("unplanBuyFilter",data.filter_options?.buys,"全部 BUY");
       const dueMonthOptions=document.getElementById("unplanDueMonth");
       const selectedDueMonth=dueMonthOptions.value;
       const dueMonths=data.filter_options?.due_months||[];
@@ -1897,7 +1903,7 @@
     capacityGroupFilter="";capacityMonthFilter="";renderCapacityDetail();
   });
   document.getElementById("unplanOnly").addEventListener("change",loadUnplanReport);
-  ["unplanCustomerFilter","unplanDueMonth"].forEach(id=>{
+  ["unplanCustomerFilter","unplanDueMonth","unplanBuyFilter"].forEach(id=>{
     document.getElementById(id).addEventListener("change",loadUnplanReport);
   });
   let unplanStyleTimer=null;

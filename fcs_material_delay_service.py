@@ -1,0 +1,120 @@
+from datetime import date, timedelta
+
+from django.apps import apps
+
+
+def build_fcs_material_delay_report(factory, delay_days=30, customer_filter="", search_text=""):
+    """Compare POUNPLAN PO quantity with FCS DAILY quantity scheduled by material deadline."""
+    POUNPLAN = apps.get_model("ai_production", "POUNPLAN")
+    FcsDaily = apps.get_model("pki", "Fcs_Dialy")
+
+    factory = str(factory or "").strip()
+    if not factory:
+        raise ValueError("請先指定工廠。")
+    try:
+        delay_days = int(delay_days)
+    except (TypeError, ValueError):
+        delay_days = 30
+    delay_days = max(1, min(delay_days, 365))
+
+    def order_key(item):
+        due = item.get("pocrd_date")
+        due_key = due.strftime("%Y%m%d") if due else ""
+        return "|".join(str(value or "").strip() for value in (
+            item.get("fty_text"), item.get("mpo_text"), due_key,
+            item.get("style_text"), item.get("season_text"), item.get("buy_text"),
+        ))
+
+    orders = {}
+    po_rows = POUNPLAN.objects.filter(
+        fty_text=factory, Material_date__isnull=False
+    ).values(
+        "fty_text", "mpo_text", "pocrd_date", "style_text", "season_text",
+        "buy_text", "customer_text", "poqty_int", "Material_date",
+    )
+    for item in po_rows:
+        key = order_key(item)
+        order = orders.get(key)
+        if order is None:
+            order = {
+                **item, "order_key": key, "po_qty": 0,
+                "material_date": item["Material_date"],
+                "fcs_qty": 0, "first_prod_date": None, "groups": set(),
+            }
+            orders[key] = order
+        order["po_qty"] += int(item.get("poqty_int") or 0)
+        if item["Material_date"] < order["material_date"]:
+            order["material_date"] = item["Material_date"]
+
+    mpo_values = sorted({str(row.get("mpo_text") or "").strip()
+                         for row in orders.values() if row.get("mpo_text")})
+    if mpo_values:
+        fcs_rows = FcsDaily.objects.filter(
+            fty_text=factory, mpo_text__in=mpo_values, prod_date__isnull=False
+        ).exclude(group_text__icontains="unplan").values(
+            "order_id", "fty_text", "mpo_text", "pocrd_date", "style_text",
+            "season_text", "buy_text", "prod_date", "qty_int", "group_text",
+            "is_switch_record",
+        )
+        for row in fcs_rows:
+            key = str(row.get("order_id") or "").strip() or order_key(row)
+            order = orders.get(key)
+            if order is None or row.get("is_switch_record"):
+                continue
+            prod_date = row["prod_date"]
+            start = order["material_date"]
+            deadline = start + timedelta(days=delay_days)
+            if start <= prod_date <= deadline:
+                order["fcs_qty"] += int(row.get("qty_int") or 0)
+                if order["first_prod_date"] is None or prod_date < order["first_prod_date"]:
+                    order["first_prod_date"] = prod_date
+                group = str(row.get("group_text") or "").strip()
+                if group:
+                    order["groups"].add(group)
+
+    customer_filter = str(customer_filter or "").strip()
+    search_text = str(search_text or "").strip().casefold()
+    today = date.today()
+    rows = []
+    for item in orders.values():
+        customer = str(item.get("customer_text") or "").strip()
+        style = str(item.get("style_text") or "").strip()
+        mpo = str(item.get("mpo_text") or "").strip()
+        if customer_filter and customer != customer_filter:
+            continue
+        if search_text and search_text not in style.casefold() and search_text not in mpo.casefold():
+            continue
+        po_qty = int(item["po_qty"])
+        fcs_qty = int(item["fcs_qty"])
+        delay_qty = max(0, po_qty - fcs_qty)
+        if delay_qty <= 0:
+            continue
+        material_date = item["material_date"]
+        deadline = material_date + timedelta(days=delay_days)
+        rows.append({
+            "fty_text": factory,
+            "style_text": style,
+            "mpo_text": mpo,
+            "customer_text": customer,
+            "material_date": material_date.isoformat(),
+            "deadline_date": deadline.isoformat(),
+            "first_prod_date": item["first_prod_date"].isoformat() if item["first_prod_date"] else "",
+            "delay_days": max(0, (today - deadline).days),
+            "po_qty": po_qty,
+            "fcs_qty": fcs_qty,
+            "delay_qty": delay_qty,
+            "groups": ", ".join(sorted(item["groups"], key=str.casefold)),
+            "status": "NO PRODUCTION" if fcs_qty <= 0 else "PARTIAL",
+        })
+
+    rows.sort(key=lambda row: (row["material_date"], row["style_text"], row["mpo_text"]))
+    customers = sorted({str(row.get("customer_text") or "").strip()
+                        for row in orders.values() if str(row.get("customer_text") or "").strip()},
+                       key=str.casefold)
+    summary = {
+        "orders": len(rows),
+        "no_production": sum(1 for row in rows if row["status"] == "NO PRODUCTION"),
+        "partial": sum(1 for row in rows if row["status"] == "PARTIAL"),
+        "delay_qty": sum(row["delay_qty"] for row in rows),
+    }
+    return summary, rows, {"customers": customers}

@@ -1667,7 +1667,7 @@
       body.replaceChildren();
       if(!materialDelayRows.length){
         const tr=document.createElement("tr"),td=document.createElement("td");
-        td.colSpan=13;td.className="text-center text-secondary py-4";td.textContent="沒有符合條件的延遲訂單。";
+        td.colSpan=14;td.className="text-center text-secondary py-4";td.textContent="沒有符合條件的延遲訂單。";
         tr.appendChild(td);body.appendChild(tr);
       }else{
         materialDelayRows.forEach(item=>{
@@ -1679,9 +1679,9 @@
             item.groups,item.status];
           values.forEach((value,index)=>{
             const td=document.createElement("td");td.textContent=value??"";
-            if(index>=7&&index<=10)td.classList.add("text-end");
-            if(index===10)td.classList.add("text-danger","fw-semibold");
-            if(index===12){td.classList.add(item.status==="NO PRODUCTION"?"text-danger":"text-warning","fw-semibold");}
+            if(index>=8&&index<=11)td.classList.add("text-end");
+            if(index===11)td.classList.add("text-danger","fw-semibold");
+            if(index===13){td.classList.add(item.status==="NO PRODUCTION"?"text-danger":"text-warning","fw-semibold");}
             tr.appendChild(td);
           });
           body.appendChild(tr);

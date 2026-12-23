@@ -455,6 +455,8 @@ def fcs_early_production_report_api(request):
             customer_filter=request.GET.get("customer_text", ""),
             buy_filter=request.GET.get("buy_text", ""),
             search_text=request.GET.get("search_text", ""),
+            early_days_min=request.GET.get("early_days_min", ""),
+            crd_date_to=request.GET.get("crd_date_to", ""),
         )
     except Exception as exc:
         return JsonResponse({"ok": False, "error": str(exc)}, status=400)

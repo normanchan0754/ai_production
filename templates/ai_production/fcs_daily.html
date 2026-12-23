@@ -1690,8 +1690,8 @@
     const fields=["fty_text","style_text","mpo_text","customer_text","material_date","deadline_date",
       "first_prod_date","delay_days","po_qty","fcs_qty","delay_qty","groups","status"];
     const csv=[headers,...materialDelayRows.map(row=>fields.map(field=>row[field]??""))]
-      .map(row=>row.map(value=>'"'+String(value).replace(/"/g,'""')+'"').join(",")).join("\\r\\n");
-    const blob=new Blob(["\\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
+      .map(row=>row.map(value=>'"'+String(value).replace(/"/g,'""')+'"').join(",")).join("\r\n");
+    const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
     const url=URL.createObjectURL(blob),link=document.createElement("a");
     link.href=url;link.download="FCS_MATERIAL_DELAY_REPORT.csv";link.click();URL.revokeObjectURL(url);
   });

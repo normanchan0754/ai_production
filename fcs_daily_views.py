@@ -414,6 +414,32 @@ def fcs_daily_group_optimize_api(request):
         return JsonResponse({"ok": False, "error": f"GROUP OPTIMIZE 預覽失敗：{exc}"}, status=500)
 
 
+@require_GET
+def fcs_material_delay_report_api(request):
+    """Read-only report for PO quantity not scheduled within N days after material arrival."""
+    from .fcs_material_delay_service import build_fcs_material_delay_report
+
+    factory = request.GET.get("fty_text", "").strip()
+    try:
+        summary, rows, filter_options = build_fcs_material_delay_report(
+            factory,
+            delay_days=request.GET.get("delay_days", "30"),
+            customer_filter=request.GET.get("customer_text", ""),
+            search_text=request.GET.get("search_text", ""),
+        )
+    except Exception as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+
+    return JsonResponse({
+        "ok": True,
+        "summary": summary,
+        "filter_options": filter_options,
+        "rows": rows[:5000],
+        "total": len(rows),
+        "truncated": len(rows) > 5000,
+    }, json_dumps_params={"ensure_ascii": False})
+
+
 
 @require_GET
 def fcs_unplan_report_api(request):

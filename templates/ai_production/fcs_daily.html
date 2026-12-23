@@ -458,7 +458,7 @@
       <table class="table table-sm table-hover table-bordered align-middle mb-0">
         <thead class="table-light" style="position:sticky;top:0;z-index:2"><tr>
           <th>FACTORY</th><th>STYLE</th><th>同款</th><th>MPO</th><th>CUSTOMER</th><th>BUY</th>
-          <th>CRD DATE</th><th>START</th><th class="text-end">提前天數</th>
+          <th>CRD DATE</th><th>MATERIAL DATE</th><th>START</th><th class="text-end">提前天數</th>
           <th class="text-end">PO QTY</th><th class="text-end">提前投產數量</th><th>GROUP</th>
         </tr></thead>
         <tbody id="earlyProductionRows"><tr><td colspan="12" class="text-center text-secondary py-4">請按 REFRESH</td></tr></tbody>
@@ -1820,18 +1820,18 @@
       body.replaceChildren();
       if(!earlyProductionRows.length){
         const tr=document.createElement("tr"),td=document.createElement("td");
-        td.colSpan=12;td.className="text-center text-secondary py-4";td.textContent="沒有 CRD 前已排產的訂單。";
+        td.colSpan=13;td.className="text-center text-secondary py-4";td.textContent="沒有 CRD 前已排產的訂單。";
         tr.appendChild(td);body.appendChild(tr);
       }else{
         earlyProductionRows.forEach(item=>{
           const tr=document.createElement("tr");
           const values=[item.fty_text,item.style_text,item.similar_text,item.mpo_text,item.customer_text,item.buy_text,
-            item.crd_date,item.first_prod_date,materialDelayNumber(item.early_days),
+            item.crd_date,item.material_date,item.first_prod_date,materialDelayNumber(item.early_days),
             materialDelayNumber(item.po_qty),materialDelayNumber(item.early_qty),item.groups];
           values.forEach((value,index)=>{
             const td=document.createElement("td");td.textContent=value??"";
-            if(index===8||index===9||index===10)td.classList.add("text-end");
-            if(index===10)td.classList.add("text-primary","fw-semibold");
+            if(index===9||index===10||index===11)td.classList.add("text-end");
+            if(index===11)td.classList.add("text-primary","fw-semibold");
             tr.appendChild(td);
           });
           body.appendChild(tr);
@@ -1860,8 +1860,8 @@
   });
   document.getElementById("earlyProductionExport").addEventListener("click",()=>{
     if(!earlyProductionRows.length){window.alert("沒有可匯出的資料。");return;}
-    const headers=["FACTORY","STYLE","同款","MPO","CUSTOMER","BUY","CRD DATE","START","提前天數","PO QTY","提前投產數量","GROUP"];
-    const fields=["fty_text","style_text","similar_text","mpo_text","customer_text","buy_text","crd_date","first_prod_date","early_days","po_qty","early_qty","groups"];
+    const headers=["FACTORY","STYLE","同款","MPO","CUSTOMER","BUY","CRD DATE","MATERIAL DATE","START","提前天數","PO QTY","提前投產數量","GROUP"];
+    const fields=["fty_text","style_text","similar_text","mpo_text","customer_text","buy_text","crd_date","material_date","first_prod_date","early_days","po_qty","early_qty","groups"];
     const csv=[headers,...earlyProductionRows.map(row=>fields.map(field=>row[field]??""))]
       .map(row=>row.map(value=>'"'+String(value).replace(/"/g,'""')+'"').join(",")).join("\r\n");
     const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});

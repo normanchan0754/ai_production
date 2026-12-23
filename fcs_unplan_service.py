@@ -29,7 +29,7 @@ def build_fcs_unplan_photo_maps(style_text=None, similar_text=None):
     return style_photo_map, similar_photo_map
 
 
-def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer_filter="", due_month="", include_filter_options=False):
+def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer_filter="", due_month="", buy_filter="", include_filter_options=False):
     """Build the same live PO + FCS report used by FCS UNPLAN REPORT."""
     POUNPLAN = apps.get_model("ai_production", "POUNPLAN")
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
@@ -128,10 +128,16 @@ def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer
             for item in orders.values()
             if item.get("pocrd_date")
         }, reverse=True),
+        "buys": sorted({
+            str(item.get("buy_text") or "").strip()
+            for item in orders.values()
+            if str(item.get("buy_text") or "").strip()
+        }, key=str.casefold),
     }
 
     customer_filter = str(customer_filter or "").strip()
     due_month = str(due_month or "").strip()
+    buy_filter = str(buy_filter or "").strip()
 
     summary = {
         "po_qty": 0,
@@ -152,6 +158,8 @@ def build_fcs_unplan_report(factory, style_filter="", only_unplan=True, customer
         if customer_filter and str(item.get("customer_text") or "").strip() != customer_filter:
             continue
         if due_month and (not due_key or due_key[:7] != due_month):
+            continue
+        if buy_filter and str(item.get("buy_text") or "").strip() != buy_filter:
             continue
 
         po_qty = item["po_qty"]

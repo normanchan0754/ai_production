@@ -57,6 +57,9 @@
   <li class="nav-item">
     <button class="nav-link" type="button" data-tab="material-delay">04 FCS MATERIAL DELAY REPORT</button>
   </li>
+  <li class="nav-item">
+    <button class="nav-link" type="button" data-tab="early-production">05 FCS EARLY PRODUCTION REPORT</button>
+  </li>
 </ul>
 
 <div id="fcsDailyPanel">
@@ -407,6 +410,52 @@
   </div>
   <div class="small text-secondary mt-2" id="materialDelayLimit"></div>
 </div>
+
+
+<div id="fcsEarlyProductionPanel" class="d-none">
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+    <div>
+      <h5 class="fw-bold mb-1">FCS EARLY PRODUCTION REPORT</h5>
+      <div class="small text-secondary">按每筆訂單的 CRD DATE 分別列示；只累計 FCS DAILY 中 prod_date 早於該筆 CRD 的排產數量，不計 NEW／CO 換款記錄及 UNPLAN。</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 align-items-end">
+      <div style="width:145px">
+        <label class="form-label small mb-1" for="earlyProductionCustomer">客戶</label>
+        <select class="form-select" id="earlyProductionCustomer"><option value="">全部客戶</option></select>
+      </div>
+      <div style="width:125px">
+        <label class="form-label small mb-1" for="earlyProductionBuy">BUY</label>
+        <select class="form-select" id="earlyProductionBuy"><option value="">全部 BUY</option></select>
+      </div>
+      <input type="text" class="form-control" id="earlyProductionSearch" placeholder="搜尋 STYLE / MPO" style="width:160px">
+      <button class="btn btn-outline-primary" type="button" id="earlyProductionRefresh">REFRESH</button>
+      <button class="btn btn-outline-success" type="button" id="earlyProductionExport">EXPORT CSV</button>
+    </div>
+  </div>
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-xl-4"><div class="ap-card p-3"><div class="small text-secondary">提前投產訂單</div><div class="fs-4 fw-bold" id="earlyProductionOrders">0</div></div></div>
+    <div class="col-6 col-xl-4"><div class="ap-card p-3"><div class="small text-secondary">涉及 CRD DATE</div><div class="fs-4 fw-bold" id="earlyProductionCrdDates">0</div></div></div>
+    <div class="col-12 col-xl-4"><div class="ap-card p-3"><div class="small text-secondary">提前投產總數量</div><div class="fs-4 fw-bold text-primary" id="earlyProductionQty">0</div></div></div>
+  </div>
+  <div class="ap-card overflow-hidden">
+    <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+      <div class="fw-semibold">按 CRD DATE 列示的提前投產明細</div>
+      <div class="small text-secondary" id="earlyProductionInfo">尚未查詢</div>
+    </div>
+    <div class="table-responsive" style="max-height:70vh">
+      <table class="table table-sm table-hover table-bordered align-middle mb-0">
+        <thead class="table-light" style="position:sticky;top:0;z-index:2"><tr>
+          <th>FACTORY</th><th>STYLE</th><th>同款</th><th>MPO</th><th>CUSTOMER</th><th>BUY</th>
+          <th>CRD DATE</th><th>START</th><th class="text-end">提前天數</th>
+          <th class="text-end">PO QTY</th><th class="text-end">提前投產數量</th><th>GROUP</th>
+        </tr></thead>
+        <tbody id="earlyProductionRows"><tr><td colspan="12" class="text-center text-secondary py-4">請按 REFRESH</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="small text-secondary mt-2" id="earlyProductionLimit"></div>
+</div>
+
 
 <div id="fcsCapacityPanel" class="d-none">
   <div class="mb-3">
@@ -1331,6 +1380,7 @@
   const unplanPanel=document.getElementById("fcsUnplanPanel");
   const capacityPanel=document.getElementById("fcsCapacityPanel");
   const materialDelayPanel=document.getElementById("fcsMaterialDelayPanel");
+  const earlyProductionPanel=document.getElementById("fcsEarlyProductionPanel");
   let capacityRows=[];
   let capacityDetailRows=[];
   let capacityMonths=[];
@@ -1720,6 +1770,82 @@
     link.href=url;link.download="FCS_MATERIAL_DELAY_REPORT.csv";link.click();URL.revokeObjectURL(url);
   });
 
+
+  let earlyProductionRows=[];
+  async function loadEarlyProductionReport(){
+    const info=document.getElementById("earlyProductionInfo");
+    info.textContent="載入中…";
+    const params=new URLSearchParams({
+      fty_text:factoryText,
+      customer_text:document.getElementById("earlyProductionCustomer").value,
+      buy_text:document.getElementById("earlyProductionBuy").value,
+      search_text:document.getElementById("earlyProductionSearch").value.trim()
+    });
+    try{
+      const response=await fetch("{% url 'ai_production:fcs_early_production_report_api' %}?"+params.toString());
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw new Error(data.error||"查詢失敗");
+      const customer=document.getElementById("earlyProductionCustomer");
+      const selected=customer.value;
+      customer.replaceChildren(new Option("全部客戶",""));
+      (data.filter_options?.customers||[]).forEach(value=>customer.add(new Option(value,value)));
+      if((data.filter_options?.customers||[]).includes(selected))customer.value=selected;
+      const buy=document.getElementById("earlyProductionBuy");
+      const selectedBuy=buy.value;
+      buy.replaceChildren(new Option("全部 BUY",""));
+      (data.filter_options?.buys||[]).forEach(value=>buy.add(new Option(value,value)));
+      if((data.filter_options?.buys||[]).includes(selectedBuy))buy.value=selectedBuy;
+      const summary=data.summary||{};
+      document.getElementById("earlyProductionOrders").textContent=materialDelayNumber(summary.orders);
+      document.getElementById("earlyProductionCrdDates").textContent=materialDelayNumber(summary.crd_dates);
+      document.getElementById("earlyProductionQty").textContent=materialDelayNumber(summary.early_qty);
+      earlyProductionRows=data.rows||[];
+      const body=document.getElementById("earlyProductionRows");
+      body.replaceChildren();
+      if(!earlyProductionRows.length){
+        const tr=document.createElement("tr"),td=document.createElement("td");
+        td.colSpan=12;td.className="text-center text-secondary py-4";td.textContent="沒有 CRD 前已排產的訂單。";
+        tr.appendChild(td);body.appendChild(tr);
+      }else{
+        earlyProductionRows.forEach(item=>{
+          const tr=document.createElement("tr");
+          const values=[item.fty_text,item.style_text,item.similar_text,item.mpo_text,item.customer_text,item.buy_text,
+            item.crd_date,item.first_prod_date,materialDelayNumber(item.early_days),
+            materialDelayNumber(item.po_qty),materialDelayNumber(item.early_qty),item.groups];
+          values.forEach((value,index)=>{
+            const td=document.createElement("td");td.textContent=value??"";
+            if(index===8||index===9||index===10)td.classList.add("text-end");
+            if(index===10)td.classList.add("text-primary","fw-semibold");
+            tr.appendChild(td);
+          });
+          body.appendChild(tr);
+        });
+      }
+      info.textContent="共 "+earlyProductionRows.length.toLocaleString()+" 筆；每筆均保留自己的 CRD DATE";
+      document.getElementById("earlyProductionLimit").textContent=
+        data.truncated?"最多顯示 5,000 筆，請使用 STYLE / MPO 搜尋縮小範圍。":"";
+    }catch(error){info.textContent="查詢失敗："+error.message;}
+  }
+  document.getElementById("earlyProductionRefresh").addEventListener("click",loadEarlyProductionReport);
+  document.getElementById("earlyProductionCustomer").addEventListener("change",loadEarlyProductionReport);
+  document.getElementById("earlyProductionBuy").addEventListener("change",loadEarlyProductionReport);
+  let earlyProductionSearchTimer=null;
+  document.getElementById("earlyProductionSearch").addEventListener("input",()=>{
+    clearTimeout(earlyProductionSearchTimer);
+    earlyProductionSearchTimer=setTimeout(loadEarlyProductionReport,300);
+  });
+  document.getElementById("earlyProductionExport").addEventListener("click",()=>{
+    if(!earlyProductionRows.length){window.alert("沒有可匯出的資料。");return;}
+    const headers=["FACTORY","STYLE","同款","MPO","CUSTOMER","BUY","CRD DATE","START","提前天數","PO QTY","提前投產數量","GROUP"];
+    const fields=["fty_text","style_text","similar_text","mpo_text","customer_text","buy_text","crd_date","first_prod_date","early_days","po_qty","early_qty","groups"];
+    const csv=[headers,...earlyProductionRows.map(row=>fields.map(field=>row[field]??""))]
+      .map(row=>row.map(value=>'"'+String(value).replace(/"/g,'""')+'"').join(",")).join("\\r\\n");
+    const blob=new Blob(["\\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
+    const url=URL.createObjectURL(blob),link=document.createElement("a");
+    link.href=url;link.download="FCS_EARLY_PRODUCTION_REPORT.csv";link.click();URL.revokeObjectURL(url);
+  });
+
+
   document.querySelectorAll("#fcsManagementTabs [data-tab]").forEach(button=>{
     button.addEventListener("click",()=>{
       const tab=button.dataset.tab;
@@ -1727,12 +1853,14 @@
       unplanPanel.classList.toggle("d-none",tab!=="unplan");
       capacityPanel.classList.toggle("d-none",tab!=="capacity");
       materialDelayPanel.classList.toggle("d-none",tab!=="material-delay");
+      earlyProductionPanel.classList.toggle("d-none",tab!=="early-production");
       document.querySelectorAll("#fcsManagementTabs .nav-link").forEach(item=>{
         item.classList.toggle("active",item===button);
       });
       if(tab==="unplan")loadUnplanReport();
       if(tab==="capacity")loadCapacityHeatmap();
       if(tab==="material-delay")loadMaterialDelayReport();
+      if(tab==="early-production")loadEarlyProductionReport();
     });
   });
   document.querySelectorAll("[data-unplan-sort]").forEach(button=>{

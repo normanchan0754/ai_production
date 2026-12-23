@@ -425,6 +425,8 @@ def fcs_material_delay_report_api(request):
             factory,
             delay_days=request.GET.get("delay_days", "30"),
             customer_filter=request.GET.get("customer_text", ""),
+            buy_filter=request.GET.get("buy_text", ""),
+            material_date_to=request.GET.get("material_date_to", ""),
             search_text=request.GET.get("search_text", ""),
         )
     except Exception as exc:

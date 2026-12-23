@@ -54,6 +54,9 @@
   <li class="nav-item">
     <button class="nav-link" type="button" data-tab="capacity">03 CAPACITY CHART</button>
   </li>
+  <li class="nav-item">
+    <button class="nav-link" type="button" data-tab="material-delay">04 FCS MATERIAL DELAY REPORT</button>
+  </li>
 </ul>
 
 <div id="fcsDailyPanel">
@@ -349,6 +352,53 @@
   <div class="small text-secondary mt-2" id="unplanLimitInfo"></div>
 </div>
 
+
+<div id="fcsMaterialDelayPanel" class="d-none">
+  <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+    <div>
+      <h5 class="fw-bold mb-1">FCS MATERIAL DELAY REPORT</h5>
+      <div class="small text-secondary">由材料到廠日起計 N 天，只計算期限內已排入 FCS DAILY 的數量；期限後排產不計入及時數量。</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 align-items-end">
+      <div style="width:110px">
+        <label class="form-label small mb-1" for="materialDelayDays">監控天數</label>
+        <input type="number" class="form-control" id="materialDelayDays" value="30" min="1" max="365">
+      </div>
+      <div style="width:145px">
+        <label class="form-label small mb-1" for="materialDelayCustomer">客戶</label>
+        <select class="form-select" id="materialDelayCustomer"><option value="">全部客戶</option></select>
+      </div>
+      <input type="text" class="form-control" id="materialDelaySearch" placeholder="搜尋 STYLE / MPO" style="width:160px">
+      <button class="btn btn-outline-primary" type="button" id="materialDelayRefresh">REFRESH</button>
+      <button class="btn btn-outline-success" type="button" id="materialDelayExport">EXPORT CSV</button>
+    </div>
+  </div>
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-xl"><div class="ap-card p-3"><div class="small text-secondary">延遲訂單</div><div class="fs-4 fw-bold" id="materialDelayOrders">0</div></div></div>
+    <div class="col-6 col-xl"><div class="ap-card p-3"><div class="small text-secondary">未排產</div><div class="fs-4 fw-bold text-danger" id="materialDelayNone">0</div></div></div>
+    <div class="col-6 col-xl"><div class="ap-card p-3"><div class="small text-secondary">部分排產</div><div class="fs-4 fw-bold text-warning" id="materialDelayPartial">0</div></div></div>
+    <div class="col-6 col-xl"><div class="ap-card p-3"><div class="small text-secondary">延遲數量</div><div class="fs-4 fw-bold text-danger" id="materialDelayQty">0</div></div></div>
+  </div>
+  <div class="ap-card overflow-hidden">
+    <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+      <div class="fw-semibold">材料到廠後未及時排產明細</div>
+      <div class="small text-secondary" id="materialDelayInfo">尚未查詢</div>
+    </div>
+    <div class="table-responsive" style="max-height:70vh">
+      <table class="table table-sm table-hover table-bordered align-middle mb-0">
+        <thead class="table-light" style="position:sticky;top:0;z-index:2"><tr>
+          <th>FACTORY</th><th>STYLE</th><th>MPO</th><th>CUSTOMER</th>
+          <th>MATERIAL DATE</th><th>DEADLINE</th><th>FIRST PROD DATE</th>
+          <th class="text-end">DELAY DAYS</th><th class="text-end">PO QTY</th>
+          <th class="text-end">FCS QTY</th><th class="text-end">DELAY QTY</th>
+          <th>GROUP</th><th>STATUS</th>
+        </tr></thead>
+        <tbody id="materialDelayRows"><tr><td colspan="13" class="text-center text-secondary py-4">請按 REFRESH</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="small text-secondary mt-2" id="materialDelayLimit"></div>
+</div>
 
 <div id="fcsCapacityPanel" class="d-none">
   <div class="mb-3">
@@ -1272,6 +1322,7 @@
   const dailyPanel=document.getElementById("fcsDailyPanel");
   const unplanPanel=document.getElementById("fcsUnplanPanel");
   const capacityPanel=document.getElementById("fcsCapacityPanel");
+  const materialDelayPanel=document.getElementById("fcsMaterialDelayPanel");
   let capacityRows=[];
   let capacityDetailRows=[];
   let capacityMonths=[];
@@ -1569,17 +1620,95 @@
     }
   }
 
+  let materialDelayRows=[];
+  const materialDelayNumber=value=>Math.round(Number(value||0)).toLocaleString("en-US");
+  async function loadMaterialDelayReport(){
+    const info=document.getElementById("materialDelayInfo");
+    info.textContent="載入中…";
+    const params=new URLSearchParams({
+      fty_text:factoryText,
+      delay_days:document.getElementById("materialDelayDays").value||"30",
+      customer_text:document.getElementById("materialDelayCustomer").value,
+      search_text:document.getElementById("materialDelaySearch").value.trim()
+    });
+    try{
+      const response=await fetch("{% url 'ai_production:fcs_material_delay_report_api' %}?"+params.toString());
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw new Error(data.error||"查詢失敗");
+      const customer=document.getElementById("materialDelayCustomer");
+      const selected=customer.value;
+      customer.replaceChildren(new Option("全部客戶",""));
+      (data.filter_options?.customers||[]).forEach(value=>customer.add(new Option(value,value)));
+      if((data.filter_options?.customers||[]).includes(selected))customer.value=selected;
+      const summary=data.summary||{};
+      document.getElementById("materialDelayOrders").textContent=materialDelayNumber(summary.orders);
+      document.getElementById("materialDelayNone").textContent=materialDelayNumber(summary.no_production);
+      document.getElementById("materialDelayPartial").textContent=materialDelayNumber(summary.partial);
+      document.getElementById("materialDelayQty").textContent=materialDelayNumber(summary.delay_qty);
+      materialDelayRows=data.rows||[];
+      const body=document.getElementById("materialDelayRows");
+      body.replaceChildren();
+      if(!materialDelayRows.length){
+        const tr=document.createElement("tr"),td=document.createElement("td");
+        td.colSpan=13;td.className="text-center text-secondary py-4";td.textContent="沒有符合條件的延遲訂單。";
+        tr.appendChild(td);body.appendChild(tr);
+      }else{
+        materialDelayRows.forEach(item=>{
+          const tr=document.createElement("tr");
+          const values=[item.fty_text,item.style_text,item.mpo_text,item.customer_text,
+            item.material_date,item.deadline_date,item.first_prod_date,
+            materialDelayNumber(item.delay_days),materialDelayNumber(item.po_qty),
+            materialDelayNumber(item.fcs_qty),materialDelayNumber(item.delay_qty),
+            item.groups,item.status];
+          values.forEach((value,index)=>{
+            const td=document.createElement("td");td.textContent=value??"";
+            if(index>=7&&index<=10)td.classList.add("text-end");
+            if(index===10)td.classList.add("text-danger","fw-semibold");
+            if(index===12){td.classList.add(item.status==="NO PRODUCTION"?"text-danger":"text-warning","fw-semibold");}
+            tr.appendChild(td);
+          });
+          body.appendChild(tr);
+        });
+      }
+      info.textContent="共 "+materialDelayRows.length.toLocaleString()+" 筆";
+      document.getElementById("materialDelayLimit").textContent=
+        data.truncated?"最多顯示 5,000 筆，請使用 STYLE / MPO 搜尋縮小範圍。":"";
+    }catch(error){info.textContent="查詢失敗："+error.message;}
+  }
+  document.getElementById("materialDelayRefresh").addEventListener("click",loadMaterialDelayReport);
+  document.getElementById("materialDelayDays").addEventListener("change",loadMaterialDelayReport);
+  document.getElementById("materialDelayCustomer").addEventListener("change",loadMaterialDelayReport);
+  let materialDelaySearchTimer=null;
+  document.getElementById("materialDelaySearch").addEventListener("input",()=>{
+    clearTimeout(materialDelaySearchTimer);
+    materialDelaySearchTimer=setTimeout(loadMaterialDelayReport,300);
+  });
+  document.getElementById("materialDelayExport").addEventListener("click",()=>{
+    if(!materialDelayRows.length){window.alert("沒有可匯出的資料。");return;}
+    const headers=["FACTORY","STYLE","MPO","CUSTOMER","MATERIAL DATE","DEADLINE","FIRST PROD DATE",
+      "DELAY DAYS","PO QTY","FCS QTY","DELAY QTY","GROUP","STATUS"];
+    const fields=["fty_text","style_text","mpo_text","customer_text","material_date","deadline_date",
+      "first_prod_date","delay_days","po_qty","fcs_qty","delay_qty","groups","status"];
+    const csv=[headers,...materialDelayRows.map(row=>fields.map(field=>row[field]??""))]
+      .map(row=>row.map(value=>'"'+String(value).replace(/"/g,'""')+'"').join(",")).join("\\r\\n");
+    const blob=new Blob(["\\uFEFF"+csv],{type:"text/csv;charset=utf-8;"});
+    const url=URL.createObjectURL(blob),link=document.createElement("a");
+    link.href=url;link.download="FCS_MATERIAL_DELAY_REPORT.csv";link.click();URL.revokeObjectURL(url);
+  });
+
   document.querySelectorAll("#fcsManagementTabs [data-tab]").forEach(button=>{
     button.addEventListener("click",()=>{
       const tab=button.dataset.tab;
       dailyPanel.classList.toggle("d-none",tab!=="daily");
       unplanPanel.classList.toggle("d-none",tab!=="unplan");
       capacityPanel.classList.toggle("d-none",tab!=="capacity");
+      materialDelayPanel.classList.toggle("d-none",tab!=="material-delay");
       document.querySelectorAll("#fcsManagementTabs .nav-link").forEach(item=>{
         item.classList.toggle("active",item===button);
       });
       if(tab==="unplan")loadUnplanReport();
       if(tab==="capacity")loadCapacityHeatmap();
+      if(tab==="material-delay")loadMaterialDelayReport();
     });
   });
   document.querySelectorAll("[data-unplan-sort]").forEach(button=>{

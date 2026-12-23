@@ -30,7 +30,7 @@ def build_fcs_material_delay_report(factory, delay_days=30, customer_filter="", 
         fty_text=factory, Material_date__isnull=False
     ).values(
         "fty_text", "mpo_text", "pocrd_date", "style_text", "season_text",
-        "buy_text", "customer_text", "poqty_int", "Material_date",
+        "buy_text", "Similar_text", "customer_text", "poqty_int", "Material_date",
     )
     for item in po_rows:
         key = order_key(item)
@@ -110,6 +110,7 @@ def build_fcs_material_delay_report(factory, delay_days=30, customer_filter="", 
             "mpo_text": mpo,
             "customer_text": customer,
             "buy_text": buy,
+            "similar_text": str(item.get("Similar_text") or "").strip(),
             "crd_date": item["pocrd_date"].isoformat() if item.get("pocrd_date") else "",
             "material_date": material_date.isoformat(),
             "deadline_date": deadline.isoformat(),

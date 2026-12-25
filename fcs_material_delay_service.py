@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 from django.apps import apps
 
 
-def build_fcs_material_delay_report(factory, delay_days=30, customer_filter="", buy_filter="", material_date_to="", search_text=""):
+def build_fcs_material_delay_report(factory, schedule_deadline="", customer_filter="", buy_filter="", material_date_to="", search_text=""):
     """Compare POUNPLAN PO quantity with FCS DAILY quantity scheduled by material deadline."""
     POUNPLAN = apps.get_model("ai_production", "POUNPLAN")
     FcsDaily = apps.get_model("pki", "Fcs_Dialy")
@@ -12,10 +12,9 @@ def build_fcs_material_delay_report(factory, delay_days=30, customer_filter="", 
     if not factory:
         raise ValueError("請先指定工廠。")
     try:
-        delay_days = int(delay_days)
-    except (TypeError, ValueError):
-        delay_days = 30
-    delay_days = max(1, min(delay_days, 365))
+        schedule_deadline_date = date.fromisoformat(str(schedule_deadline).strip()) if schedule_deadline else date.today() + timedelta(days=30)
+    except ValueError:
+        schedule_deadline_date = date.today() + timedelta(days=30)
 
     def order_key(item):
         due = item.get("pocrd_date")
@@ -63,8 +62,7 @@ def build_fcs_material_delay_report(factory, delay_days=30, customer_filter="", 
                 continue
             prod_date = row["prod_date"]
             start = order["material_date"]
-            deadline = start + timedelta(days=delay_days)
-            if start <= prod_date <= deadline:
+            if start <= prod_date <= schedule_deadline_date:
                 order["fcs_qty"] += int(row.get("qty_int") or 0)
                 if order["first_prod_date"] is None or prod_date < order["first_prod_date"]:
                     order["first_prod_date"] = prod_date
@@ -103,7 +101,7 @@ def build_fcs_material_delay_report(factory, delay_days=30, customer_filter="", 
         if delay_qty <= 0:
             continue
         material_date = item["material_date"]
-        deadline = material_date + timedelta(days=delay_days)
+        deadline = schedule_deadline_date
         rows.append({
             "fty_text": factory,
             "style_text": style,
@@ -136,4 +134,4 @@ def build_fcs_material_delay_report(factory, delay_days=30, customer_filter="", 
         "partial": sum(1 for row in rows if row["status"] == "PARTIAL"),
         "delay_qty": sum(row["delay_qty"] for row in rows),
     }
-    return summary, rows, {"customers": customers, "buys": buys, "material_date_to": material_date_cutoff.isoformat()}
+    return summary, rows, {"customers": customers, "buys": buys, "material_date_to": material_date_cutoff.isoformat(), "schedule_deadline": schedule_deadline_date.isoformat()}

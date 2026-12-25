@@ -161,10 +161,24 @@
   <div class="table-responsive" style="max-height:70vh">
     <table class="table table-sm table-hover align-middle mb-0">
       <thead><tr>
-        <th>GROUP</th><th>STYLE</th><th>SIMILAR</th><th>BUY</th><th>MPO</th>
-        <th>標準到廠期</th><th>可生產日</th><th>生產日期</th><th>CRD</th><th class="text-end">每日排產數量</th><th class="text-end">目標數</th>
-        <th>狀態</th><th>換款</th><th class="text-end">已用工時</th>
-        <th>STYLE LOCK</th><th class="text-center">LOCK</th><th>鎖定時間</th><th>操作人</th>
+        <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-fcs-sort="group_text">GROUP ↕</button></th>
+        <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-fcs-sort="style_text">STYLE ↕</button></th>
+        <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-fcs-sort="Similar_text">SIMILAR ↕</button></th>
+        <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-fcs-sort="buy_text">BUY ↕</button></th>
+        <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-fcs-sort="mpo_text">MPO ↕</button></th>
+        <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-fcs-sort="material_date">標準到廠期 ↕</button></th>
+        <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-fcs-sort="available_date">可生產日 ↕</button></th>
+        <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-fcs-sort="prod_date">生產日期 ↕</button></th>
+        <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-fcs-sort="pocrd_date">CRD ↕</button></th>
+        <th class="text-end"><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-fcs-sort="qty_int">每日排產數量 ↕</button></th>
+        <th class="text-end"><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-fcs-sort="dailyqty_int">目標數 ↕</button></th>
+        <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-fcs-sort="status">狀態 ↕</button></th>
+        <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-fcs-sort="switch_type">換款 ↕</button></th>
+        <th class="text-end"><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-fcs-sort="hours_used">已用工時 ↕</button></th>
+        <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-fcs-sort="line_style_locked_bool">STYLE LOCK ↕</button></th>
+        <th class="text-center"><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-fcs-sort="locked_bool">LOCK ↕</button></th>
+        <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-fcs-sort="locked_at">鎖定時間 ↕</button></th>
+        <th><button type="button" class="btn btn-link btn-sm p-0 text-dark text-decoration-none fw-semibold" data-fcs-sort="locked_by">操作人 ↕</button></th>
       </tr></thead>
       <tbody id="fcsRows"><tr><td colspan="18" class="text-center text-secondary py-4">請按「查詢 / 重新載入」</td></tr></tbody>
     </table>
@@ -615,6 +629,8 @@
   const excelFileNameEl=document.getElementById("excelFileName");
   let cachedRows=[];
   let filteredGroups=[];
+  let fcsSortKey="";
+  let fcsSortDirection=1;
 
   // 預設起日為本月第一天；止日為起日往後 10 個月的最後一天。
   const today=new Date();
@@ -753,6 +769,30 @@
     const visible=cachedRows.filter(x=>
       (!lockedOnly.checked||x.locked_bool)
     );
+    if(fcsSortKey){
+      const numericKeys=new Set(["qty_int","dailyqty_int","hours_used"]);
+      const dateKeys=new Set(["material_date","available_date","prod_date","pocrd_date","locked_at"]);
+      visible.sort((a,b)=>{
+        const av=a[fcsSortKey],bv=b[fcsSortKey];
+        let result=0;
+        if(numericKeys.has(fcsSortKey)){
+          result=Number(av||0)-Number(bv||0);
+        }else if(dateKeys.has(fcsSortKey)){
+          result=(Date.parse(av||"")||0)-(Date.parse(bv||"")||0);
+        }else if(fcsSortKey==="line_style_locked_bool"||fcsSortKey==="locked_bool"){
+          result=Number(Boolean(av))-Number(Boolean(bv));
+        }else{
+          result=String(av??"").localeCompare(String(bv??""),"zh-Hant",{numeric:true,sensitivity:"base"});
+        }
+        return result*fcsSortDirection;
+      });
+    }
+    document.querySelectorAll("[data-fcs-sort]").forEach(button=>{
+      const active=button.dataset.fcsSort===fcsSortKey;
+      const base=button.textContent.replace(/[↕↑↓]$/,"").trim();
+      button.textContent=base+(active?(fcsSortDirection===1?" ↑":" ↓"):" ↕");
+      button.closest("th").setAttribute("aria-sort",active?(fcsSortDirection===1?"ascending":"descending"):"none");
+    });
     if(!visible.length){
       const tr=document.createElement("tr"),td=cell(tr,"沒有符合條件的 FCS DAILY 記錄。");
       td.colSpan=18;td.className="text-center text-secondary py-4";rowsEl.appendChild(tr);return;
@@ -1934,6 +1974,15 @@
     link.download="FCS_UNPLAN_REPORT.csv";
     link.click();
     URL.revokeObjectURL(url);
+  });
+
+  document.querySelectorAll("[data-fcs-sort]").forEach(button=>{
+    button.addEventListener("click",()=>{
+      const key=button.dataset.fcsSort;
+      if(fcsSortKey===key)fcsSortDirection*=-1;
+      else{fcsSortKey=key;fcsSortDirection=1;}
+      renderRows();
+    });
   });
 
   loadRows();

@@ -416,14 +416,14 @@ def fcs_daily_group_optimize_api(request):
 
 @require_GET
 def fcs_material_delay_report_api(request):
-    """Read-only report for PO quantity not scheduled within N days after material arrival."""
+    """Read-only report for PO quantity not scheduled by the selected schedule deadline."""
     from .fcs_material_delay_service import build_fcs_material_delay_report
 
     factory = request.GET.get("fty_text", "").strip()
     try:
         summary, rows, filter_options = build_fcs_material_delay_report(
             factory,
-            delay_days=request.GET.get("delay_days", "30"),
+            schedule_deadline=request.GET.get("schedule_deadline", ""),
             customer_filter=request.GET.get("customer_text", ""),
             buy_filter=request.GET.get("buy_text", ""),
             material_date_to=request.GET.get("material_date_to", ""),

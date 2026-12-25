@@ -364,12 +364,12 @@
   <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
     <div>
       <h5 class="fw-bold mb-1">FCS MATERIAL DELAY REPORT</h5>
-      <div class="small text-secondary">由材料到廠日起計 N 天，只計算期限內已排入 FCS DAILY 的數量；期限後排產不計入及時數量。</div>
+      <div class="small text-secondary">由 MATERIAL DATE 起至「排程截止」當日，只計算已排入 FCS DAILY 的數量；截止日後排產不計入。</div>
     </div>
     <div class="d-flex flex-wrap gap-2 align-items-end">
-      <div style="width:110px">
-        <label class="form-label small mb-1" for="materialDelayDays">監控天數</label>
-        <input type="number" class="form-control" id="materialDelayDays" value="30" min="1" max="365">
+      <div style="width:155px">
+        <label class="form-label small mb-1" for="materialDelayScheduleDeadline">排程截止</label>
+        <input type="date" class="form-control" id="materialDelayScheduleDeadline">
       </div>
       <div style="width:145px">
         <label class="form-label small mb-1" for="materialDelayCustomer">客戶</label>
@@ -1699,7 +1699,7 @@
     info.textContent="載入中…";
     const params=new URLSearchParams({
       fty_text:factoryText,
-      delay_days:document.getElementById("materialDelayDays").value||"30",
+      schedule_deadline:document.getElementById("materialDelayScheduleDeadline").value,
       customer_text:document.getElementById("materialDelayCustomer").value,
       buy_text:document.getElementById("materialDelayBuy").value,
       material_date_to:document.getElementById("materialDelayDateTo").value,
@@ -1757,15 +1757,17 @@
     }catch(error){info.textContent="查詢失敗："+error.message;}
   }
   document.getElementById("materialDelayRefresh").addEventListener("click",loadMaterialDelayReport);
-  document.getElementById("materialDelayDays").addEventListener("change",loadMaterialDelayReport);
+  document.getElementById("materialDelayScheduleDeadline").addEventListener("change",loadMaterialDelayReport);
   document.getElementById("materialDelayCustomer").addEventListener("change",loadMaterialDelayReport);
   document.getElementById("materialDelayBuy").addEventListener("change",loadMaterialDelayReport);
   document.getElementById("materialDelayDateTo").addEventListener("change",loadMaterialDelayReport);
   const materialDelayDateInput=document.getElementById("materialDelayDateTo");
+  const materialDelayScheduleInput=document.getElementById("materialDelayScheduleDeadline");
   const materialDelayDefaultDate=new Date();
   materialDelayDefaultDate.setDate(materialDelayDefaultDate.getDate()+30);
   const materialDelayLocalDate=new Date(materialDelayDefaultDate.getTime()-materialDelayDefaultDate.getTimezoneOffset()*60000).toISOString().slice(0,10);
   materialDelayDateInput.value=materialDelayLocalDate;
+  materialDelayScheduleInput.value=materialDelayLocalDate;
   let materialDelaySearchTimer=null;
   document.getElementById("materialDelaySearch").addEventListener("input",()=>{
     clearTimeout(materialDelaySearchTimer);

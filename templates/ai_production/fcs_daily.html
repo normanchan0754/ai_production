@@ -1764,7 +1764,7 @@
   const materialDelayDateInput=document.getElementById("materialDelayDateTo");
   const materialDelayScheduleInput=document.getElementById("materialDelayScheduleDeadline");
   const materialDelayDefaultDate=new Date();
-  materialDelayDefaultDate.setDate(materialDelayDefaultDate.getDate()+30);
+  materialDelayDefaultDate.setDate(materialDelayDefaultDate.getDate()+60);
   const materialDelayLocalDate=new Date(materialDelayDefaultDate.getTime()-materialDelayDefaultDate.getTimezoneOffset()*60000).toISOString().slice(0,10);
   materialDelayDateInput.value=materialDelayLocalDate;
   materialDelayScheduleInput.value=materialDelayLocalDate;
